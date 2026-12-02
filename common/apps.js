@@ -31,22 +31,19 @@ window.HX = window.HX || {};
     return HX.APPS.filter(a => p.startsWith(new URL(a.path, HX.root).href)).sort((a, b) => b.path.length - a.path.length)[0] || null;
   };
   HX.go = (id, query) => { location.href = HX.appUrl(id, query); };   // 同じ窓で（2026-11-03 ユーザー）
-  /* PC とスマホの分岐（2026-11-19 ユーザー：スマホ版を本番に。PC とスマホの分岐はどうするか → 案のとおり）
-     ・詳細日報（PC の用紙）を、スマホ（指で触る画面で、短い辺が 600px より小さい。iPad・PC はそのまま）で外から開いたら（ホーム画面・ブックマーク・リンク）日報スマホへ移す。
-       作業報告カレンダー（工事日報）はスマホでもカレンダーのまま（2026-11-19 ユーザー）。新規・編集を日報スマホで開くのは工事日報の link.js（detailUrl）。
-     ・アプリの中から移ったとき（タイトルのプルダウン・工事日報から詳細日報など、同じ置き場から来たとき）は移さない。
-     ・?pc で開くか、日報スマホの「PC版」を押した端末は、次からも移さない（日報スマホを開くと元に戻る）。 */
+  /* 2026-12-02：スマホ（指で触り短い辺が600px未満）の日報は、直接・カレンダー・アプリ内の入口すべてスマホ表示へ。
+     作業報告カレンダーはカレンダー表示。PC・iPadと明示した ?pc はPC表示。
+     過去のPC版選択は通常の入口へ持ち越さず、日付・現場などの引数を保って移す。 */
   HX.isPhone = () => { try { return matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600; } catch (e) { return false; } };
   HX.setView = v => { try { if (v) localStorage.setItem("hx_view", v); else localStorage.removeItem("hx_view"); } catch (e) { } };
   (function () {
     const q = new URLSearchParams(location.search), cur = HX.here();
     if (q.has("pc")) { HX.setView("pc"); return; }
-    if (!cur || cur.id !== "shousai" || q.has("stay") || q.has("open") || q.has("from")) return;
-    let pref = "", inner = false;
-    try { pref = localStorage.getItem("hx_view") || ""; } catch (e) { }
-    try { const r = document.referrer && new URL(document.referrer); inner = !!r && r.href.startsWith(HX.root) && r.pathname !== location.pathname; } catch (e) { }   // 同じ画面の読み直しは外から
-    if (pref === "pc" || inner || !HX.isPhone()) return;
-    location.replace(HX.appUrl("spnippou"));
+    // 2026-12-02：スマホの日報閲覧は入口を問わずスマホ画面へ。明示した ?pc だけPC表示。
+    if (!cur || cur.id !== "shousai" || !HX.isPhone()) return;
+    HX.setView("");
+    q.delete("stay");
+    location.replace(HX.appUrl("spnippou", q.size ? "?" + q.toString() : ""));
   })();
   HX.renderApps = function (el, opt) {
     const o = opt || {}, cur = HX.here(), skip = new Set([cur && cur.id, ...(o.skip || [])]);

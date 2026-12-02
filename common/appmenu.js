@@ -21,9 +21,7 @@
     // 2026-11-21 ユーザー：人・現場・外注・機械 ほか、マスターを編集する機能をランチャーに（人は上の名簿）
     { name: "マスター（現場・外注・機械ほか）", path: "master/", note: "現場・外注・機械・元請・工種・材料を直す・足す・外す" }
   ];
-  // テストの置き場（kotei-test・手元）だけに出す試作（2026-11-18 ユーザー：スマホ用の日報入力をランチャーから試す）。本番には出さない
-  const TEST = /\/kotei-test\//.test(ROOT) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  if (TEST) APPS.push({ name: "日報スマホ（試作）", path: "sp-nippou/", note: "スマホで作業日報を打つ試し（保存はこのブラウザだけ）" });
+  APPS.push({ name: "日報スマホ", path: "sp-nippou/", note: "スマホで日報を閲覧・入力" });
   const demo = new URLSearchParams(location.search).has("demo");
   const urlOf = a => new URL(a.path + (demo ? "?demo" : ""), ROOT).href;
   // いまのアプリ：アドレスがいちばん長く当てはまるもの（nippou/shousai/ は nippou/ より先）

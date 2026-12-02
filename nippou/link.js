@@ -7,7 +7,7 @@
 const LINK_FROM = "2026-11-01";
 const LINKC = {};   // 月 → { t, docs }
 // 2026-11-19 ユーザー：スマホは日報を新しく書く・直すのを日報スマホで（スケジュール登録の窓・詳細日報の用紙の代わり）。「PC版」を選んだ端末は今までどおり
-const phoneView = () => { try { return !!(HX.isPhone && HX.isPhone()) && localStorage.getItem("hx_view") !== "pc"; } catch (e) { return false; } };
+const phoneView = () => { try { return !!(HX.isPhone && HX.isPhone()) && !new URLSearchParams(location.search).has("pc"); } catch (e) { return false; } };
 const detailUrl = (place, code, k) => phoneView()
   ? HX.appUrl("spnippou", `?d=${k}&code=${encodeURIComponent(code || "")}&name=${encodeURIComponent(place || "")}`)
   : HX.appUrl("shousai", `?open=entry&code=${encodeURIComponent(code || "")}&name=${encodeURIComponent(place || "")}&d=${k}`);

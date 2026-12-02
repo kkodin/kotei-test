@@ -247,3 +247,10 @@ input[type=date],input[type=month],input[type=time],input[type=datetime-local],i
 .view-card dd { margin: 0; }
 .card-remove { display: flex; justify-content: flex-end; }
 .chips button { white-space: normal; overflow-wrap: anywhere; }
+/* 閲覧中の左右スワイプは日付移動。縦スクロールと拡大操作はブラウザに任せる。 */
+#app.browsing { touch-action: pan-y pinch-zoom; min-height: calc(100dvh - 220px); }
+.day-nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-bottom: 1px solid #eee; }
+.day-nav[hidden] { display: none !important; }
+.day-nav button { flex: none; min-height: 36px; padding: 4px 8px; font-size: 13px; }
+.day-nav span { font-size: 11px; color: #777; text-align: center; }
+.card-remove b { margin-right: auto; font-size: 14px; color: #555; }

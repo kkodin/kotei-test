@@ -597,6 +597,11 @@ function render() {
   $("pane").innerHTML = S.editing
     ? ({ kihon, sagyo, hito, kikai, zai, gai, fuel: x => car(x, false), etc: x => car(x, true) })[S.tab](r)
     : viewReport(r, S.tab);
+  $("app").classList.toggle("browsing", !S.editing);
+  $("app").setAttribute("aria-busy", String(!!S.dayLoading));
+  $("dayNav").hidden = !!S.editing;
+  $("bPrevDay").disabled = $("bNextDay").disabled = !!S.dayLoading;
+  $("bEdit").disabled = !!S.dayLoading;
   const field = $("workField");
   if (field) sizeWork(field);
 }
@@ -659,7 +664,7 @@ function personCard(l, w, i) {
   const noName = l === "外注" && !w.名前 && +w.人数 > 0, nm = noName ? "名前未定" : w.名前;
   const kNg = S.rec.区分 === "常用" && !w.工種;
   return `<section class="card pc ${ng ? "ng" : wn ? "wn" : ""}">
-    <div class="card-remove"><button type="button" class="sub" data-act="del" data-l="${l}" data-i="${i}">消去</button></div>
+    <div class="card-remove">${l === "外注" ? `<b>${esc(w.会社)} ${i + 1}人目</b>` : ""}<button type="button" class="sub" data-act="del" data-l="${l}" data-i="${i}">消去</button></div>
     ${fr("会社", false, l === "外注" ? pkBtn(w.会社, "会社を絞込", `data-act="personCompany" data-i="${i}"`) : esc(w.会社 || SELF))}
     ${fr("名前", false, pkBtn(nm, "名前を絞込", `data-act="pickName" data-l="${l}" data-i="${i}"`))}
     ${fr("昼夜", false, segH("昼夜", ["昼", "夜"], w.昼夜, l, i))}
@@ -667,7 +672,6 @@ function personCard(l, w, i) {
     ${fr("終業", false, tim(l, i, "終業", w.終業))}
     ${fr("工種", kNg, pkBtn(w.工種, "工種を絞込", `data-act="pickKoshu" data-l="${l}" data-i="${i}"`))}
     ${fr("残", false, num(l, i, "残", w.残, "0"))}
-    ${noName ? fr("人数", false, stepH("qty", l, i, "人数", w.人数)) : ""}
     ${fr("作業内容", false, inp(l, i, "内容", w.内容))}
     ${ng ? `<div class="msg">${esc(ng)}</div>` : ""}
     ${wn ? `<div class="wmsg">${esc(wn)}</div>` : ""}
@@ -731,9 +735,10 @@ function zai(r) {
     `<button type="button" class="add" data-act="addZai">＋ 材料を足す</button>`;
 }
 function gai(r) {
+  r.外注 = expandExternalCards(r.外注);
   return planHtml(r, "gai") + fh("外注", false, "外注として来た人。会社を選ぶとその会社の人だけが出ます") +
     (r.外注.length ? r.外注.map((w, i) => personCard("外注", w, i)).join("") : `<div class="empty">まだいません。</div>`) +
-    `<button type="button" class="add" data-act="addGai">＋ 会社を選んで人を足す</button>`;
+    `<button type="button" class="add" data-act="addGai">＋ 外注会社・人数を入れる</button>`;
 }
 function car(r, etc) {
   // 2026-11-19 詳細日報が「燃料カード・ETCカードの所有者別」の形になったのに合わせた（1台に1枚。燃料と ETC を同じカードに）
@@ -753,6 +758,67 @@ $("pane").addEventListener("compositionend", e => { if (e.target.id === "workFie
 
 $("tabs").onclick = e => { const b = e.target.closest("[data-tab]"); if (!b) return; S.tab = b.dataset.tab; render(); scrollTo(0, 0); };
 $("bDetails").onclick = () => { S.tab = "kihon"; render(); scrollTo(0, 0); };
+// 閲覧中の日付移動。内容をコピーせず、移動先の日報が読めてから切り替える。
+async function browseReportDay(step) {
+  if (!S.rec || S.editing || S.dirty || S.dayLoading) return;
+  const current = S.rec, k = addDays(current.日付, step);
+  if (k < MOVE_FROM) { toast("11月1日より前の日報はPC版で開いてください"); return; }
+  S.dayLoading = true; ++pickSeq; render();
+  try {
+    let next = { ...blank(), 日付: k, 現場: current.現場, 元請: current.元請, 区分: current.区分,
+      勤務: current.勤務, 始業: current.始業, 終業: current.終業 };
+    const local = recs().find(r => r.日付 === k && sameSite(r.現場, current.現場));
+    if (local) next = structuredClone(local);
+    // 未送信の控えを優先して残す。それ以外は共有先の最新を読む。
+    if (realOn() && current.現場 && !local?.未送信) {
+      const site = await siteFor(current.現場, false);
+      const found = await findReport(site, k);
+      if (found) {
+        const form = { ...found.row.書式 }; delete form.現場id;
+        next = fromShoshiki(form, site, k, found.file);
+      } else if (site.始業) {
+        const night = next.勤務 === "夜";
+        next.始業 = (night ? site.夜始業 : site.始業) || next.始業;
+        next.終業 = (night ? site.夜終業 : site.終業) || next.終業;
+      }
+    }
+    if (S.rec !== current || S.editing || S.dirty) return;
+    S.rec = next; S.beforeEdit = null; S.autoMoto = null; S.dirty = false;
+    render(); scrollTo(0, 0); toast(jpd(k) + "の日報" + (next.未送信 ? "（このスマホの未送信の控え）" : ""));
+  } catch (e) { toast("日報を開けませんでした。表示中の日報を残しました：" + e.message, 6000); }
+  finally { S.dayLoading = false; render(); }
+}
+$("bPrevDay").onclick = () => browseReportDay(-1);
+$("bNextDay").onclick = () => browseReportDay(1);
+function reportSwipeStep(dx, dy, ms) {
+  return Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 1.5 && ms <= 800 ? (dx < 0 ? 1 : -1) : 0;
+}
+let reportSwipe = null, reportSwipeClickUntil = 0;
+const swipeBlocked = target => S.editing || S.dirty || S.dayLoading || !$("sheet").hidden ||
+  !!target.closest('button,a,input,textarea,select,[role="button"],[contenteditable="true"]');
+$("app").addEventListener("touchstart", e => {
+  reportSwipe = null;
+  if (e.touches.length !== 1 || swipeBlocked(e.target)) return;
+  const t = e.touches[0];
+  // 画面端のSafariの「戻る」「進む」と重ねない。
+  if (t.clientX < 24 || t.clientX > innerWidth - 24) return;
+  reportSwipe = { x: t.clientX, y: t.clientY, time: Date.now() };
+}, { passive: true });
+$("app").addEventListener("touchmove", e => {
+  if (!reportSwipe) return;
+  if (e.touches.length !== 1 || swipeBlocked(e.target)) { reportSwipe = null; return; }
+  const dx = e.touches[0].clientX - reportSwipe.x, dy = e.touches[0].clientY - reportSwipe.y;
+  if (Math.abs(dy) > 14 && Math.abs(dy) >= Math.abs(dx)) { reportSwipe = null; return; }
+  if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5 && e.cancelable) e.preventDefault();
+}, { passive: false });
+$("app").addEventListener("touchend", e => {
+  const start = reportSwipe; reportSwipe = null;
+  if (!start || e.touches.length || e.changedTouches.length !== 1 || swipeBlocked(e.target)) return;
+  const t = e.changedTouches[0], step = reportSwipeStep(t.clientX - start.x, t.clientY - start.y, Date.now() - start.time);
+  if (step) { reportSwipeClickUntil = Date.now() + 400; browseReportDay(step); }
+}, { passive: true });
+$("app").addEventListener("touchcancel", () => { reportSwipe = null; }, { passive: true });
+$("app").addEventListener("click", e => { if (Date.now() < reportSwipeClickUntil) { e.preventDefault(); e.stopPropagation(); } }, true);
 function target(el) { const l = el.dataset.l; return l ? S.rec[l][+el.dataset.i] : S.rec; }
 $("pane").addEventListener("input", e => {
   const el = e.target;
@@ -854,7 +920,7 @@ $("pane").addEventListener("click", e => {
         const m = membersOf(w.会社);
         return pick({ title: w.会社 + " の人", groups: [{ items: m.map(p => ({ v: p.名前, kana: p.かな, used: usedName(p.名前, w.昼夜) && nk(p.名前) !== nk(w.名前) })) }], value: w.名前,
           note: `${esc(w.会社)} の人だけを出しています。<button type="button" class="sub small" data-act2="chgco">会社を変える</button>`, free: true, checkName: true,
-          empty: "この会社の人は名簿にいません。下の「候補に無いものを書く」で名前を書けます（名前未定の人数のままでも保存できます）", done: v => { w.名前 = v; if (v) delete w.人数; touch(); render(); },
+          empty: "この会社の人は名簿にいません。下の「候補に無いものを書く」で名前を書けます（名前未定のままでも保存できます）", done: v => { w.名前 = v; if (v) delete w.人数; else w.人数 = "1"; touch(); render(); },
           chgco: () => pickCompany(co => { if (nk(co) !== nk(w.会社)) { w.会社 = co; w.名前 = ""; } touch(); render(); document.querySelector(`[data-act="pickName"][data-l="外注"][data-i="${i}"]`).click(); }) });
       }
       const a = own();
@@ -919,21 +985,25 @@ function pickCompany(done) {
 }
 function pushGai(co, nm, sh, 工種, 人数) {
   sh = S.rec.勤務;
-  const row = { 会社: co, 名前: nm || "", 昼夜: sh, 始業: dayTime(sh)[0], 終業: dayTime(sh)[1], 工種: 工種 || "", 残: "" };
-  if (!nm) row.人数 = String(人数 || 1);
-  S.rec.外注.push(row);
+  const count = nm ? 1 : Math.max(1, Math.floor(Number(人数) || 1));
+  for (let i = 0; i < count; i++) {
+    const row = { 会社: co, 名前: nm || "", 昼夜: sh, 始業: dayTime(sh)[0], 終業: dayTime(sh)[1], 工種: 工種 || "", 残: "" };
+    if (!nm) row.人数 = "1";
+    S.rec.外注.push(row);
+  }
+}
+function expandExternalCards(rows) {
+  return rows.flatMap(w => w.名前 ? [w] : Array.from({ length: Math.max(1, Math.floor(Number(w.人数) || 1)) }, () => ({ ...w, 人数: "1" })));
 }
 function addGaiFlow(co, 工種, sh) {
-  sh = S.rec.勤務;
-  const m = membersOf(co);
-  if (!m.length) return gaiNoMember(co, 工種, sh);
-  pick({ title: `${co} の人（${sh}）`, multi: true, free: true, note: `<b>${esc(co)}</b> の人だけを出しています（ほかの会社の人は出しません）。名簿にいない人は下の「候補に無いものを書く」。`,
-    groups: [{ items: m.map(p => ({ v: p.名前, kana: p.かな, used: usedName(p.名前, sh) })) }],
-    done: list => {
-      let n = 0;
-      for (const nm of list) { if (usedName(nm, sh)) continue; pushGai(co, nm, sh, 工種); n++; }
-      touch(); S.tab = "gai"; render(); if (n) toast(`${co} の ${n}人を入れました`);
-    } });
+  const record = S.rec;
+  openSheet("外注の人数", `<p><b>${esc(co)}</b></p><label class="lb" for="gaiCount">人数（1〜100人）</label><input id="gaiCount" type="number" inputmode="numeric" min="1" max="100" step="1" value="1"><p class="hint">人数分のカードを開き、名前・昼夜・時刻・工種を1人ずつ入力します。</p>`, () => {
+    const count = Number($("gaiCount").value);
+    if (!Number.isInteger(count) || count < 1 || count > 100) { toast("人数は1〜100の整数で入れてください"); return false; }
+    if (S.rec !== record || !S.editing) return false;
+    pushGai(co, "", sh, 工種, count);
+    touch(); S.tab = "gai"; render(); scrollTo(0, 0); toast(`${co} の ${count}人分のカードを開きました`);
+  }, "カードを開く");
 }
 // 名簿にその会社の人がいないとき（2026-11-19 ユーザー：オリノを押すと「名簿にいません」で先に進めない）→ 名前を書く か 人数だけ で進める
 function gaiNoMember(co, 工種, sh) {
