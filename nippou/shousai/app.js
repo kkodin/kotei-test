@@ -278,7 +278,8 @@ const externalStart = d => (d?.下 || []).reduce((n, row, i) => row?.some((v, c)
 function detailGridLocation(d, r, c) {
   if (laborColumn(c)) {
     const index = r - externalStart(d);
-    if (index >= 0 && index < (d?.外注 || []).length) return { key: "gai", r: index };
+    // 既存外注の下の空行も同じ保存先へ追加する。「下」に書くと外注の開始位置まで動いてしまう。
+    if (index >= 0 && d?.外注?.length) return { key: "gai", r: index };
   }
   return { key: "dn", r };
 }
@@ -738,8 +739,11 @@ function applyCells(key, ch, noCheck) {
   pushUndo();
   const d = ensureDay(), arr = (d[ARR[key]] ||= []), NC = key === "up" ? 5 : key === "gai" ? 15 : key === "car" ? 12 : SECS[key].length;
   const touched = new Set();
+  // 統合表では外注も画面の行数まで入力できる（旧外注欄の4行で止めない）。
+  const gridPages = detailGridPageCount(d);
+  const externalLimit = (gridPages === 1 ? PG.dn + PG.gai : PG.dn * gridPages) - externalStart(d);
   for (const { r, c, v } of ch) {
-    if (r >= (key === "dn" ? PG.dn * Math.max(pageCount(d), detailGridPageCount(d)) + PG.gai : PG[key] * pageCount(d))) continue;
+    if (r >= (key === "gai" ? externalLimit : key === "dn" ? PG.dn * Math.max(pageCount(d), detailGridPageCount(d)) + PG.gai : PG[key] * pageCount(d))) continue;
     while (arr.length <= r) arr.push(Array(NC).fill(""));
     const row = arr[r]; while (row.length < NC) row.push("");
     row[c] = isP && c === 14 ? normalize("shift", v) : key === "car" && c <= 1 ? carNorm(c, v) : key === "car" && c === 8 ? plateNorm(v) : v; touched.add(r);
