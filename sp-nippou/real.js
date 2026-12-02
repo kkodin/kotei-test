@@ -80,7 +80,9 @@ async function monthFiles(k) {
   const list = (await R.日報.list()).filter(it => /^個人_.+_\d{4}-\d{2}\.json$/.test(it.name) && it.name.endsWith("_" + m + ".json"));
   for (let i = 0; i < list.length; i += 8) await Promise.all(list.slice(i, i + 8).map(async it => {
     if (R.files[it.name] && R.files[it.name].eTag === it.eTag) return;
-    const r = await R.日報.get(it.name).catch(() => null); if (r) R.files[it.name] = { eTag: r.eTag, data: r.data };
+    const r = await R.日報.get(it.name);
+    if (!r) throw new Error("日報の一覧が変わりました。もう一度開いてください。");
+    R.files[it.name] = { eTag: r.eTag, data: r.data };
   }));
   return list.map(it => it.name).filter(n => R.files[n]);
 }
@@ -99,20 +101,21 @@ async function findReport(s, k) {
 const carFilled = c => ["会社", "名前", "車両名", "所有者", "車番", "燃料", "区間", "金額", "メモ"].some(f => c[f]);
 function toShoshiki(r, base) {
   const d = base ? JSON.parse(JSON.stringify(base)) : { 天気: "", 気温: "", 担当者: "", 上: [], 下: [], 車: [], 備考: "", サイン: "", サイン日時: "", 人員手: false, 更新: "", 形態: "" };
-  const oldUp = (d.上 || []).filter(x => x && (x[1] || x[4]));
-  d.上 = r.作業.filter(w => w.予定 || w.報告).map((w, i) => { const o = oldUp[i] || []; return [o[0] || "", w.予定 || "", o[2] || "", o[3] || "", w.報告 || ""]; });
+  const oldUp = d.上 || [];
+  const lastWork = r.作業.reduce((end, w, i) => w.予定 || w.報告 || oldUp[i]?.[0] || oldUp[i]?.[2] || oldUp[i]?.[3] ? i + 1 : end, 0);
+  d.上 = r.作業.slice(0, lastWork).map((w, i) => { const o = oldUp[i] || []; return [o[0] || "", w.予定 || "", o[2] || "", o[3] || "", w.報告 || ""]; });
   const W = r.作業員.filter(w => w.名前), M = r.機械.filter(m => m.使用機材), Z = r.材料.filter(z => z.材料名);
   d.下 = [];
   for (let i = 0, n = Math.max(W.length, M.length, Z.length); i < n; i++) {
     const row = Array(16).fill(""), w = W[i], m = M[i], z = Z[i];
-    if (w) { row[0] = w.名前; row[1] = w.始業 || ""; row[2] = w.終業 || ""; row[3] = w.工種 || ""; row[4] = w.残 || ""; row[12] = w.会社 || SELF; row[14] = r.勤務; }
-    if (m) { row[5] = m.使用機材; row[6] = [m.種類, m.規格].filter(Boolean).join(" "); row[7] = String(m.数量 || "1"); row[13] = m.所有者 || ""; }
+    if (w) { row[0] = w.名前; row[1] = w.始業 || ""; row[2] = w.終業 || ""; row[3] = w.工種 || ""; row[4] = w.残 || ""; row[12] = w.会社 || SELF; row[14] = w.昼夜 || r.勤務; }
+    if (m) { row[5] = m.使用機材; row[6] = [m.種類, m.規格].filter(Boolean).join(" "); row[7] = String(m.数量 ?? ""); row[13] = m.所有者 || ""; }
     if (z) { row[9] = z.材料名 + (z.規格 ? " " + z.規格 : ""); row[10] = String(z.数量 || ""); row[15] = String(z.実費 || ""); }
     d.下.push(row);
   }
   d.外注 = [];
   r.外注.forEach(w => {
-    const one = nm => { const row = Array(16).fill(""); row[0] = nm; row[1] = w.始業 || ""; row[2] = w.終業 || ""; row[3] = w.工種 || ""; row[4] = w.残 || ""; row[12] = w.会社 || ""; row[14] = r.勤務; return row; };
+    const one = nm => { const row = Array(16).fill(""); row[0] = nm; row[1] = w.始業 || ""; row[2] = w.終業 || ""; row[3] = w.工種 || ""; row[4] = w.残 || ""; row[12] = w.会社 || ""; row[14] = w.昼夜 || r.勤務; return row; };
     if (w.名前) d.外注.push(one(w.名前)); else for (let j = 0; j < (+w.人数 || 1); j++) d.外注.push(one(NONAME));   // 名前未定は人数分の行（集計で人数に数える）
   });
   d.車 = r.車.filter(carFilled).map(c => { const row = Array(12).fill(""); row[2] = c.区間 || ""; row[3] = c.燃料 || ""; row[5] = c.会社 || ""; row[6] = c.名前 || ""; row[7] = c.車両名 || ""; row[8] = c.車番 || ""; row[9] = c.メモ || ""; row[10] = c.所有者 || ""; row[11] = c.金額 || ""; return row; });
@@ -131,14 +134,14 @@ function fromShoshiki(b, s, k, file) {
   const sh = x.勤務 || (dn.find(z => z[0] && z[14]) || [])[14] || (s.勤務 === "夜" ? "夜" : "昼");
   const self = dn.find(z => z[0] && pcNk(z[0]) === pcNk(r.記入者)) || dn.find(z => z[0]);
   r.勤務 = sh; r.始業 = x.始業 || (self && self[1]) || TEIJI[sh][0]; r.終業 = x.終業 || (self && self[2]) || TEIJI[sh][1];
-  r.作業 = (b.上 || []).filter(z => z && (z[1] || z[4])).map(z => ({ 予定: String(z[1] || ""), 報告: String(z[4] || "") }));
+  r.作業 = (b.上 || []).map(z => ({ 予定: String(z?.[1] || ""), 報告: String(z?.[4] || "") }));
   if (!r.作業.length) r.作業 = [{ 予定: "", 報告: "" }];
   const 内容 = x.内容 || {};
-  r.作業員 = dn.filter(z => z[0]).map(z => ({ 会社: z[12] || SELF, 名前: z[0], 昼夜: sh, 始業: z[1] || "", 終業: z[2] || "", 工種: z[3] || "", 残: z[4] || "", 内容: 内容[z[0]] || "" }));
+  r.作業員 = dn.filter(z => z[0]).map(z => ({ 会社: z[12] || SELF, 名前: z[0], 昼夜: z[14] || sh, 始業: z[1] || "", 終業: z[2] || "", 工種: z[3] || "", 残: z[4] || "", 内容: 内容[z[0]] || "" }));
   const xm = x.機械 || [];
   r.機械 = dn.filter(z => z[5]).map((z, i) => {
     const own = z[13] && nk(z[13]) === nk(SELF), e = xm[i];
-    const m = { 使用機材: z[5], 種類: "", 規格: z[6] || "", 数量: String(z[7] || "1"), 所有者: z[13] || "", 区分: own ? "自社" : z[13] ? "リース" : "", 会社: own ? "" : z[13] || "", 種別: "", 分類: "" };
+    const m = { 使用機材: z[5], 種類: "", 規格: z[6] || "", 数量: String(z[7] ?? ""), 所有者: z[13] || "", 区分: own ? "自社" : z[13] ? "リース" : "", 会社: own ? "" : z[13] || "", 種別: "", 分類: "" };
     if (e && [e.種類, e.規格].filter(Boolean).join(" ") === (z[6] || "")) Object.assign(m, { 区分: e.区分 || m.区分, 会社: e.会社 || m.会社, 種別: e.種別, 種類: e.種類, 規格: e.規格, 分類: e.分類 });
     m.種別 = m.種別 || catOf({ 名前: z[5], 分類: m.分類 });
     return m;
@@ -152,8 +155,8 @@ function fromShoshiki(b, s, k, file) {
   r.外注 = [];
   (b.外注 || []).filter(z => z && z[0]).forEach(z => {
     const last = r.外注[r.外注.length - 1];
-    if (z[0] === NONAME) { if (last && !last.名前 && nk(last.会社) === nk(z[12])) { last.人数 = String(+last.人数 + 1); return; } r.外注.push({ 会社: z[12] || "", 名前: "", 人数: "1", 昼夜: sh, 始業: z[1] || "", 終業: z[2] || "", 工種: z[3] || "", 残: z[4] || "" }); return; }
-    r.外注.push({ 会社: z[12] || "", 名前: z[0], 昼夜: sh, 始業: z[1] || "", 終業: z[2] || "", 工種: z[3] || "", 残: z[4] || "", 内容: 内容[z[0]] || "" });
+    if (z[0] === NONAME) { if (last && !last.名前 && nk(last.会社) === nk(z[12]) && last.昼夜 === (z[14] || sh) && last.始業 === (z[1] || "") && last.終業 === (z[2] || "") && last.工種 === (z[3] || "") && last.残 === (z[4] || "")) { last.人数 = String(+last.人数 + 1); return; } r.外注.push({ 会社: z[12] || "", 名前: "", 人数: "1", 昼夜: z[14] || sh, 始業: z[1] || "", 終業: z[2] || "", 工種: z[3] || "", 残: z[4] || "" }); return; }
+    r.外注.push({ 会社: z[12] || "", 名前: z[0], 昼夜: z[14] || sh, 始業: z[1] || "", 終業: z[2] || "", 工種: z[3] || "", 残: z[4] || "", 内容: 内容[z[0]] || "" });
   });
   r.車 = (b.車 || []).filter(z => z && z.some(v => v !== "" && v != null)).map(z => ({ 会社: z[5] || "", 名前: z[6] || "", 車両名: z[7] || "", 車番: z[8] || "", メモ: z[9] || "", 所有者: z[10] || "", 燃料: z[3] || "", 区間: z[2] || "", 金額: z[11] || (z[0] === "高速" ? z[4] || "" : "") }));
   r.src = { file, sid: s.id, 更新: b.更新 || "" };
@@ -169,7 +172,7 @@ function rowOf(s, k, d, old) {
   const row = { ...(old || {}), id: (old && old.id) || uid(), 行先: hon ? "本社" : s.略称 || s.名前, コード: hon ? "" : s.コード || "", 始め: self ? self[1] || "" : "", 終わり: self ? self[2] || "" : "", 終日: false,
     区分: (self && self[14]) || (d.スマホ && d.スマホ.勤務) || "昼", 作業行: L.length ? L : [{ 予定: "", 報告: "" }], 作業: L.map(l => l.報告 || l.予定).join("\n"),
     予定: (old && old.予定) || { 人: [], 外注: [], 機械: [] }, 人: dn.filter(r => r[0] && pcNk(r[0]) !== pcNk(w)).map(r => r[0]), 外注: [...gai.values()],
-    機械: [...new Set(dn.filter(r => r[5] && !/通勤/.test(r[5])).map(r => r[5] + (r[6] ? " " + r[6] : "")))], 記入者: w, 書式: { ...JSON.parse(JSON.stringify(d)), 現場id: s.id }, 更新: nowS() };
+    機械: [...new Set(dn.filter(r => r[5] && Number(r[7]) > 0 && !/通勤/.test(r[5])).map(r => r[5] + (r[6] ? " " + r[6] : "")))], 記入者: w, 書式: { ...JSON.parse(JSON.stringify(d)), 現場id: s.id }, 更新: nowS() };
   if (self) delete row.本人; else row.本人 = false;
   delete row.関連現場;
   return row;
@@ -285,13 +288,20 @@ window.addEventListener("pagehide", lockRelease);
 
 /* ---------- 現場・日を選んだとき：本物の日報があれば開く・札を取る ---------- */
 let pickSeq = 0;
+async function takeReportLock(r) {
+  if (!realOn() || !r.現場) return;
+  try {
+    const site = await siteFor(r.現場, false);
+    if (S.rec === r && S.editing) await lockTake(site.id);
+  } catch (e) { toast("使用状況を確認できませんでした：" + e.message); }
+}
 async function afterSitePick() {
   const r = S.rec, seq = ++pickSeq;
   if (!realOn() || !r.現場 || !r.日付) { lockTake(""); return; }
   try {
     const s = await siteFor(r.現場, false); if (seq !== pickSeq) return;
     if (s.始業 && !r.src && !r.作業員.length) { const sh = r.勤務 === "夜" ? "夜" : "昼", st = sh === "夜" ? s.夜始業 : s.始業, en = sh === "夜" ? s.夜終業 : s.終業; if (st && en && (r.始業 !== st || r.終業 !== en)) { r.始業 = st; r.終業 = en; render(); } }   // 現場の定時（詳細日報の決まり）
-    lockTake(s.id);
+    if (S.editing) lockTake(s.id);
     if (r.日付 < MOVE_FROM) return;
     const ex = await findReport(s, r.日付); if (seq !== pickSeq || !ex) return;
     if (r.src && r.src.sid === s.id && r.src.更新 === (ex.row.書式.更新 || "")) return;   // 開いているものと同じ
@@ -299,7 +309,7 @@ async function afterSitePick() {
     if (filled && !confirm(`${jpd(r.日付)} ${r.現場} の日報は、${who}さんが書いています。\nそれを開きますか？（いまスマホに入れた分は消えます）`)) { toast("開きませんでした。保存するときに上書きするか聞きます", 5000); return; }
     const b = { ...ex.row.書式 }; delete b.現場id;
     const nr = fromShoshiki(b, s, r.日付, ex.file); nr.id = r.id;
-    S.rec = nr; S.dirty = false; render();
+    S.rec = nr; S.editing = false; S.dirty = false; lockTake(""); render();
     toast(`${who}さんの日報を開きました（${String(b.更新 || "").slice(5, 16)} 更新）`, 5000);
   } catch (e) { console.warn(e); toast("本物の日報を読めませんでした：" + e.message, 6000); }
 }

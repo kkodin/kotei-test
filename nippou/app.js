@@ -187,7 +187,14 @@ async function saveMonth(m) {
   try {
     for (let tries = 0; tries < 5; tries++) {
       const n = f.pending.length;
-      try { const r = await nippouStore.put(fileName(m), f.doc, f.eTag); f.eTag = r.eTag; f.pending.splice(0, n); f.err = null; break; }
+      try {
+        const r = await nippouStore.put(fileName(m), f.doc, f.eTag);
+        f.eTag = r.eTag;
+        f.pending.splice(0, n);
+        f.err = null;
+        delete DOCS[m];
+        break;
+      }
       catch (e) {
         if (e.status !== 412 && e.status !== 409) throw e;
         const fresh = await nippouStore.get(fileName(m)), d = fresh ? fresh.data : blankDoc(m);
@@ -727,13 +734,33 @@ const onSite = r => !!S.site && (onSite0(r, S.site) || (!!r.関連現場 && onSi
 const DOCS = {};   // 月 → { t, docs }（全員の私の日報。20秒で読み直す）
 async function monthDocs(m, force) {
   const c = DOCS[m];
+  const initial = S.F[m], initialTag = initial?.eTag;
+  let docs = c?.docs || [], fetchedMine = false;
   if (!c || force || Date.now() - c.t > 20000) {
     const files = (await nippouStore.list()).filter(f => f.name.startsWith("個人_") && f.name.endsWith(`_${m}.json`));
-    const docs = (await Promise.all(files.map(f => nippouStore.get(f.name).catch(() => null)))).filter(Boolean).map(x => x.data);
-    DOCS[m] = { t: Date.now(), docs };
+    const ownFile = fileName(m);
+    const entries = await Promise.all(files.map(async f => {
+      const record = await nippouStore.get(f.name).catch(() => null);
+      return { name: f.name, record };
+    }));
+    docs = entries.flatMap(x => x.record ? [x.record.data] : []);
+    const own = entries.find(x => x.name === ownFile);
+    const f = S.F[m];
+    const locallyChanged = !!(f && (f !== initial || f.eTag !== initialTag || f.pending.length || f.saving));
+    fetchedMine = !!own?.record;
+    if (f && !locallyChanged && own?.record) {
+      f.doc = own.record.data;
+      f.eTag = own.record.eTag;
+      f.loaded = true;
+    }
+    if (!locallyChanged && entries.every(x => x.record)) DOCS[m] = { t: Date.now(), docs };
+    if (locallyChanged || (own && !fetchedMine)) {
+      return docs.filter(x => !f?.loaded || nk(x.名前) !== nk(S.me.name)).concat(f?.loaded ? [f.doc] : []);
+    }
   }
-  const mine = S.F[m] && S.F[m].loaded ? S.F[m].doc : null;   // 自分の分は書きかけも入れる
-  return DOCS[m].docs.filter(x => !mine || nk(x.名前) !== nk(S.me.name)).concat(mine ? [mine] : []);
+  const f = S.F[m];
+  if (!f?.loaded || (!f.pending.length && !f.saving)) return docs;
+  return docs.filter(x => nk(x.名前) !== nk(S.me.name)).concat(f.doc);
 }
 function openSite(place, code) {
   if (!place) { toast("先に現場名（行先）を書いてください"); return; }

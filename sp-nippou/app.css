@@ -235,3 +235,15 @@ label.lb { display: block; font-size: 12px; color: #666; margin: 6px 0 2px; }
 .lockbar.ask { background: #fff4ea; border-color: var(--or); }
 .lockbar button { margin-left: 6px; }
 .tag.ng { background: #fde0e0; color: #c62828; }
+/* 日付欄は字の幅より狭くしない（幅を決め打ちすると BIZ UDPゴシック等で 2026/12/14 の末尾が切れる・2026-11-28） */
+input[type=date],input[type=month],input[type=time],input[type=datetime-local],input[type=week]{min-width:max-content!important;}
+
+.work-tabs, .work-actions { display: flex; gap: 8px; margin: 10px 0; }
+.work-tabs button, .work-actions button, .arow button, .card-remove button { min-height: 44px; }
+.work-field { width: 100%; box-sizing: border-box; padding: 0 6px; min-height: 170px; resize: none; font: 16px/34px ui-monospace, monospace; background: repeating-linear-gradient(#fff 0 33px, #b4c1cc 33px 34px); }
+.work-reference, .view-card dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.work-reference, .work-field::placeholder { color: #778493; }
+.view-card dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; }
+.view-card dd { margin: 0; }
+.card-remove { display: flex; justify-content: flex-end; }
+.chips button { white-space: normal; overflow-wrap: anywhere; }

@@ -37,7 +37,14 @@ function createGrid(opt) {
   const listBox = document.createElement("div"); listBox.className = "xllist"; listBox.hidden = true;
   // 常用日報（2026-10-31）：選択肢のある列は、選んだセルの右に ▾。押すと一覧（Alt+↓ と同じ）。iPad でも選べるように
   const dd = document.createElement("div"); dd.className = "xldd"; dd.textContent = "▾"; dd.title = "一覧から選ぶ（Alt+↓）。打って自由に入れることもできます"; dd.hidden = true;
-  dd.addEventListener("mousedown", e => { e.preventDefault(); e.stopPropagation(); if (st.list) hideList(); else showList(); ed.focus({ preventScroll: true }); });
+  dd.addEventListener("mousedown", e => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (cols[st.c].k === "time") { startEdit("edit"); return; }
+    if (st.list) hideList();
+    else showList();
+    ed.focus({ preventScroll: true });
+  });
   let table = null, composing = false, lastInputType = "";
 
   const top = () => Math.min(st.r, st.ar), bot = () => Math.max(st.r, st.ar);
@@ -105,6 +112,7 @@ function createGrid(opt) {
     Object.assign(handle.style, { left: R.x + R.w - 4 + "px", top: R.y + R.h - 4 + "px" });
     Object.assign(ed.style, { left: A.x + "px", top: A.y + "px", width: Math.max(A.w, st.edit ? 60 : 0) + "px", height: A.h - 1 + "px" });
     ed.classList.toggle("r", cols[st.c].align === "r");
+    ed.inputMode = !st.edit || cols[st.c].k === "shift" ? "none" : "text";
     const hasDd = !!(opt.hasList && opt.hasList(st.c)) && editable(st.c) && top() === bot() && lef() === rig();
     dd.hidden = !hasDd;
     if (hasDd) Object.assign(dd.style, { left: A.x + A.w - 17 + "px", top: A.y + 1 + "px", height: A.h - 3 + "px" });
@@ -186,6 +194,11 @@ function createGrid(opt) {
   /* ---------- 直す ---------- */
   function startEdit(mode, initial) {
     if (!editable(st.c)) { opt.toast && opt.toast("このセルは直せません"); return false; }
+    if (opt.pick) {
+      const { r, c } = st;
+      if (opt.pick(c, opt.get(r, c), v => opt.apply([{ r, c, v }]))) return false;
+    }
+    if (cols[st.c].k === "shift") { showList(); return false; }
     st.edit = { mode, r: st.r, c: st.c, orig: opt.get(st.r, st.c) };
     ed.classList.add("on");
     if (initial !== undefined) ed.value = initial;
@@ -230,24 +243,61 @@ function createGrid(opt) {
   }
 
   /* ---------- 一覧（Alt+↓） ---------- */
+  function renderListItems(filter) {
+    if (!st.list) return;
+    const q = String(filter || "").trim().toLowerCase();
+    const box = listBox.querySelector(".xllist-items") || listBox;
+    const vis = st.list.items.map((t, i) => ({ t, i })).filter(x => !q || x.t.toLowerCase().includes(q));
+    if (vis.length && !vis.some(x => x.i === st.list.i)) st.list.i = vis[0].i;
+    box.innerHTML = vis.length
+      ? vis.map(x => `<div data-i="${x.i}" title="${escH(x.t)}" class="${x.i === st.list.i ? "on" : ""}">${escH(x.t)}</div>`).join("")
+      : '<div class="xllist-empty">一致する候補がありません</div>';
+  }
   function showList() {
     if (!opt.list || !editable(st.c)) return;
+    if (cols[st.c].k === "time") { startEdit("edit"); return; }
     const items = opt.list(st.c);
     if (!items.length) { opt.toast && opt.toast("この列にはまだ候補がありません"); return; }
-    const A = rectOf(st.r, st.c, st.r, st.c);
+    const A = rectOf(st.r, st.c, st.r, st.c), wide = items.length >= 10;
     st.list = { items, i: Math.max(0, items.indexOf(opt.get(st.r, st.c))) };
-    listBox.innerHTML = items.map((t, i) => `<div data-i="${i}" class="${i === st.list.i ? "on" : ""}">${escH(t)}</div>`).join("");
-    Object.assign(listBox.style, { left: A.x + "px", top: A.y + A.h + "px", minWidth: A.w + "px" });
+    listBox.classList.toggle("wide", wide);
+    if (wide) {
+      listBox.innerHTML = `<div class="xllist-head"><input type="search" class="xllist-q" placeholder="文字で絞り込み…" aria-label="候補を絞り込み"></div><div class="xllist-items"></div>`;
+      const qIn = listBox.querySelector(".xllist-q");
+      qIn.addEventListener("input", () => renderListItems(qIn.value));
+      qIn.addEventListener("keydown", e => {
+        if (e.key === "Enter") { e.preventDefault(); const first = listBox.querySelector("[data-i]"); if (first) pickList(+first.dataset.i); }
+        else if (e.key === "Escape") { e.preventDefault(); hideList(); ed.focus(); }
+      });
+    } else {
+      listBox.innerHTML = "";
+    }
+    renderListItems("");
+    const w = wide ? Math.min(680, Math.max(A.w, (el.clientWidth || 680) - 16)) : A.w;
+    const left = wide && el.clientWidth ? Math.max(4, Math.min(A.x, el.clientWidth - w - 8)) : A.x;
+    Object.assign(listBox.style, { left: left + "px", top: A.y + A.h + "px", minWidth: w + "px", width: wide ? w + "px" : "" });
     listBox.hidden = false;
-    listBox.children[st.list.i] && listBox.children[st.list.i].scrollIntoView({ block: "nearest" });
+    const cur = listBox.querySelector(`[data-i="${st.list.i}"]`);
+    cur && cur.scrollIntoView({ block: "nearest" });
   }
-  function hideList() { st.list = null; listBox.hidden = true; }
+  function hideList() { st.list = null; listBox.hidden = true; listBox.classList.remove("wide"); listBox.style.width = ""; }
   function pickList(i) {
     const v = st.list.items[i]; hideList();
     if (st.edit) { ed.value = v; commit(); } else opt.apply([{ r: st.r, c: st.c, v }]);
     place();
   }
-  listBox.addEventListener("mousedown", e => { const d = e.target.closest("[data-i]"); if (d) { e.preventDefault(); pickList(+d.dataset.i); } });
+  listBox.addEventListener("mousedown", e => {
+    if (e.target.closest(".xllist-q")) return;
+    const d = e.target.closest("[data-i]"); if (d && e.button === 0) { e.preventDefault(); pickList(+d.dataset.i); }
+  });
+  listBox.addEventListener("contextmenu", e => {
+    const item = e.target.closest("[data-i]");
+    if (!item || !st.list || !opt.hideCandidate || cols[st.c].k === "shift") return;
+    e.preventDefault();
+    e.stopPropagation();
+    const value = st.list.items[Number(item.dataset.i)];
+    if (opt.hideCandidate(st.c, value)) showList();
+  });
   // 候補の一覧（ドロップダウン）は、一覧と ▾ の外を押したとき・ほかのウィンドウへ移ったときに閉じる（何も選ばない）。
   // 2026-11-17 ユーザー：開いて何も選ばずにほかの所を押しても閉じなかった（共通ルール：必ず読むこと.txt）
   document.addEventListener("pointerdown", e => { if (st.list && !listBox.contains(e.target) && !dd.contains(e.target)) hideList(); }, true);
@@ -426,7 +476,17 @@ function createGrid(opt) {
     const k = e.key, ctrl = e.ctrlKey || e.metaKey, sh = e.shiftKey;
     // 一覧が開いているとき
     if (st.list) {
-      if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); st.list.i = Math.max(0, Math.min(st.list.items.length - 1, st.list.i + (k === "ArrowDown" ? 1 : -1))); [...listBox.children].forEach((d, i) => d.classList.toggle("on", i === st.list.i)); listBox.children[st.list.i].scrollIntoView({ block: "nearest" }); return; }
+      if (k === "ArrowDown" || k === "ArrowUp") {
+        e.preventDefault();
+        const ds = [...listBox.querySelectorAll("[data-i]")];
+        if (!ds.length) return;
+        const pos = Math.max(0, ds.findIndex(d => +d.dataset.i === st.list.i));
+        const next = ds[Math.max(0, Math.min(ds.length - 1, pos + (k === "ArrowDown" ? 1 : -1)))];
+        st.list.i = +next.dataset.i;
+        ds.forEach(d => d.classList.toggle("on", d === next));
+        next.scrollIntoView({ block: "nearest" });
+        return;
+      }
       if (k === "Enter" || k === "Tab") { e.preventDefault(); pickList(st.list.i); return; }
       if (k === "Escape") { e.preventDefault(); hideList(); return; }
     }
@@ -504,7 +564,7 @@ function createGrid(opt) {
   }
   ed.addEventListener("blur", () => {
     // ほかの所（数式バー・ボタン）を押したとき：入力中なら確定する
-    setTimeout(() => { if (st.edit && document.activeElement !== ed && document.activeElement !== opt.formula) commit(); }, 0);
+    setTimeout(() => { if (st.edit && document.activeElement !== ed && document.activeElement !== opt.formula && !listBox.contains(document.activeElement)) commit(); }, 0);
   });
 
   /* ---------- 数式バー（上の入力欄）とつなぐ ---------- */
