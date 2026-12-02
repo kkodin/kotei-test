@@ -476,9 +476,10 @@ function drum(v, done) {
 /* ---------- 画面 ---------- */
 function render() {
   const k = S.day, d = dateOf(k);
-  $("dLabel").textContent = `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})`;
+  document.body.classList.toggle("calendar-view", S.view === "cal");
+  $("dLabel").textContent = S.view === "cal" ? `${d.getFullYear()}年${d.getMonth() + 1}月` : `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})`;
   $("inDay").value = k;
-  $("bToday").hidden = k === todayKey();
+  $("bToday").hidden = S.view !== "cal" && k === todayKey();
   $("bMe").textContent = "👤 " + (S.me.name || "名前");
   const mc = document.querySelector('#menu [data-m="cards"]'); if (mc) mc.textContent = `${S.me.name || ""} の日報（カードで書く）`;
   $("bAdd").textContent = S.view === "site" ? "＋ この現場に書く" : "＋ 現場名(行先)を追加";
