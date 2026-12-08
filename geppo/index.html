@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>工事月報（試作）</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--ink:#1a1a1a;--line:#999;--soft:#f3f4f6;--accent:#1f5fa8;--red:#d40000}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font-family:"Yu Gothic UI","Meiryo",sans-serif;color:var(--ink);background:#e9ebee;font-size:14px}
+header.bar{position:sticky;top:0;z-index:20;background:#23395d;color:#fff;display:flex;gap:8px;align-items:center;padding:8px 12px;flex-wrap:wrap}
+header.bar h1{font-size:16px;margin:0 12px 0 0}
+header.bar button,header.bar label.btn{background:#fff;color:#23395d;border:0;border-radius:4px;padding:6px 10px;font:inherit;cursor:pointer}
+header.bar .st{margin-left:auto;font-size:12px;opacity:.85}
+header.bar select{font:inherit;padding:5px;border-radius:4px;border:0;max-width:22em}
+header.bar .dirty{color:#ffd54a;font-weight:bold;opacity:1}
+.signin{max-width:520px;margin:40px auto;background:#fff;border-radius:8px;padding:24px;text-align:center}
+.signin button{font:inherit;padding:8px 20px;background:var(--accent);color:#fff;border:0;border-radius:4px;cursor:pointer}
+nav.tabs{display:flex;gap:2px;padding:8px 12px 0;background:#d5d9e0;position:sticky;top:44px;z-index:19}
+nav.tabs button{border:0;background:#c3c8d1;padding:8px 14px;border-radius:6px 6px 0 0;font:inherit;cursor:pointer}
+nav.tabs button.on{background:#fff;font-weight:bold}
+main{padding:12px}
+section.tab{display:none;background:#fff;border-radius:0 6px 6px 6px;padding:14px}
+section.tab.on{display:block}
+fieldset{border:1px solid #ccd;border-radius:6px;margin:0 0 12px;padding:10px}
+legend{font-weight:bold;padding:0 6px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 14px}
+.grid2 label{display:flex;flex-direction:column;font-size:12px;color:#445}
+input,select,textarea{font:inherit;padding:4px 6px;border:1px solid #aab;border-radius:4px}
+textarea{width:100%}
+table.ed{border-collapse:collapse;font-size:13px}
+table.ed th,table.ed td{border:1px solid #ccd;padding:2px 4px;white-space:nowrap}
+table.ed th{background:var(--soft);position:sticky;top:0}
+table.ed input{width:100%;border:0;padding:3px;background:transparent}
+table.ed input:focus{outline:2px solid var(--accent);background:#fff}
+table.ed td.num input{text-align:right}
+table.ed td.ro{background:#fafafa;text-align:right;color:#444}
+table.ed tr.sum td{font-weight:bold;background:#eef2f8}
+.tree tr.sum td{white-space:normal;max-width:60em;line-height:1.6}
+.scroll{overflow:visible}/* 仕様書§3.4：表に独立したスクロールを付けない（本文だけがスクロール） */
+table.ed th{top:84px}
+.help{font-size:12px;color:#556;margin:4px 0 10px;line-height:1.6}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.btns button{font:inherit;padding:5px 10px;border:1px solid #889;border-radius:4px;background:#f7f8fa;cursor:pointer}
+.btns button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
+.warn{color:#b00;font-size:12px}
+td.cur{background:#fff7d6!important}
+.tree td.lv0{font-weight:bold}
+.tree tr.dim td{color:#999}
+/* ---- 印刷ページ ---- */
+#pages{display:flex;flex-direction:column;align-items:center;gap:16px}
+.page{background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);position:relative;overflow:hidden;font-family:"MS Mincho","Yu Mincho",serif;color:#000}
+.page.a4{width:210mm;height:297mm;page:a4}
+.page.a3{width:420mm;height:297mm;page:a3}
+.page svg{display:block}
+@page a4{size:A4 portrait;margin:0}
+@page a3{size:A3 landscape;margin:0}
+@media print{
+  body{background:#fff}
+  header.bar,nav.tabs,section.tab:not(#t-print),#t-print>.noprint{display:none!important}
+  main{padding:0}
+  section.tab#t-print{display:block!important;padding:0}
+  #pages{gap:0;display:block}
+  .page{box-shadow:none;break-after:page}
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1>工事月報</h1>
+  <select id="siteSel" hidden title="社内共有フォルダの現場"></select>
+  <button id="bNew" hidden>新しい現場</button>
+  <button id="bSave">保存</button>
+  <button id="bReload" hidden title="社内共有フォルダから読み直す">読み直す</button>
+  <button id="bOpen" title="このPCのファイル（.json）を読む">ファイルから読む</button>
+  <button id="bExport" title="このPCへファイル（.json）で書き出す">ファイルに書き出す</button>
+  <button id="bPrint">印刷・PDF</button>
+  <input type="file" id="fOpen" accept=".json" hidden>
+  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/08 15:39（テスト）</span></span>
+</header>
+<section id="signin" class="signin" hidden>
+  <p id="signinMsg">会社の Microsoft アカウントでサインインしてください。</p>
+  <button id="bSignIn" type="button">サインイン</button>
+</section>
+<nav class="tabs">
+  <button data-t="t-info" class="on">基本情報</button>
+  <button data-t="t-items">工種・金額（取込）</button>
+  <button data-t="t-bars">工程（棒）</button>
+  <button data-t="t-qty">月ごとの出来高</button>
+  <button data-t="t-note">記事</button>
+  <button data-t="t-print">印刷プレビュー</button>
+</nav>
+<main>
+<section class="tab on" id="t-info">
+  <fieldset><legend>工事</legend><div class="grid2" id="infoForm"></div></fieldset>
+  <p class="help">工期（完成期限）を変えると、工程表の月の列・グラフ・表がすべて自動で作り直されます。棒や出来高の入力はそのまま残ります。</p>
+</section>
+
+<section class="tab" id="t-items">
+  <fieldset><legend>月報の工種（直工費の率で出来高％を計算）</legend>
+    <div class="scroll"><table class="ed" id="itemTable"></table></div>
+    <div class="btns"><button id="bAddItem">工種を足す</button></div>
+    <p class="help">金額は直接工事費の内訳です。構成比は金額から自動計算します。金額0の工種（準備工など）は工程表にだけ載り、出来高％には入りません。</p>
+  </fieldset>
+  <fieldset><legend>設計書・積算ソフトから取り込む</legend>
+    <p class="help">① 設計書の Excel（本工事内訳書の形）を選ぶ　または　② Excel・積算ソフトの画面から「名称・単位・数量・金額」の範囲をコピーして下に貼り付け。<br>
+    名称の先頭の字下げ（全角スペース）で階層を読み取ります。「月報の工種」欄に名前を入れた行の金額が、その工種にまとまります（下の行はまとめられます）。同じ名前を入れれば合算します。</p>
+    <div class="btns"><input type="file" id="fXlsx" accept=".xlsx"><select id="sheetSel" hidden></select></div>
+    <textarea id="pasteArea" rows="4" placeholder="ここに貼り付け（Ctrl+V）"></textarea>
+    <div class="btns"><button id="bParsePaste">貼り付けた内容を読む</button>
+      <label>まとめる階層 <select id="lvSel"></select></label>
+    </div>
+    <div class="scroll"><table class="ed tree" id="treeTable"></table></div>
+    <div class="btns"><button class="pri" id="bApplyTree">この内容で工種の金額を更新</button></div>
+    <p class="help">同じ名前の工種は、工程の棒・出来高の入力を残したまま金額だけ入れ替えます（設計変更のとき）。無い工種は足します。</p>
+  </fieldset>
+</section>
+
+<section class="tab" id="t-bars">
+  <p class="help">工程表の棒を日付で入れます。<b>計画</b>は黒、<b>実施</b>は赤で描きます。「計画の出来高を棒から配る」を押すと、計画の棒の日数に応じて各月の計画数量を自動で入れます（あとで直せます）。</p>
+  <div class="btns"><button id="bDistribute">計画の出来高を棒から配る（全工種）</button></div>
+  <div id="barEditor"></div>
+</section>
+
+<section class="tab" id="t-qty">
+  <p class="help">各月に進んだ<b>数量</b>（契約数量と同じ単位）を入れます。式＝1 の工種なら 0.3 で 30%。黄色が報告する月。計画は工程表の青い線、実施は赤い線になります。</p>
+  <h3>計画</h3><div class="scroll"><table class="ed" id="planTable"></table></div>
+  <h3>実施</h3><div class="scroll"><table class="ed" id="actTable"></table></div>
+</section>
+
+<section class="tab" id="t-note">
+  <fieldset><legend>報告する月の記事</legend>
+    <div class="grid2" id="noteMonth"></div>
+    <label>主な作業内容（今月）<textarea id="nWork" rows="5"></textarea></label>
+    <p class="help">先月の欄は、先月の「今月」に入れた内容を自動で出します。</p>
+    <label>記事（協議事項、その他所見等）<textarea id="nMemo" rows="8"></textarea></label>
+  </fieldset>
+</section>
+
+<section class="tab" id="t-print">
+  <div class="noprint btns"><button class="pri" id="bPrint2">印刷・PDF</button>
+    <span class="help">印刷の画面で「余白：なし」「背景のグラフィック：オン」にしてください。表紙・内訳はA4縦、工程表はA3横で出ます。</span></div>
+  <div id="pages"></div>
+</section>
+</main>
+
+<!-- 共通の部品（設定・サインイン・読み書き）。開発フォルダで直接開いたときは無いので、このPCだけで動く -->
+<script src="../common/lib/msal-browser.min.js"></script>
+<script src="../common/config.js?v=202612081539"></script>
+<script src="../common/auth.js?v=202612081539"></script>
+<script src="../common/store.js?v=202612081539"></script>
+<script>
+'use strict';
+/* ================= 状態 ================= */
+const KEY='geppo-proto-v1';
+let S=load()||blank();
+function blank(){const t=new Date();const y=t.getFullYear(),m=t.getMonth()+1;
+  return {version:1,project:{name:'',client:'',inspector:'',contractor:'',agent:'',contractDate:'',start:`${y}-${p2(m)}-01`,end:`${y+1}-03-31`,reportMonth:`${y}-${p2(m)}`,issueDate:''},items:[],notes:{}};}
+function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
+/* 保存先：ST が有れば社内共有フォルダ（公開先でサインイン）か試し（?demo）。無ければこのPCだけ（ファイルを直接開いたとき） */
+let ST=null,CUR={name:'',eTag:null,dirty:false};
+let saveT;function touch(){renderPrintIfVisible();
+  if(ST){CUR.dirty=true;status('保存していない変更があります',true);return}
+  clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));status('自動保存しました（このブラウザ内）')}catch(e){status('このブラウザでは自動保存できません。「ファイルに書き出す」で残してください')}},300)}
+function status(t,warn){const el=document.getElementById('status');el.textContent=t;el.className=warn?'dirty':''}
+const $=s=>document.querySelector(s);
+function p2(n){return String(n).padStart(2,'0')}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function uid(){return 'i'+Math.random().toString(36).slice(2,9)}
+function num(v){const n=parseFloat(String(v).replace(/[,，円\s]/g,''));return isFinite(n)?n:0}
+
+/* ================= 日付・和暦 ================= */
+function D(s){const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d||1)}
+function iso(d){return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`}
+function months(){const a=[];if(!S.project.start||!S.project.end)return a;let d=D(S.project.start);d.setDate(1);const e=D(S.project.end);
+  while(d<=e&&a.length<120){a.push(`${d.getFullYear()}-${p2(d.getMonth()+1)}`);d.setMonth(d.getMonth()+1)}return a}
+function rY(y){return y-2018}
+function wareki(s,withDay=true){if(!s)return '令和　年　月　日';const d=D(s);return `令和 ${rY(d.getFullYear())}年 ${d.getMonth()+1}月`+(withDay?` ${d.getDate()}日`:'')}
+function ymLabel(ym){const [y,m]=ym.split('-').map(Number);return `R${p2(rY(y))}.${p2(m)}`}
+function prevYm(ym){const [y,m]=ym.split('-').map(Number);const d=new Date(y,m-2,1);return `${d.getFullYear()}-${p2(d.getMonth()+1)}`}
+function lastDay(ym){const [y,m]=ym.split('-').map(Number);return new Date(y,m,0)}
+
+/* ================= 計算 ================= */
+function totalAmount(){return S.items.reduce((a,i)=>a+num(i.amount),0)}
+function ratio(i){const t=totalAmount();return t?num(i.amount)/t:0}
+function sumTo(obj,ym,incl=true){let s=0;for(const k in obj){if(incl?k<=ym:k<ym)s+=num(obj[k])}return s}
+function cumPct(kind,ym){return S.items.reduce((a,i)=>a+ratio(i)*(i.qty?sumTo(i[kind],ym)/num(i.qty):0),0)}
+
+/* ================= 基本情報 ================= */
+const INFO=[['name','工事名'],['client','発注者（課名）'],['inspector','監督員'],['contractor','請負人'],['agent','現場代理人'],
+ ['contractDate','契約年月日','date'],['start','工程表の開始日（着手）','date'],['end','完成期限（工期の末）','date'],['reportMonth','報告する月','month'],['issueDate','提出日','date']];
+function renderInfo(){$('#infoForm').innerHTML=INFO.map(([k,l,t])=>`<label>${l}<input data-k="${k}" type="${t||'text'}" value="${esc(S.project[k])}"></label>`).join('');
+  $('#infoForm').querySelectorAll('input').forEach(el=>el.oninput=()=>{S.project[el.dataset.k]=el.value;touch();if(['start','end','reportMonth'].includes(el.dataset.k)){renderQty();renderNotes()}});}
+
+/* ================= 工種 ================= */
+function renderItems(){const t=totalAmount();
+  let h='<tr><th>順</th><th>工種</th><th>細別</th><th>単位</th><th>契約数量</th><th>直工費（円）</th><th>構成比</th><th></th></tr>';
+  S.items.forEach((i,n)=>{h+=`<tr data-n="${n}"><td><button data-up="${n}" title="上へ">↑</button></td>
+   <td><input data-f="name" value="${esc(i.name)}" style="min-width:16em"></td><td><input data-f="detail" value="${esc(i.detail)}"></td>
+   <td><input data-f="unit" value="${esc(i.unit)}" style="width:4em"></td><td class="num"><input data-f="qty" value="${i.qty}" style="width:5em"></td>
+   <td class="num"><input data-f="amount" value="${num(i.amount).toLocaleString()}" style="width:9em"></td>
+   <td class="ro">${(ratio(i)*100).toFixed(2)}%</td><td><button data-del="${n}">消す</button></td></tr>`});
+  h+=`<tr class="sum"><td></td><td>直接工事費 計</td><td></td><td></td><td></td><td style="text-align:right">${t.toLocaleString()}</td><td style="text-align:right">${t?'100.00%':''}</td><td></td></tr>`;
+  const tb=$('#itemTable');tb.innerHTML=h;
+  tb.querySelectorAll('input').forEach(el=>el.onchange=()=>{const i=S.items[el.closest('tr').dataset.n];const f=el.dataset.f;i[f]=(f==='qty'||f==='amount')?num(el.value):el.value;touch();renderItems();renderBars();renderQty()});
+  tb.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const i=S.items[b.dataset.del];if(confirm(`「${i.name}」を消しますか？（棒・出来高も消えます）`)){S.items.splice(b.dataset.del,1);touch();renderAll()}});
+  tb.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{const n=+b.dataset.up;if(n>0){[S.items[n-1],S.items[n]]=[S.items[n],S.items[n-1]];touch();renderAll()}});}
+$('#bAddItem').onclick=()=>{S.items.push({id:uid(),name:'新しい工種',detail:'',unit:'式',qty:1,amount:0,plan:{},actual:{},bars:[]});touch();renderAll()};
+
+/* ================= 取込（xlsx / 貼り付け） ================= */
+let TREE=[];
+async function unzip(buf){const dv=new DataView(buf);let e=buf.byteLength-22;while(e>0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out={};const td=new TextDecoder();
+  for(let k=0;k<n;k++){const meth=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    const name=td.decode(new Uint8Array(buf,p+46,nl));p+=46+nl+xl+cl;
+    out[name]=async()=>{const ln=dv.getUint16(lo+26,true),lx=dv.getUint16(lo+28,true);const data=new Uint8Array(buf,lo+30+ln+lx,cs);
+      if(meth===0)return td.decode(data);const ds=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return await new Response(ds).text()}}
+  return out}
+const xml=s=>new DOMParser().parseFromString(s,'application/xml');
+let XL=null;
+async function readXlsx(file){const z=await unzip(await file.arrayBuffer());
+  const wb=xml(await z['xl/workbook.xml']());const rel=xml(await z['xl/_rels/workbook.xml.rels']());
+  const rmap={};[...rel.getElementsByTagName('Relationship')].forEach(r=>rmap[r.getAttribute('Id')]=r.getAttribute('Target').replace(/^\/?(xl\/)?/,'xl/'));
+  const sheets=[...wb.getElementsByTagName('sheet')].map(s=>({name:s.getAttribute('name'),path:rmap[s.getAttribute('r:id')||s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')]}));
+  let ss=[];if(z['xl/sharedStrings.xml']){const d=xml(await z['xl/sharedStrings.xml']());ss=[...d.getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].map(t=>t.textContent).join(''))}
+  XL={z,sheets,ss};const sel=$('#sheetSel');sel.hidden=false;
+  sel.innerHTML=sheets.map((s,k)=>`<option value="${k}">${esc(s.name)}</option>`).join('');
+  const guess=sheets.findIndex(s=>/本工事|内訳/.test(s.name));sel.value=guess<0?0:guess;await readSheet()}
+async function readSheet(){const s=XL.sheets[$('#sheetSel').value];const d=xml(await XL.z[s.path]());const rows=[];
+  for(const r of d.getElementsByTagName('row')){const row=[];for(const c of r.getElementsByTagName('c')){const ref=c.getAttribute('r');const col=ref.replace(/\d+/g,'').split('').reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
+    const t=c.getAttribute('t');const v=c.getElementsByTagName('v')[0];let val='';
+    if(t==='s')val=XL.ss[+v.textContent]??'';else if(t==='inlineStr')val=[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');else if(v)val=t==='str'?v.textContent:(isNaN(+v.textContent)?v.textContent:+v.textContent);
+    row[col]=val}rows.push(row)}
+  buildTree(rows)}
+$('#fXlsx').onchange=e=>{const f=e.target.files[0];if(f)readXlsx(f).catch(err=>alert('読めませんでした：'+err.message))};
+$('#sheetSel').onchange=()=>readSheet();
+$('#bParsePaste').onclick=()=>{const rows=$('#pasteArea').value.split(/\r?\n/).map(l=>l.split('\t').map(c=>{const n=c.replace(/[,，円]/g,'').trim();return n!==''&&!isNaN(+n)?+n:c}));buildTree(rows)};
+
+function lvOf(s){const m=String(s).match(/^[　 ]*/)[0];let l=0;for(const ch of m)l+=ch==='　'?1:.5;return Math.floor(l)}
+function buildTree(rows){
+  // 見出し行を探す
+  let hdr=-1,cName=0,cUnit=-1,cQty=-1,cAmt=-1;
+  rows.forEach((r,k)=>{if(hdr>=0)return;(r||[]).forEach((c,j)=>{if(typeof c==='string'&&/費目|工種|名\s*称/.test(c)&&!/内訳書$/.test(c.trim())){hdr=k;cName=j}})});
+  if(hdr>=0){rows[hdr].forEach((c,j)=>{c=String(c??'').replace(/\s/g,'');if(c==='単位')cUnit=j;if(c==='数量')cQty=j;if(c==='金額')cAmt=j})}
+  const nodes=[];let cur=null;
+  for(let k=(hdr<0?0:hdr+1);k<rows.length;k++){const r=rows[k]||[];const nm=r[cName];
+    const isHdr=r.some(c=>typeof c==='string'&&/費目工種種別細別|^名\s*称$/.test(c.trim()));
+    if(isHdr)continue;
+    const amtOf=()=>{if(cAmt>=0)return typeof r[cAmt]==='number'?r[cAmt]:0;const ns=r.filter((c,j)=>j>cName&&typeof c==='number');return ns.length?ns[ns.length-1]:0};
+    if(typeof nm==='string'&&nm.trim()&&!/内訳書$/.test(nm.trim())){cur={name:nm.trim(),lv:lvOf(nm),unit:cUnit>=0?String(r[cUnit]??''):'',qty:cQty>=0?r[cQty]:'',amount:amtOf(),group:''};nodes.push(cur)}
+    else if(cur&&(nm===undefined||nm===''||typeof nm==='number')){const a=amtOf();if(a&&!cur.amount)cur.amount=a;if(cUnit>=0&&r[cUnit]&&!cur.unit)cur.unit=String(r[cUnit]);if(cQty>=0&&r[cQty]!==undefined&&cur.qty==='')cur.qty=r[cQty]}
+  }
+  // 会社名・ページ番号など金額も単位も無い行を除く。直接工事費計で打ち切る
+  let out=[];for(const n of nodes){if(/^直接工事費/.test(n.name))break;if(!n.amount&&!n.unit)continue;out.push(n)}
+  out.forEach((n,k)=>{n.kids=[];n.parent=null;for(let j=k-1;j>=0;j--)if(out[j].lv<n.lv){n.parent=out[j];out[j].kids.push(n);break}});
+  TREE=out;const lvs=[...new Set(out.map(n=>n.lv))].sort();
+  $('#lvSel').innerHTML=lvs.map(l=>`<option value="${l}">${['費目','工種','種別','細別'][l]||l+'段目'}（${l}段目）</option>`).join('');
+  const top=out.filter(n=>n.lv===lvs[0]);$('#lvSel').value=(top.length<=2&&lvs.length>1)?lvs[1]:lvs[0];setGroupsByLevel();}
+function setGroupsByLevel(){const lv=+$('#lvSel').value;TREE.forEach(n=>n.group=n.lv===lv?n.name:'');renderTree()}
+$('#lvSel').onchange=setGroupsByLevel;
+function renderTree(){if(!TREE.length){$('#treeTable').innerHTML='';return}
+  let h='<tr><th>名称（設計書）</th><th>単位</th><th>金額</th><th>月報の工種</th></tr>';
+  TREE.forEach((n,k)=>{h+=`<tr><td class="lv${n.lv}" style="padding-left:${n.lv*1.4+.3}em">${esc(n.name)}</td><td>${esc(n.unit)}</td><td style="text-align:right">${num(n.amount).toLocaleString()}</td><td><input data-k="${k}" value="${esc(n.group)}" placeholder="（上の行にまとめる）"></td></tr>`});
+  const g=groupSums();h+=`<tr class="sum"><td colspan="4">→ ${g.map(x=>`${esc(x.name)}：${x.amount.toLocaleString()}`).join('　')}　／　計 ${g.reduce((a,x)=>a+x.amount,0).toLocaleString()} 円</td></tr>`;
+  $('#treeTable').innerHTML=h;$('#treeTable').querySelectorAll('input').forEach(el=>el.onchange=()=>{TREE[el.dataset.k].group=el.value.trim();renderTree()})}
+function groupSums(){const acc=new Map();const hasDesc=n=>n.kids.some(c=>c.group||hasDesc(c));
+  function walk(n,g){const gg=n.group||g;if(n.group&&!hasDesc(n)){add(gg,n)}else if(n.kids.length){n.kids.forEach(c=>walk(c,gg))}else if(gg){add(gg,n)}}
+  function add(g,n){if(!acc.has(g))acc.set(g,{name:g,amount:0,unit:n.unit,qty:n.qty});acc.get(g).amount+=num(n.amount)}
+  TREE.filter(n=>!n.parent).forEach(n=>walk(n,''));return [...acc.values()]}
+$('#bApplyTree').onclick=()=>{const g=groupSums();if(!g.length)return alert('「月報の工種」に名前が入っていません');
+  let upd=0,add=0;const seen=new Set();
+  g.forEach(x=>{const it=S.items.find(i=>i.name===x.name);if(it){it.amount=x.amount;upd++;seen.add(it)}else{S.items.push({id:uid(),name:x.name,detail:'',unit:x.unit&&g.length&&x.qty==1?x.unit:'式',qty:1,amount:x.amount,plan:{},actual:{},bars:[]});add++}});
+  const gone=S.items.filter(i=>num(i.amount)&&!seen.has(i)&&!g.some(x=>x.name===i.name));
+  touch();renderAll();alert(`更新 ${upd} 件、追加 ${add} 件。`+(gone.length?`\n取り込みに無かった工種（金額はそのまま）：${gone.map(i=>i.name).join('、')}`:''))};
+
+/* ================= 棒 ================= */
+function renderBars(){let h='';S.items.forEach((i,n)=>{h+=`<fieldset><legend>${esc(i.name)}</legend><table class="ed"><tr><th>種類</th><th>開始</th><th>終了</th><th>日数</th><th></th></tr>`;
+  i.bars.forEach((b,k)=>{h+=`<tr data-n="${n}" data-k="${k}"><td><select data-f="kind"><option value="plan"${b.kind==='plan'?' selected':''}>計画（黒）</option><option value="actual"${b.kind==='actual'?' selected':''}>実施（赤）</option></select></td>
+   <td><input type="date" data-f="s" value="${b.s}"></td><td><input type="date" data-f="e" value="${b.e}"></td><td class="ro">${b.s&&b.e?Math.round((D(b.e)-D(b.s))/864e5)+1:''}</td><td><button data-del>消す</button></td></tr>`});
+  h+=`</table><div class="btns"><button data-add="${n}" data-kind="plan">＋計画</button><button data-add="${n}" data-kind="actual">＋実施</button></div></fieldset>`});
+  const el=$('#barEditor');el.innerHTML=h;
+  el.querySelectorAll('tr[data-n] select,tr[data-n] input').forEach(x=>x.onchange=()=>{const tr=x.closest('tr');S.items[tr.dataset.n].bars[tr.dataset.k][x.dataset.f]=x.value;touch();renderBars()});
+  el.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{const tr=x.closest('tr');S.items[tr.dataset.n].bars.splice(tr.dataset.k,1);touch();renderBars()});
+  el.querySelectorAll('[data-add]').forEach(x=>x.onclick=()=>{const i=S.items[x.dataset.add];const s=S.project.reportMonth?S.project.reportMonth+'-01':S.project.start;i.bars.push({kind:x.dataset.kind,s,e:s});touch();renderBars()});}
+$('#bDistribute').onclick=()=>{if(!confirm('全工種の「計画」の月別数量を、計画の棒の日数で配り直します。手で直した計画は上書きされます。よろしいですか？'))return;
+  S.items.forEach(i=>{const bs=i.bars.filter(b=>b.kind==='plan'&&b.s&&b.e);if(!bs.length)return;const days={};let tot=0;
+    bs.forEach(b=>{for(let d=D(b.s);d<=D(b.e);d.setDate(d.getDate()+1)){const ym=iso(d).slice(0,7);days[ym]=(days[ym]||0)+1;tot++}});
+    i.plan={};let acc=0;const ks=Object.keys(days).sort();ks.forEach((k,j)=>{let v=j===ks.length-1?num(i.qty)-acc:Math.round(num(i.qty)*days[k]/tot*1000)/1000;acc+=v;i.plan[k]=Math.round(v*1000)/1000})});
+  touch();renderQty();status('計画を棒から配りました')};
+
+/* ================= 出来高 ================= */
+function qtyTable(kind,el){const ms=months();const rm=S.project.reportMonth;
+  let h='<tr><th>工種</th><th>契約数量</th>'+ms.map(m=>`<th class="${m===rm?'cur':''}">${ymLabel(m)}</th>`).join('')+'<th>累計</th><th>残</th></tr>';
+  S.items.forEach((i,n)=>{const tot=ms.reduce((a,m)=>a+num(i[kind][m]),0);const rest=num(i.qty)-tot;
+    h+=`<tr><td>${esc(i.name)}</td><td class="ro">${i.qty} ${esc(i.unit)}</td>`+ms.map(m=>`<td class="num ${m===rm?'cur':''}"><input data-n="${n}" data-m="${m}" value="${i[kind][m]??''}" style="width:4.5em"></td>`).join('')+
+    `<td class="ro">${+tot.toFixed(3)}</td><td class="ro" style="${Math.abs(rest)>1e-6?'color:#b00':''}">${+rest.toFixed(3)}</td></tr>`});
+  h+=`<tr class="sum"><td>累計 出来高％</td><td></td>`+ms.map(m=>`<td style="text-align:right">${(cumPct(kind,m)*100).toFixed(2)}%</td>`).join('')+'<td></td><td></td></tr>';
+  const others=S.items.flatMap(i=>Object.keys(i[kind]).filter(k=>!ms.includes(k)&&num(i[kind][k])));
+  el.innerHTML=h+(others.length?`<tr><td colspan="${ms.length+4}" class="warn">工期の外の月に入力があります：${[...new Set(others)].map(ymLabel).join('、')}（工期を延ばすと表に出ます）</td></tr>`:'');
+  el.querySelectorAll('input').forEach(x=>x.onchange=()=>{const i=S.items[x.dataset.n];const v=x.value.trim();if(v==='')delete i[kind][x.dataset.m];else i[kind][x.dataset.m]=num(v);touch();qtyTable(kind,el)})}
+function renderQty(){qtyTable('plan',$('#planTable'));qtyTable('actual',$('#actTable'))}
+
+/* ================= 記事 ================= */
+function renderNotes(){const rm=S.project.reportMonth;const n=S.notes[rm]||{};const pv=S.notes[prevYm(rm)]||{};
+  $('#noteMonth').innerHTML=`<div>報告する月：<b>${rm?wareki(rm+'-01',false):'（基本情報で選ぶ）'}</b></div><div>先月の主な作業：<b>${esc(pv.work||'（なし）')}</b></div>`;
+  $('#nWork').value=n.work||'';$('#nMemo').value=n.memo||''}
+['nWork','nMemo'].forEach(id=>$('#'+id).oninput=()=>{const rm=S.project.reportMonth;S.notes[rm]=S.notes[rm]||{};S.notes[rm][id==='nWork'?'work':'memo']=$('#'+id).value;touch()});
+
+/* ================= 印刷ページ ================= */
+function pageCover(){const P=S.project,rm=P.reportMonth;const n=S.notes[rm]||{},pv=S.notes[prevYm(rm)]||{};
+  const [ry,rmm]=rm?rm.split('-').map(Number):[0,0];
+  const lines=(s,x,y,lh)=>String(s||'').split('\n').map((t,k)=>`<text x="${x}" y="${y+k*lh}">${esc(t)}</text>`).join('');
+  return `<div class="page a4"><svg viewBox="0 0 210 297" width="210mm" height="297mm" font-size="3.6" font-family="MS PGothic,Yu Gothic,sans-serif">
+  <rect x="20" y="15" width="175" height="257" fill="none" stroke="#000" stroke-width=".35"/>
+  <text x="107.5" y="27" text-anchor="middle" font-size="6.5" font-weight="bold" letter-spacing="3">工 事 月 報</text><line x1="80" y1="29" x2="135" y2="29" stroke="#000" stroke-width=".4"/>
+  <text x="190" y="38" text-anchor="end">${wareki(P.issueDate)}</text>
+  <text x="23" y="46">${esc(P.client)}</text><text x="23" y="55">監督員　 ${esc(P.inspector)}　 様</text>
+  <text x="115" y="64">請　負　人　 ${esc(P.contractor)}</text><text x="115" y="74">現場代理人</text><text x="188" y="74" text-anchor="end">${esc(P.agent)}</text>
+  <text x="23" y="91" font-size="3.2">次のとおり、${rm?`令和 ${rY(ry)}年 ${rmm}月`:'令和　年　月'}の施工状況を報告します。</text>
+  <g stroke="#000" stroke-width=".5" fill="none"><rect x="21" y="94" width="173" height="177"/></g>
+  <g stroke="#000" stroke-width=".25"><line x1="21" y1="103" x2="194" y2="103"/><line x1="21" y1="112" x2="194" y2="112"/><line x1="54" y1="94" x2="54" y2="112"/>
+   <line x1="110" y1="103" x2="110" y2="112"/><line x1="140" y1="103" x2="140" y2="112"/><line x1="30" y1="112" x2="30" y2="271"/><line x1="30" y1="182" x2="194" y2="182"/></g>
+  <text x="37.5" y="100" text-anchor="middle" letter-spacing="2">工　事　名</text><text x="56" y="100.5" font-size="${P.name.length>34?3:3.6}">${esc(P.name)}</text>
+  <text x="37.5" y="109" text-anchor="middle" letter-spacing="1">契 約 年 月 日</text><text x="82" y="109" text-anchor="middle">${wareki(P.contractDate)}</text>
+  <text x="125" y="109" text-anchor="middle">完成期限</text><text x="167" y="109" text-anchor="middle">${wareki(P.end)}</text>
+  ${'主な作業内容'.split('').map((c,k)=>`<text x="25.5" y="${128+k*8}" text-anchor="middle">${c}</text>`).join('')}
+  <text x="45" y="122">先月</text><g>${lines(pv.work,78,122,5)}</g>
+  <text x="45" y="137">今月</text><g>${lines(n.work,78,137,5)}</g>
+  <text x="25.5" y="210" text-anchor="middle">記</text><text x="25.5" y="245" text-anchor="middle">事</text>
+  <text x="31" y="187" font-size="3.2">（協議事項、その他所見等）</text><g font-size="3.4">${lines(n.memo,32,195,5.2)}</g>
+  </svg></div>`}
+function pageBreakdown(){const rm=S.project.reportMonth;const rows=S.items.filter(i=>num(i.amount));const N=Math.max(24,rows.length);
+  const x=[21,72,90,103,123,142,161,190];const y0=16,hh=13,rh=(260-hh)/(N+1);
+  let s=`<div class="page a4"><svg viewBox="0 0 210 297" width="210mm" height="297mm" font-family="MS PGothic,Yu Gothic,sans-serif" font-size="3.2">`;
+  s+=`<rect x="${x[0]}" y="${y0}" width="${x[7]-x[0]}" height="${hh+rh*(N+1)}" fill="none" stroke="#000" stroke-width=".5"/>`;
+  x.slice(1,7).forEach(v=>s+=`<line x1="${v}" y1="${y0}" x2="${v}" y2="${y0+hh+rh*(N+1)}" stroke="#000" stroke-width=".25"/>`);
+  for(let k=0;k<=N;k++){const yy=y0+hh+rh*k;s+=`<line x1="${x[0]}" y1="${yy}" x2="${x[7]}" y2="${yy}" stroke="#000" stroke-width="${k===0?.5:.25}"/>`}
+  const H=[['工　　　　種','（ 追 加 工 種 ）'],['契 約 数 量','（指示数量）'],['単位'],['前月までの','出来高数量'],['今月の','出来高','数量'],['累計','出来高','数量'],['契約(指示)数量','に対する出来高','%']];
+  H.forEach((t,k)=>{const cx=(x[k]+x[k+1])/2;const st=y0+hh/2-(t.length-1)*1.8+1.1;t.forEach((l,j)=>s+=`<text x="${cx}" y="${st+j*3.6}" text-anchor="middle" font-size="${k===0?3.4:2.9}">${l}</text>`)});
+  let tot=0;rows.forEach((i,k)=>{const yy=y0+hh+rh*k;const prev=sumTo(i.actual,rm,false),now=num(i.actual[rm]),cum=prev+now;const pct=ratio(i)*(i.qty?cum/num(i.qty):0);tot+=pct;
+    const f=v=>v.toFixed(1);const ty=yy+rh-1.6;
+    s+=`<text x="${x[0]+1}" y="${yy+3.6}" font-size="${i.name.length>13?2.9:3.4}">${esc(i.name)}</text><text x="${x[2]-1}" y="${ty}" text-anchor="end">${f(num(i.qty))}</text><text x="${(x[2]+x[3])/2}" y="${ty}" text-anchor="middle">${esc(i.unit)}</text>
+      <text x="${x[4]-1}" y="${ty}" text-anchor="end">${f(prev)}</text><text x="${x[5]-1}" y="${ty}" text-anchor="end">${now?f(now):''}</text><text x="${x[6]-1}" y="${ty}" text-anchor="end">${f(cum)}</text><text x="${x[7]-1}" y="${ty}" text-anchor="end">${(pct*100).toFixed(2)}%</text>`});
+  s+=`<text x="${x[7]-1}" y="${y0+hh+rh*(N+1)-1.6}" text-anchor="end">${(tot*100).toFixed(2)}%</text>`;
+  s+=`<text x="${x[0]+2}" y="${y0+hh+rh*(N+1)+5}" font-size="3.2">（注）工種の追加、契約数量の変更を指示した場合は、（　）書きで記載すること。</text></svg></div>`;return s}
+function pageGantt(){const P=S.project;const ms=months();if(!ms.length)return '';
+  const W=400,X0=10,Y0=10;const cols=[8,30,20,9,13];const left=cols.reduce((a,b)=>a+b,0);const TL=X0+left,TW=W-left;
+  const t0=D(ms[0]+'-01'),t1=new Date(lastDay(ms[ms.length-1]).getTime()+864e5);const span=t1-t0;const xd=d=>TL+(D(d)-t0)/span*TW;const xD=d=>TL+(d-t0)/span*TW;
+  const n=Math.max(S.items.length,8);const HH=13;const IH=Math.min(10,150/n);const GH=HH+IH*n;
+  let s=`<div class="page a3"><svg viewBox="0 0 420 297" width="420mm" height="297mm" font-family="MS PGothic,Yu Gothic,sans-serif" font-size="2.6">`;
+  const rm=P.reportMonth;const asOf=rm?lastDay(rm):null;
+  s+=`<text x="${X0}" y="${Y0-2}" font-size="3.4" font-weight="bold">工程表</text><text x="${X0+25}" y="${Y0-2}" font-size="3">工事件名　${esc(P.name)}　　現場代理人　${esc(P.agent)}</text>
+   <line x1="${X0+250}" y1="${Y0-3}" x2="${X0+262}" y2="${Y0-3}" stroke="#000" stroke-width="1"/><text x="${X0+264}" y="${Y0-2}">計画</text>
+   <line x1="${X0+280}" y1="${Y0-3}" x2="${X0+292}" y2="${Y0-3}" stroke="${'#e00000'}" stroke-width="1"/><text x="${X0+294}" y="${Y0-2}">実施</text>
+   <text x="${X0+W}" y="${Y0-2}" text-anchor="end" font-size="3">${asOf?`令和${p2(rY(asOf.getFullYear()))}年${asOf.getMonth()+1}月${asOf.getDate()}日現在`:''}</text>`;
+  s+=`<rect x="${X0}" y="${Y0}" width="${W}" height="${GH}" fill="none" stroke="#000" stroke-width=".5"/>`;
+  // 週の点線・月の線
+  for(let d=new Date(t0);d<t1;d.setDate(d.getDate()+1)){if(d.getDay()===1&&d.getDate()!==1){const xx=xD(d);s+=`<line x1="${xx}" y1="${Y0+HH}" x2="${xx}" y2="${Y0+GH}" stroke="#777" stroke-width=".15" stroke-dasharray=".6 .6"/>`}}
+  ms.forEach((m,k)=>{const xx=xd(m+'-01');const xe=xD(new Date(lastDay(m).getTime()+864e5));const [y,mm]=m.split('-').map(Number);
+    s+=`<line x1="${xx}" y1="${Y0}" x2="${xx}" y2="${Y0+GH}" stroke="#000" stroke-width="${k?.35:.5}"/><text x="${(xx+xe)/2}" y="${Y0+5}" text-anchor="middle">令和${rY(y)}年</text><text x="${(xx+xe)/2}" y="${Y0+10}" text-anchor="middle" font-size="2.9">${mm}月</text>`});
+  if(asOf&&asOf>=t0&&asOf<t1){const xx=xD(new Date(asOf.getTime()+864e5));s+=`<line x1="${xx}" y1="${Y0+HH}" x2="${xx}" y2="${Y0+GH}" stroke="#e00000" stroke-width=".3" stroke-dasharray="2 1"/>`}
+  s+=`<line x1="${X0}" y1="${Y0+HH}" x2="${X0+W}" y2="${Y0+HH}" stroke="#000" stroke-width=".5"/>`;
+  let cx=X0;const hd=['番号','工　種','細　別','単位','全体数量'];cols.forEach((w,k)=>{s+=`<text x="${cx+w/2}" y="${Y0+8}" text-anchor="middle" font-size="2.6">${hd[k]}</text>`;cx+=w;s+=`<line x1="${cx}" y1="${Y0}" x2="${cx}" y2="${Y0+GH}" stroke="#000" stroke-width="${k===4?.5:.25}"/>`});
+  S.items.forEach((i,k)=>{const yy=Y0+HH+IH*k;if(k)s+=`<line x1="${X0}" y1="${yy}" x2="${X0+W}" y2="${yy}" stroke="#000" stroke-width=".25"/>`;
+    const nm=i.name.length>11?[i.name.slice(0,9),i.name.slice(9)]:[i.name];
+    s+=`<text x="${X0+cols[0]/2}" y="${yy+IH*.65}" text-anchor="middle">${k+1}</text>`+nm.map((t,j)=>`<text x="${X0+cols[0]+1}" y="${yy+3+j*3}" font-size="${nm.length>1?2.4:2.7}">${esc(t)}</text>`).join('')+
+    `<text x="${X0+cols[0]+cols[1]+1}" y="${yy+3}" font-size="2.4">${esc(i.detail)}</text><text x="${X0+left-cols[4]-cols[3]/2}" y="${yy+3}" text-anchor="middle">${esc(i.unit)}</text><text x="${X0+left-1}" y="${yy+3}" text-anchor="end">${num(i.qty).toFixed(1)}</text>`;
+    i.bars.forEach(b=>{if(!b.s||!b.e)return;const xa=Math.max(TL,xd(b.s)),xb=Math.min(TL+TW,xD(new Date(D(b.e).getTime()+864e5)));if(xb<=xa)return;
+      const by=yy+(b.kind==='plan'?IH*.45:IH*.75);s+=`<line x1="${xa}" y1="${by}" x2="${xb}" y2="${by}" stroke="${b.kind==='plan'?'#000':'#e00000'}" stroke-width="${b.kind==='plan'?.7:.9}"/>`})});
+  for(let k=S.items.length;k<n;k++){const yy=Y0+HH+IH*k;s+=`<line x1="${X0}" y1="${yy}" x2="${X0+W}" y2="${yy}" stroke="#000" stroke-width=".25"/>`}
+  // S字グラフ
+  const pts=[{lab:`${+ms[0].slice(5)}月`,ym:null}].concat(ms.map(m=>({lab:`${+m.slice(5)}月末`,ym:m})));
+  const tTop=297-10-23;const cL=TL-2,cR=X0+W-2;const cw=(cR-cL)/pts.length;
+  const gx=cL+cw/2,gw=cw*(pts.length-1),gy=Y0+GH+8,gh=tTop-8-gy;const yMax=1;
+  s+=`<rect x="${X0}" y="${Y0+GH}" width="${W}" height="${297-10-Y0-GH}" fill="none" stroke="#000" stroke-width=".5"/>`;
+  for(let k=0;k<=5;k++){const yy=gy+gh-gh*k/5;s+=`<line x1="${gx}" y1="${yy}" x2="${gx+gw}" y2="${yy}" stroke="#ccc" stroke-width=".2"/><text x="${gx-2}" y="${yy+1}" text-anchor="end" font-size="2.4">${(k*20).toFixed(2)}%</text>`}
+  const px=k=>gx+gw*k/(pts.length-1);
+  pts.forEach((p,k)=>{s+=`<line x1="${px(k)}" y1="${gy}" x2="${px(k)}" y2="${gy+gh}" stroke="#aaa" stroke-width=".2" stroke-dasharray="1 .8"/><text x="${px(k)}" y="${gy+gh+4}" text-anchor="middle" font-size="2.4">${p.lab}</text>`});
+  const val=(kind,p)=>p.ym?cumPct(kind,p.ym):0;
+  const line=(kind,col,upto)=>{const q=pts.filter((p,k)=>!upto||!p.ym||p.ym<=upto);const d=q.map((p,k)=>`${k?'L':'M'}${px(pts.indexOf(p)).toFixed(2)},${(gy+gh-gh*Math.min(val(kind,p),1.2)/yMax).toFixed(2)}`).join('');
+    return `<path d="${d}" fill="none" stroke="${col}" stroke-width=".6"/>`+q.map(p=>`<circle cx="${px(pts.indexOf(p))}" cy="${gy+gh-gh*Math.min(val(kind,p),1.2)/yMax}" r=".9" fill="#fff" stroke="${col===' #4a86c8'?'#000':'#000'}" stroke-width=".3"/>`).join('')};
+  s+=line('plan','#4a86c8')+line('actual','#ee7d31',rm);
+  s+=`<g transform="translate(${gx+gw-40},${gy+gh-14})"><rect width="38" height="8" fill="#fff" stroke="#999" stroke-width=".2"/><line x1="3" y1="4" x2="9" y2="4" stroke="#4a86c8" stroke-width=".6"/><text x="10" y="5">計画</text><line x1="20" y1="4" x2="26" y2="4" stroke="#ee7d31" stroke-width=".6"/><text x="27" y="5">実施</text></g>`;
+  // 下の表
+  const ty=tTop;const tx0=cL-14;
+  s+=`<g font-size="3.4">`;[['年月',p=>p.ym?ymLabel(p.ym):ymLabel(ms[0])],['計画',p=>(val('plan',p)*100).toFixed(2)+'%'],['実施',p=>(!p.ym||!rm||p.ym<=rm)?(val('actual',p)*100).toFixed(2)+'%':'']].forEach(([h,f],r)=>{
+    const yy=ty+r*7;s+=`<rect x="${tx0}" y="${yy}" width="14" height="7" fill="none" stroke="#000" stroke-width=".3"/><text x="${tx0+1.5}" y="${yy+5.2}" font-weight="bold">${h}</text>`;
+    pts.forEach((p,k)=>{const xx=cL+cw*k;const w=cw;s+=`<rect x="${xx}" y="${yy}" width="${w}" height="7" fill="none" stroke="#000" stroke-width=".3"/><text x="${r?xx+w-1:xx+w/2}" y="${yy+5}" text-anchor="${r?'end':'middle'}" font-size="${pts.length>15?2.6:3}">${f(p)}</text>`})});
+  s+=`</g></svg></div>`;return s}
+function renderPrint(){$('#pages').innerHTML=pageCover()+pageBreakdown()+pageGantt()}
+function renderPrintIfVisible(){if($('#t-print').classList.contains('on'))renderPrint()}
+
+/* ================= 画面切替・保存 ================= */
+document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav.tabs button,section.tab').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');if(b.dataset.t==='t-print')renderPrint();if(b.dataset.t==='t-qty')renderQty()});
+function doPrint(){renderPrint();setTimeout(()=>window.print(),50)}
+$('#bPrint').onclick=doPrint;$('#bPrint2').onclick=doPrint;
+$('#bExport').onclick=async()=>{const txt=JSON.stringify(S,null,1);const nm=`工事月報_${(S.project.name||'無題').slice(0,20)}_${S.project.reportMonth||''}.json`;
+  if(window.showSaveFilePicker){try{const h=await showSaveFilePicker({suggestedName:nm,types:[{description:'月報データ',accept:{'application/json':['.json']}}]});const w=await h.createWritable();await w.write(txt);await w.close();status('保存しました：'+h.name);return}catch(e){if(e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=nm;a.click();status('ダウンロードしました')};
+$('#bOpen').onclick=()=>$('#fOpen').click();
+$('#fOpen').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d.items||!d.project)throw new Error('月報のデータではありません');
+  if(ST&&CUR.dirty&&!confirm('保存していない変更があります。捨てて読み込みますか？'))return;
+  S=d;if(ST){CUR={name:'',eTag:null,dirty:false};$('#siteSel').value=''}touch();renderAll();status(ST?`読み込みました：${f.name}（まだ社内共有フォルダには保存していません。「保存」で新しい現場として保存）`:'開きました：'+f.name,!!ST)}catch(err){alert(err.message)}e.target.value=''};
+function renderAll(){renderInfo();renderItems();renderBars();renderQty();renderNotes();renderTree();renderPrintIfVisible()}
+
+/* ================= 社内共有フォルダ（工程データ\工事月報\） ================= */
+const fileOf=name=>'工事月報_'+String(name).replace(/[\\/:*?"<>|\s　]/g,'').slice(0,60)+'.json';
+async function refreshList(sel){const l=(await ST.list()).filter(x=>/^工事月報_.*\.json$/.test(x.name)).sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+  $('#siteSel').innerHTML='<option value="">（現場を選ぶ）</option>'+l.map(x=>`<option value="${esc(x.name)}">${esc(x.name.replace(/^工事月報_|\.json$/g,''))}</option>`).join('');
+  $('#siteSel').value=sel??CUR.name}
+async function openSite(name){if(!name)return;const r=await ST.get(name);if(!r){alert('見つかりません：'+name);return refreshList()}
+  S=r.data;CUR={name,eTag:r.eTag,dirty:false};renderAll();$('#siteSel').value=name;status('開きました')}
+async function saveSite(){if(!S.project.name.trim()){alert('基本情報の「工事名」を入れてから保存してください');return}
+  const name=CUR.name||fileOf(S.project.name);
+  try{const r=await ST.put(name,S,CUR.eTag);CUR={name,eTag:r.eTag,dirty:false};status('保存しました（'+new Date().toLocaleTimeString('ja-JP')+'）');await refreshList(name)}
+  catch(e){if(e.status===412)alert('ほかの人（または別の画面）が先にこの現場を保存しています。\n上書きしないように止めました。\n直した内容を「ファイルに書き出す」で控えてから「読み直す」を押してください。');
+    else if(e.status===409)alert('同じ工事名の現場がすでにあります。上の一覧から開いてください。');else alert('保存できませんでした：'+e.message)}}
+function cloudButtons(){['#siteSel','#bNew','#bReload'].forEach(s=>$(s).hidden=false);
+  $('#bSave').title='社内共有フォルダに保存（Ctrl+S）';
+  $('#siteSel').onchange=async e=>{const v=e.target.value;if(CUR.dirty&&!confirm('保存していない変更があります。捨てて開きますか？')){e.target.value=CUR.name;return}if(v)await openSite(v).catch(err=>alert(err.message));else{S=blank();CUR={name:'',eTag:null,dirty:false};renderAll()}};
+  $('#bNew').onclick=()=>{if(CUR.dirty&&!confirm('保存していない変更があります。捨てて新しく作りますか？'))return;S=blank();CUR={name:'',eTag:null,dirty:false};$('#siteSel').value='';renderAll();document.querySelector('[data-t="t-info"]').click();status('新しい現場：工事名を入れて「保存」')};
+  $('#bReload').onclick=()=>{if(!CUR.name)return;if(CUR.dirty&&!confirm('保存していない変更を捨てて読み直しますか？'))return;openSite(CUR.name).catch(err=>alert(err.message))};
+  $('#bSave').onclick=()=>saveSite();
+  addEventListener('beforeunload',e=>{if(CUR.dirty){e.preventDefault();e.returnValue=''}});
+  addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();saveSite()}})}
+async function init(){
+  const v=$('#ver');if(/__VER/.test(v.textContent))v.textContent='開発中';
+  const H=window.HX;const DEMO=new URLSearchParams(location.search).has('demo');
+  if(!H||!H.store||!window.msal||(location.protocol==='file:'&&!DEMO)){$('#bSave').onclick=$('#bExport').onclick;$('#bSave').title='このPCへファイルで保存';
+    $('#who').textContent='このPCだけ（ファイルを直接開いています）';renderAll();return}
+  S=blank();
+  if(DEMO){ST=H.demoStore('geppo_demo_store','工事月報/');$('#who').textContent='試し（このブラウザの中だけ。社内共有フォルダには書きません）'}
+  else{const s=await H.signIn();
+    if(s.error)$('#signinMsg').textContent='サインインできませんでした：'+s.error.message;
+    if(!s.account){$('#signin').hidden=false;document.querySelector('nav.tabs').hidden=true;document.querySelectorAll('header.bar button').forEach(b=>b.hidden=true);document.querySelector('main').hidden=true;$('#bSignIn').onclick=()=>H.login(s.app);return}
+    $('#who').textContent=s.account.name||s.account.username;ST=H.store(s.app,'kotei','工事月報')}
+  cloudButtons();renderAll();
+  try{await refreshList('');status('現場を選ぶか「新しい現場」を押してください')}catch(e){status('一覧を読めませんでした：'+e.message,true)}}
+init();
+</script>
+</body>
+</html>

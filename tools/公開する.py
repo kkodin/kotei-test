@@ -34,6 +34,7 @@ APPS = {
     "meibo": (u"16_名簿/web", "meibo", {"config.js"}),
     "master": (u"17_マスター/web", "master", {"config.js"}),   # マスター（2026-11-21 現場・外注・機械・元請・工種・材料）
     "spnippou": (u"02_日報アプリ/スマホ試作/web", "sp-nippou", {"config.js"}),   # 日報スマホ（2026-11-19 本番へ）
+    "geppo": (u"18_工事月報/web", "geppo", {"config.js"}),   # 工事月報（2026-12-08 試作。テストで確かめてから本番へ）
 }
 TEXT = (".js", ".html", ".css", ".json", ".md", ".txt")
 
@@ -69,7 +70,7 @@ def main():
         src, vr = newest(pat)
         if not src:
             sys.exit(u"元が見つかりません：" + pat)
-        label = u"%s %s%s" % (vr or {"common": u"共通", "meibo": u"名簿", "master": u"マスター", "spnippou": u"スマホ"}.get(i, i), now.strftime("%m/%d %H:%M"), u"（テスト）" if TEST else "")
+        label = u"%s %s%s" % (vr or {"common": u"共通", "meibo": u"名簿", "master": u"マスター", "spnippou": u"スマホ", "geppo": u"月報"}.get(i, i), now.strftime("%m/%d %H:%M"), u"（テスト）" if TEST else "")
         dd = os.path.join(REPO, dest)
         seen = set()
         for root, dirs, files in os.walk(src):
