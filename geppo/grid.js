@@ -51,6 +51,7 @@ function createGrid(opt) {
     ed.focus({ preventScroll: true });
   });
   let table = null, composing = false, lastInputType = "", imeEnter = 0;
+  const PHONE = typeof matchMedia === "function" && matchMedia("(hover: none) and (pointer: coarse)").matches;
 
   const top = () => Math.min(st.r, st.ar), bot = () => Math.max(st.r, st.ar);
   const lef = () => Math.min(st.c, st.ac), rig = () => Math.max(st.c, st.ac);
@@ -117,7 +118,11 @@ function createGrid(opt) {
     Object.assign(handle.style, { left: R.x + R.w - 4 + "px", top: R.y + R.h - 4 + "px" });
     Object.assign(ed.style, { left: A.x + "px", top: A.y + "px", width: Math.max(A.w, st.edit ? 60 : 0) + "px", height: A.h - 1 + "px" });
     ed.classList.toggle("r", cols[st.c].align === "r");
-    ed.inputMode = !st.edit || cols[st.c].k === "shift" ? "none" : (cols[st.c].im || "text");   // 月報：数字の列は cols[].im="decimal"（スマホで数字のキー）
+    // 月報：数字の列は cols[].im="decimal"。選んだだけのとき "none" にするのはスマホ（キーボードを出さない）だけ。
+    // PC で "none"→"decimal" と打ち始めに切り替えると、日本語入力の途中で Windows の入力が作り直されて字が二重になる（「.5」→「55」2026-12-09）。
+    // PC では選んだ時から "decimal" にしておく（数字の欄と Windows に伝わり、日本語入力が数字を直接入れることがある）。打っている途中は触らない。
+    const im = cols[st.c].k === "shift" || (!st.edit && PHONE) ? "none" : (cols[st.c].im || "text");
+    if (!composing && ed.inputMode !== im) ed.inputMode = im;
     const hasDd = !!(opt.hasList && opt.hasList(st.c)) && editable(st.c) && top() === bot() && lef() === rig();
     dd.hidden = !hasDd;
     if (hasDd) Object.assign(dd.style, { left: A.x + A.w - 17 + "px", top: A.y + 1 + "px", height: A.h - 3 + "px" });
