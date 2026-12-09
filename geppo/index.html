@@ -178,7 +178,7 @@ td.cur{background:#fff7d6!important}
   <button id="bPrint">印刷・PDF</button>
   <button id="bUndo" title="元に戻す（Ctrl+Z）">↶ 戻す</button><button id="bRedo" title="やり直す（Ctrl+Y）">↷ やり直す</button>
   <input type="file" id="fOpen" accept=".json" hidden>
-  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 20:43（テスト）</span></span>
+  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 21:22（テスト）</span></span>
 </header>
 <section id="signin" class="signin" hidden>
   <p id="signinMsg">会社の Microsoft アカウントでサインインしてください。</p>
@@ -270,10 +270,10 @@ td.cur{background:#fff7d6!important}
 
 <!-- 共通の部品（設定・サインイン・読み書き）。開発フォルダで直接開いたときは無いので、このPCだけで動く -->
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202612092043"></script>
-<script src="../common/auth.js?v=202612092043"></script>
-<script src="../common/store.js?v=202612092043"></script>
-<script src="grid.js?v=202612092043"></script>
+<script src="../common/config.js?v=202612092122"></script>
+<script src="../common/auth.js?v=202612092122"></script>
+<script src="../common/store.js?v=202612092122"></script>
+<script src="grid.js?v=202612092122"></script>
 <script>
 'use strict';
 /* ================= 状態 ================= */
@@ -325,7 +325,11 @@ function lastDay(ym){const [y,m]=ym.split('-').map(Number);return new Date(y,m,0
 function totalAmount(){return S.items.reduce((a,i)=>a+num(i.amount),0)}
 function ratio(i){const t=totalAmount();return t?num(i.amount)/t:0}
 function sumTo(obj,ym,incl=true){let s=0;for(const k in obj){if(incl?k<=ym:k<ym)s+=num(obj[k])}return s}
-function cumPct(kind,ym){return S.items.reduce((a,i)=>a+ratio(i)*(i.qty?sumTo(i[kind],ym)/num(i.qty):0),0)}
+/* 累計の出来高％。設計変更で金額が変わったら、その月に効いている版の金額・数量で計算する（2026-12-09 利用者：
+   1000万で100%だった仕事が1500万に増えたら、変更した月から 出来高÷1500万 で率が下がり、そこから新しい率で進む） */
+function cumPct(kind,ym){return pctAt(kind,ym,revAt(ym))}
+function pctAt(kind,ym,r,planOf){const t=totalAt(r);if(!t)return 0;
+  return S.items.reduce((a,i)=>{const v=itemAt(i,r);if(!v||!num(v.qty))return a;const src=planOf?planOf(i):i[kind];return a+num(v.amount)/t*sumTo(src||{},ym)/num(v.qty)},0)}
 
 /* ================= 設計変更（2026-12-09 利用者の指示） =================
    S.changes=[{no,date:指示日,end:履行期限（変更後）,memo}]。いまの版＝S.changes.length（0＝当初）。
@@ -342,6 +346,14 @@ const beforeCol=()=>(S.style&&S.style.before)||'#1f5fa8';
 const isOldPlan=b=>b.kind==='plan'&&(b.rev||0)<curRev();
 const revName=r=>r?`第${r}回変更`:'当初';
 const nb=(kind,s,e)=>kind==='plan'?{kind,s,e,rev:curRev()}:{kind,s,e};
+/* その月に効いている版＝指示日がその月の末日以前の変更の数。版 r の工種の数量・金額（r がいまの版ならいまの値、前の版なら控え。無い＝その版には無い工種） */
+function revAt(ym){const e=iso(lastDay(ym));return (S.changes||[]).filter(c=>c.date&&c.date<=e).length}
+function itemAt(i,r){if(r>=curRev())return {qty:i.qty,amount:i.amount,plan:i.plan};return (i.hist&&i.hist[r])||null}
+function totalAt(r){return S.items.reduce((a,i)=>{const v=itemAt(i,r);return a+(v?num(v.amount):0)},0)}
+/* 当初計画の月ごとの数量：変更を足したときの控え（plan）。無ければ当初の計画の棒の日数で当初数量を配る */
+function origPlan(i){const h=i.hist&&i.hist[0];if(h&&h.plan)return h.plan;if(!h)return {};return distribute(num(h.qty),i.bars.filter(b=>b.kind==='plan'&&!(b.rev)&&b.s&&b.e))}
+function distribute(q,bs){const days={};let tot=0;bs.forEach(b=>{for(let d=D(b.s);d<=D(b.e);d.setDate(d.getDate()+1)){const ym=iso(d).slice(0,7);days[ym]=(days[ym]||0)+1;tot++}});
+  const out={};if(!tot)return out;let acc=0;const ks=Object.keys(days).sort();ks.forEach((k,j)=>{const v=j===ks.length-1?q-acc:Math.round(q*days[k]/tot*1000)/1000;acc+=v;out[k]=Math.round(v*1000)/1000});return out}
 const orig=i=>(i.hist&&i.hist[0])||null;   // 当初の数量・金額（無い＝変更で足した工種）
 function renderChanges(){const P=S.project,cs=S.changes||[];
   let h=`<table class="ed"><tr><th>版</th><th>指示日（変更日）</th><th>履行期限</th><th>内容（メモ）</th></tr>
@@ -363,11 +375,11 @@ $('#bAddChg').onclick=()=>{closeMenu();if(DLG)DLG.remove();const r=curRev()+1,to
   document.body.appendChild(d);DLG=d;d.style.left=Math.max(8,(innerWidth-d.offsetWidth)/2)+'px';d.style.top='120px';
   const v=f=>d.querySelector(`[data-f=${f}]`),close=()=>{d.remove();DLG=null};
   d.querySelector('[data-a=x]').onclick=close;dragHandle(d,d.querySelector('.hd'));d.addEventListener('wheel',e=>e.preventDefault(),{passive:false});
-  d.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+
   d.querySelector('[data-a=ok]').onclick=()=>{const date=v('date').value,end=v('end').value;if(!date||!end)return alert('指示日と履行期限を入れてください');
     if(chgDate()&&date<=chgDate())return alert('指示日は前の変更（'+chgDate()+'）より後にしてください');
     const prev=curRev();
-    S.items.forEach(i=>{i.hist=i.hist||{};i.hist[prev]={qty:i.qty,amount:i.amount};});
+    S.items.forEach(i=>{i.hist=i.hist||{};i.hist[prev]={qty:i.qty,amount:i.amount,plan:{...(i.plan||{})}};});
     (S.changes=S.changes||[]).push({no:prev+1,date,end,memo:v('memo').value});
     close();touch();renderAll();GV.draw='plan';status(`${revName(prev+1)}を足しました。「工程（棒）」で変更後の計画（黒の実線）を引いてください`)}};
 $('#bUndoChg').onclick=()=>{const r=curRev();if(!r)return;
@@ -586,7 +598,7 @@ function dragHandle(d,h){h.onpointerdown=e=>{if(e.target.closest('button'))retur
   h.onpointerup=h.onpointercancel=()=>{h.onpointermove=null}}}
 function openBarDlg(o){closeMenu();if(DLG)DLG.remove();const it=S.items[o.n],isNew=o.k==null;
   const d=document.createElement('div');d.className='dlg';
-  d.innerHTML=`<div class="hd"><b>${isNew?'棒を足す':'棒を直す'}</b><button class="pri" data-a="ok">保存</button>${isNew?'':'<button class="del" data-a="del">消す</button>'}<button data-a="x">やめる</button></div>
+  d.innerHTML=`<div class="hd"><b>${isNew?'棒を足す':'棒を直す'}</b><button class="pri" data-a="ok" title="この棒と出来高を画面に入れて閉じる（社内共有フォルダへは上の帯の「保存」で）">決定</button>${isNew?'':'<button class="del" data-a="del">消す</button>'}<button data-a="x">やめる</button></div>
   <div class="bd"><span>工種</span><span class="ro">${esc(it.name)}</span>
   <span>種類</span><span><label><input type="radio" name="dk" value="plan"${o.kind==='plan'?' checked':''}> 計画（黒）</label>　<label><input type="radio" name="dk" value="actual"${o.kind==='actual'?' checked':''}> 実施（赤）</label></span>
   <span>開始</span><input type="date" data-f="s" value="${o.s||''}"><span>終了</span><input type="date" data-f="e" value="${o.e||''}"><span>日数</span><span class="ro" data-days></span></div>
@@ -599,7 +611,9 @@ function openBarDlg(o){closeMenu();if(DLG)DLG.remove();const it=S.items[o.n],isN
     d.querySelector('[data-rest]').innerHTML=`計画の累計 <b>${fx(pt)}</b>（残 <b style="${Math.abs(rp)>1e-6?'color:#b00':''}">${fx(rp)}</b>）　実施の累計 <b>${fx(at)}</b>　<span style="font-size:15px">残り <b style="color:${r<-1e-6?'#b00':'#1f5fa8'}">${fx(r)} ${esc(it.unit)}</b></span>${qty?`（実施 ${(at/qty*100).toFixed(1)}%）`:''}${r<-1e-6?'<br><span class="warn">契約数量を超えています</span>':''}`};
   const qRender=()=>{const a=si.value,b=ei.value,rm=S.project.reportMonth;const qx=d.querySelector('.qx');
     let ms=[];if(a&&b&&b>=a){for(let m=a.slice(0,7);m<=b.slice(0,7)&&ms.length<36;m=shiftM(m,1))ms.push(m)}
-    if(rm&&!ms.includes(rm)&&a&&rm>=a.slice(0,7)&&rm<=shiftM((b||a).slice(0,7),1))ms.push(rm);ms.sort();
+    if(rm&&!ms.includes(rm)&&a&&rm>=a.slice(0,7)&&rm<=shiftM((b||a).slice(0,7),1))ms.push(rm);
+    /* 棒の期間の外でも、計画・実施の数が入っている月は出す（「計画の累計」の内訳が見えるように） */
+    Object.keys({...Q.plan,...Q.actual}).forEach(m=>{if(!ms.includes(m)&&(num(Q.plan[m])||num(Q.actual[m])))ms.push(m)});ms.sort();
     qx.innerHTML=`<div class="qh">出来高（契約数量 <b>${qty} ${esc(it.unit)}</b>）　各月に進んだ数量</div>`+
       (ms.length?'<div class="qg"></div>':'<div class="help">開始と終了を入れると月の欄が出ます。</div>')+
       `<div class="rest" data-rest></div>`;
@@ -607,7 +621,7 @@ function openBarDlg(o){closeMenu();if(DLG)DLG.remove();const it=S.items[o.n],isN
     if(ms.length){const KS=['plan','actual'];const qg=XG({host:qx.querySelector('.qg'),local:1,scroller:qx,stickyTop:()=>0,
       cols:[{t:'月',w:96,ro:1},{t:'計画',w:96,align:'r',num:1,im:'decimal'},{t:'実施',w:96,align:'r',num:1,im:'decimal'}],
       rows:()=>ms.length,
-      get:(r,c)=>c===0?ymLabel(ms[r])+(ms[r]===rm?' 報告':''):(Q[KS[c-1]][ms[r]]??''),
+      get:(r,c)=>c===0?ymLabel(ms[r])+(ms[r]===rm?' 報告':'')+(a&&b&&(ms[r]<a.slice(0,7)||ms[r]>b.slice(0,7))?'（棒の外）':''):(Q[KS[c-1]][ms[r]]??''),
       set:(r,c,v)=>{const k=KS[c-1];if(v===''||v==null)delete Q[k][ms[r]];else Q[k][ms[r]]=num(v)},
       deco:r=>ms[r]===rm?{cls:'cur'}:null,
       after:()=>{qg.render();qRest()}});
@@ -619,15 +633,22 @@ function openBarDlg(o){closeMenu();if(DLG)DLG.remove();const it=S.items[o.n],isN
   si.addEventListener('change',()=>{if(si.value&&ei.value&&ei.value<si.value){ei.value=si.value;upd()}});
   const close=()=>{d.remove();DLG=null};
   ok.onclick=()=>{const a=si.value,b=ei.value;if(!a||!b)return alert('開始と終了を入れてください');if(b<a)return alert('終了が開始より前です');
-    const kind=d.querySelector('[name=dk]:checked').value;if(isNew)it.bars.push(nb(kind,a,b));else Object.assign(it.bars[o.k],nb(kind,a,b));
+    const kind=d.querySelector('[name=dk]:checked').value;
+    /* 何も変えていなければ閉じるだけ（「保存していない変更」にしない） */
+    const same=JSON.stringify(Q.plan)===JSON.stringify(it.plan||{})&&JSON.stringify(Q.actual)===JSON.stringify(it.actual||{});
+    if(!isNew&&same){const b0=it.bars[o.k];if(b0.kind===kind&&b0.s===a&&b0.e===b){close();return}}
+    if(isNew)it.bars.push(nb(kind,a,b));else Object.assign(it.bars[o.k],nb(kind,a,b));
     it.plan=Q.plan;it.actual=Q.actual;touch();close();renderBars();renderQty()};
   si.addEventListener('change',()=>setTimeout(qRender));ei.addEventListener('change',()=>setTimeout(qRender));qRender();
   {const r2=d.getBoundingClientRect();if(r2.bottom>innerHeight-8)d.style.top=Math.max(8,innerHeight-8-r2.height)+'px'}
   d.querySelector('[data-a=x]').onclick=close;
   const del=d.querySelector('[data-a=del]');if(del)del.onclick=()=>{it.bars.splice(o.k,1);touch();close();renderBars();toast('棒を消しました（Ctrl+Z で戻せます）')};
-  d.addEventListener('keydown',e=>{if(e.target.closest('.xl'))return;/* 出来高の表の中のキーは表（grid.js）にまかせる */if(e.key==='Escape')close();else if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();(e.target===si?ei:ok).focus()}});
+  d.addEventListener('keydown',e=>{if(e.target.closest('.xl'))return;/* 出来高の表の中のキーは表（grid.js）にまかせる（Esc は下の画面全体の受け口で閉じる） */if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();(e.target===si?ei:ok).focus()}});
   d.addEventListener('wheel',e=>e.preventDefault(),{passive:false});dragHandle(d,d.querySelector('.hd'))}
-addEventListener('keydown',e=>{if(e.key==='Escape'){if(DR)gEnd();closeMenu()}});
+/* Esc：小窓（棒・設計変更）を閉じる（直した内容は入れない＝「やめる」と同じ）。表のセルを直している途中の Esc は、まずその直しを取り消す */
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(DR)gEnd();if(MENU){closeMenu();return}
+  const t=e.target;if(t&&t.classList&&t.classList.contains('xled')&&t.classList.contains('on'))return;
+  if(DLG){e.preventDefault();DLG.remove();DLG=null}},true);   // 先に受ける（表の直しの途中かを、表が取り消す前に見るため）
 $('#gLen').onchange=e=>{GV.len=e.target.value;renderGantt()};
 $('#gDraw').onchange=e=>{GV.draw=e.target.value};
 $('#gFrom').onchange=e=>{if(!e.target.value)return;GV.from=e.target.value;if(GV.len==='all')GV.len='3';renderGantt()};
@@ -793,10 +814,19 @@ function pageGantt(){const P=S.project;const ms=months();if(!ms.length)return ''
   const px=k=>gx+gw*k/(pts.length-1);
   pts.forEach((p,k)=>{s+=`<line x1="${px(k)}" y1="${gy}" x2="${px(k)}" y2="${gy+gh}" stroke="#aaa" stroke-width=".2" stroke-dasharray="1 .8"/><text x="${px(k)}" y="${gy+gh+4}" text-anchor="middle" font-size="2.4">${p.lab}</text>`});
   const val=(kind,p)=>p.ym?cumPct(kind,p.ym):0;
-  const line=(kind,col,upto)=>{const q=pts.filter((p,k)=>!upto||!p.ym||p.ym<=upto);const d=q.map((p,k)=>`${k?'L':'M'}${px(pts.indexOf(p)).toFixed(2)},${(gy+gh-gh*Math.min(val(kind,p),1.2)/yMax).toFixed(2)}`).join('');
-    return `<path d="${d}" fill="none" stroke="${col}" stroke-width=".6"/>`+q.map(p=>`<circle cx="${px(pts.indexOf(p))}" cy="${gy+gh-gh*Math.min(val(kind,p),1.2)/yMax}" r=".9" fill="#fff" stroke="${col===' #4a86c8'?'#000':'#000'}" stroke-width=".3"/>`).join('')};
-  s+=line('plan','#4a86c8')+line('actual','#ee7d31',rm);
-  s+=`<g transform="translate(${gx+gw-40},${gy+gh-14})"><rect width="38" height="8" fill="#fff" stroke="#999" stroke-width=".2"/><line x1="3" y1="4" x2="9" y2="4" stroke="#4a86c8" stroke-width=".6"/><text x="10" y="5">計画</text><line x1="20" y1="4" x2="26" y2="4" stroke="#ee7d31" stroke-width=".6"/><text x="27" y="5">実施</text></g>`;
+  /* 金額が変わった月：前の月の率のまま横に進み、その月で縦に新しい率へ（変更した月から新しい金額・構成比で出し直す） */
+  const Y=v=>(gy+gh-gh*Math.min(v,1.2)/yMax).toFixed(2);
+  const line=(kind,col,upto,f,da)=>{f=f||(p=>val(kind,p));const q=pts.filter(p=>!upto||!p.ym||p.ym<=upto);let d='',prev=null;
+    q.forEach((p,k)=>{const x=px(pts.indexOf(p)).toFixed(2),v=f(p);
+      if(!da&&prev&&prev.ym&&p.ym){const r0=revAt(prev.ym),r1=revAt(p.ym);if(r0!==r1&&totalAt(r0)!==totalAt(r1))d+=`L${x},${Y(f(prev))}`}
+      d+=`${k?'L':'M'}${x},${Y(v)}`;prev=p});
+    return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${da?.5:.6}"${da?` stroke-dasharray="${da}"`:''}/>`+q.map(p=>`<circle cx="${px(pts.indexOf(p))}" cy="${Y(f(p))}" r="${da?.6:.9}" fill="#fff" stroke="#000" stroke-width=".3"/>`).join('')};
+  /* 設計変更があるとき：当初計画（点線）＝当初の金額・数量・計画で、当初の履行期限（の月）まで */
+  const chg=curRev()>0,end0=(S.project.end||'').slice(0,7);
+  if(chg)s+=line('plan','#000',end0,p=>p.ym?pctAt('plan',p.ym,0,origPlan):0,'1.5 1');
+  s+=line('plan','#000')+line('actual','#e00000',rm);
+  s+=chg?`<g transform="translate(${gx+gw-66},${gy+gh-14})"><rect width="64" height="8" fill="#fff" stroke="#999" stroke-width=".2"/><line x1="3" y1="4" x2="9" y2="4" stroke="#000" stroke-width=".5" stroke-dasharray="1.5 1"/><text x="10" y="5">当初計画</text><line x1="26" y1="4" x2="32" y2="4" stroke="#000" stroke-width=".6"/><text x="33" y="5">変更計画</text><line x1="48" y1="4" x2="54" y2="4" stroke="#e00000" stroke-width=".6"/><text x="55" y="5">実施</text></g>`
+    :`<g transform="translate(${gx+gw-40},${gy+gh-14})"><rect width="38" height="8" fill="#fff" stroke="#999" stroke-width=".2"/><line x1="3" y1="4" x2="9" y2="4" stroke="#000" stroke-width=".6"/><text x="10" y="5">計画</text><line x1="20" y1="4" x2="26" y2="4" stroke="#e00000" stroke-width=".6"/><text x="27" y="5">実施</text></g>`;
   // 下の表
   const ty=tTop;const tx0=cL-14;
   s+=`<g font-size="3.4">`;[['年月',p=>p.ym?ymLabel(p.ym):ymLabel(ms[0])],['計画',p=>(val('plan',p)*100).toFixed(2)+'%'],['実施',p=>(!p.ym||!rm||p.ym<=rm)?(val('actual',p)*100).toFixed(2)+'%':'']].forEach(([h,f],r)=>{
