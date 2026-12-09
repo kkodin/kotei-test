@@ -189,7 +189,7 @@ td.cur{background:#fff7d6!important}
   <button id="bPrint">印刷・PDF</button>
   <button id="bUndo" title="元に戻す（Ctrl+Z）">↶ 戻す</button><button id="bRedo" title="やり直す（Ctrl+Y）">↷ やり直す</button>
   <input type="file" id="fOpen" accept=".json" hidden>
-  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 23:18（テスト）</span></span>
+  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 23:42（テスト）</span></span>
 </header>
 <section id="signin" class="signin" hidden>
   <p id="signinMsg">会社の Microsoft アカウントでサインインしてください。</p>
@@ -277,17 +277,18 @@ td.cur{background:#fff7d6!important}
 
 <section class="tab" id="t-print">
   <div class="noprint btns"><button class="pri" id="bPrint2">印刷・PDF</button>
-    <span class="help">印刷の画面で「余白：なし」「背景のグラフィック：オン」にしてください。表紙・内訳はA4縦、工程表はA3横で出ます。</span></div>
+    <span class="help">PDF にするときは、印刷の画面の<b>送信先を「PDF に保存」</b>にしてください（表紙・内訳はA4縦、工程表はA3横で出ます）。<br>
+    「Adobe PDF」「Microsoft Print to PDF」などのプリンタを選ぶと、用紙が1種類になり、工程表が縦の紙に横倒しで入ります。紙に印刷するときは「余白：なし」「背景のグラフィック：オン」。</span></div>
   <div id="pages"></div>
 </section>
 </main>
 
 <!-- 共通の部品（設定・サインイン・読み書き）。開発フォルダで直接開いたときは無いので、このPCだけで動く -->
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202612092318"></script>
-<script src="../common/auth.js?v=202612092318"></script>
-<script src="../common/store.js?v=202612092318"></script>
-<script src="grid.js?v=202612092318"></script>
+<script src="../common/config.js?v=202612092342"></script>
+<script src="../common/auth.js?v=202612092342"></script>
+<script src="../common/store.js?v=202612092342"></script>
+<script src="grid.js?v=202612092342"></script>
 <script>
 'use strict';
 /* ================= 状態 ================= */
@@ -914,7 +915,8 @@ addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const
 document.querySelectorAll('nav.tabs button[data-t]').forEach(b=>b.addEventListener('click',()=>setTimeout(zApply)));
 document.querySelectorAll('nav.tabs button[data-t]').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav.tabs button[data-t],section.tab').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');if(b.dataset.t==='t-print')renderPrint();if(b.dataset.t==='t-qty')renderQty();if(b.dataset.t==='t-items')renderItems();if(b.dataset.t==='t-bars')renderGantt()});
 stickTop();zApply();
-function doPrint(){renderPrint();setTimeout(()=>window.print(),50)}
+/* 2026-12-09 利用者「3ページ目のA3横が縦に出る」→ Adobe PDF プリンタで出していた（全ページ レター縦）。Chrome の「PDF に保存」ならページごとに A4縦・A3横で出る */
+function doPrint(){renderPrint();toast('PDF にするときは、送信先を「PDF に保存」にしてください（工程表が A3 横で出ます）');setTimeout(()=>window.print(),50)}
 $('#bPrint').onclick=doPrint;$('#bUndo').onclick=()=>histGo(true);$('#bRedo').onclick=()=>histGo(false);$('#bPrint2').onclick=doPrint;
 $('#bExport').onclick=async()=>{const txt=JSON.stringify(S,null,1);const nm=`工事月報_${(S.project.name||'無題').slice(0,20)}_${S.project.reportMonth||''}.json`;
   if(window.showSaveFilePicker){try{const h=await showSaveFilePicker({suggestedName:nm,types:[{description:'月報データ',accept:{'application/json':['.json']}}]});const w=await h.createWritable();await w.write(txt);await w.close();status('保存しました：'+h.name);return}catch(e){if(e.name==='AbortError')return}}
@@ -925,7 +927,7 @@ $('#fOpen').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const 
   S=d;if(ST){CUR={name:'',eTag:null,dirty:false};$('#siteSel').value=''}touch();renderAll();status(ST?`読み込みました：${f.name}（まだ社内共有フォルダには保存していません。「保存」で新しい現場として保存）`:'開きました：'+f.name,!!ST)}catch(err){alert(err.message)}e.target.value=''};
 /* 計画の控えを作る前に設計変更を足した現場（金沢線など）：読み込んだときの計画を、最後の変更の前の計画として控える（計画を直す前に一度開けば当初の点線が正しく出る） */
 /* 新しい版の知らせ（2026-12-09 利用者：直した版を出したのに古い版のまま「.5→55」が出た。GitHub Pages は約10分 古い版を覚える）
-   開いたときと 10分ごとに、置いてある index.html の版の印を読み、違えば帯に「新しい版があります（押すと読み直す）」を出す。開発元（月報 12/09 23:18（テスト） のまま）では何もしない */
+   開いたときと 10分ごとに、置いてある index.html の版の印を読み、違えば帯に「新しい版があります（押すと読み直す）」を出す。開発元（月報 12/09 23:42（テスト） のまま）では何もしない */
 function verCheck(){const mine=$('#ver').textContent;if(!/月報/.test(mine)||!navigator.onLine)return;
   fetch(location.pathname+'?vc='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=t.match(/<span id="ver">([^<]*)<\/span>/);
     if(!m||m[1]===mine||$('#newVer'))return;const b=document.createElement('button');b.id='newVer';b.textContent='新しい版があります（押すと読み直す）';
