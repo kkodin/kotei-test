@@ -184,7 +184,7 @@ td.cur{background:#fff7d6!important}
   <button id="bPrint">印刷・PDF</button>
   <button id="bUndo" title="元に戻す（Ctrl+Z）">↶ 戻す</button><button id="bRedo" title="やり直す（Ctrl+Y）">↷ やり直す</button>
   <input type="file" id="fOpen" accept=".json" hidden>
-  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 22:04（テスト）</span></span>
+  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 22:06（テスト）</span></span>
 </header>
 <section id="signin" class="signin" hidden>
   <p id="signinMsg">会社の Microsoft アカウントでサインインしてください。</p>
@@ -277,10 +277,10 @@ td.cur{background:#fff7d6!important}
 
 <!-- 共通の部品（設定・サインイン・読み書き）。開発フォルダで直接開いたときは無いので、このPCだけで動く -->
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202612092204"></script>
-<script src="../common/auth.js?v=202612092204"></script>
-<script src="../common/store.js?v=202612092204"></script>
-<script src="grid.js?v=202612092204"></script>
+<script src="../common/config.js?v=202612092206"></script>
+<script src="../common/auth.js?v=202612092206"></script>
+<script src="../common/store.js?v=202612092206"></script>
+<script src="grid.js?v=202612092206"></script>
 <script>
 'use strict';
 /* ================= 状態 ================= */
@@ -868,6 +868,14 @@ $('#fOpen').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const 
   if(ST&&CUR.dirty&&!confirm('保存していない変更があります。捨てて読み込みますか？'))return;
   S=d;if(ST){CUR={name:'',eTag:null,dirty:false};$('#siteSel').value=''}touch();renderAll();status(ST?`読み込みました：${f.name}（まだ社内共有フォルダには保存していません。「保存」で新しい現場として保存）`:'開きました：'+f.name,!!ST)}catch(err){alert(err.message)}e.target.value=''};
 /* 計画の控えを作る前に設計変更を足した現場（金沢線など）：読み込んだときの計画を、最後の変更の前の計画として控える（計画を直す前に一度開けば当初の点線が正しく出る） */
+/* 新しい版の知らせ（2026-12-09 利用者：直した版を出したのに古い版のまま「.5→55」が出た。GitHub Pages は約10分 古い版を覚える）
+   開いたときと 10分ごとに、置いてある index.html の版の印を読み、違えば帯に「新しい版があります（押すと読み直す）」を出す。開発元（月報 12/09 22:06（テスト） のまま）では何もしない */
+function verCheck(){const mine=$('#ver').textContent;if(!/月報/.test(mine)||!navigator.onLine)return;
+  fetch(location.pathname+'?vc='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=t.match(/<span id="ver">([^<]*)<\/span>/);
+    if(!m||m[1]===mine||$('#newVer'))return;const b=document.createElement('button');b.id='newVer';b.textContent='新しい版があります（押すと読み直す）';
+    b.style.cssText='background:#ffd54a;color:#23395d;font-weight:bold';b.title='いま：'+mine+'　新しい版：'+m[1]+'。保存していない変更があれば、先に保存してください';
+    b.onclick=()=>{if(CUR&&CUR.dirty&&!confirm('保存していない変更があります。読み直すと消えます。読み直しますか？'))return;location.reload()};$('#bRedo').after(b)}).catch(()=>{})}
+setTimeout(verCheck,3000);setInterval(verCheck,600000);
 function fillPlanSnap(){const r=curRev();if(r)S.items.forEach(i=>{const h=i.hist&&i.hist[r-1];if(h&&!h.plan)h.plan={...(i.plan||{})}})}
 function renderAll(keep){if(!keep)GV.from='';if(HS!==S){fillPlanSnap();histReset()}renderInfo();renderChanges();renderItems();renderBars();renderQty();renderNotes();renderTree();renderPrintIfVisible()}
 
