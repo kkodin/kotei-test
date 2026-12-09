@@ -189,7 +189,7 @@ td.cur{background:#fff7d6!important}
   <button id="bPrint">印刷・PDF</button>
   <button id="bUndo" title="元に戻す（Ctrl+Z）">↶ 戻す</button><button id="bRedo" title="やり直す（Ctrl+Y）">↷ やり直す</button>
   <input type="file" id="fOpen" accept=".json" hidden>
-  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 22:25（テスト）</span></span>
+  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 22:42（テスト）</span></span>
 </header>
 <section id="signin" class="signin" hidden>
   <p id="signinMsg">会社の Microsoft アカウントでサインインしてください。</p>
@@ -283,10 +283,10 @@ td.cur{background:#fff7d6!important}
 
 <!-- 共通の部品（設定・サインイン・読み書き）。開発フォルダで直接開いたときは無いので、このPCだけで動く -->
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202612092225"></script>
-<script src="../common/auth.js?v=202612092225"></script>
-<script src="../common/store.js?v=202612092225"></script>
-<script src="grid.js?v=202612092225"></script>
+<script src="../common/config.js?v=202612092242"></script>
+<script src="../common/auth.js?v=202612092242"></script>
+<script src="../common/store.js?v=202612092242"></script>
+<script src="grid.js?v=202612092242"></script>
 <script>
 'use strict';
 /* ================= 状態 ================= */
@@ -612,8 +612,15 @@ function gCtx(e){e.preventDefault();gEnd();const lane=e.currentTarget,n=+lane.da
     showMenu(X,Y,[['直す（日付の小窓）',()=>openBarDlg({n,k,kind:b.kind,s:b.s,e:b.e,x:X,y:Y})],
       ['コピーする（次の日から同じ日数）',()=>{const s=kAdd(b.e,1);openBarDlg({n,k:null,kind:b.kind,s,e:kAdd(s,kDiff(b.s,b.e)),x:X,y:Y})}],
       [`同じ期間で${other==='plan'?'計画':'実施'}の棒を足す`,()=>{it.bars.push(nb(other,b.s,b.e));touch();renderBars()}],
+      /* 設計変更のあと：いまの計画の線を当初計画（点線）に変える（2026-12-09 利用者「指示日より前に書き足した計画線を点線に変えたい」） */
+      ...(b.kind==='plan'&&curRev()>0?[[`${revName(curRev()-1)}の計画（点線）に変える`,()=>{b.rev=curRev()-1;delete b.auto;touch();renderBars();toast('点線に変えました。点線の上で右クリックすると実線に戻せます（Ctrl+Z でも戻せます）')}]]:[]),
       ['消す',()=>{delBar(it,k);renderBars()},'del']])}
-  else{const k0=dayAt(lane,X),kind=lane.dataset.kind;showMenu(X,Y,[[`${kind==='plan'?'計画':'実施'}の棒を足す（${md(k0)}から）`,()=>openBarDlg({n,k:null,kind,s:k0,e:k0,x:X,y:Y})]])}}
+  else{const k0=dayAt(lane,X),kind=lane.dataset.kind;
+    /* 点線（前の計画）は押せないので、その日にかかる点線を ここで 実線に戻す・消す */
+    const olds=kind==='plan'?it.bars.map((b,k)=>[b,k]).filter(([b])=>isOldPlan(b)&&b.s<=k0&&b.e>=k0):[];
+    showMenu(X,Y,[[`${kind==='plan'?'計画':'実施'}の棒を足す（${md(k0)}から）`,()=>openBarDlg({n,k:null,kind,s:k0,e:k0,x:X,y:Y})],
+      ...olds.flatMap(([b,k])=>[[`点線（${md(b.s)}〜${md(b.e)}）を${revName(curRev())}の計画（実線）に戻す`,()=>{b.rev=curRev();touch();renderBars();toast('実線に戻しました（Ctrl+Z で戻せます）')}],
+        [`点線（${md(b.s)}〜${md(b.e)}）を消す`,()=>{delBar(it,k);renderBars()},'del']])])}}
 /* 小窓：上の帯をつかんで動かす・ボタンは帯の右・外を押しても閉じない・ホイールで背景を回さない（00_はじめに §3.5） */
 function dragHandle(d,h){h.onpointerdown=e=>{if(e.target.closest('button'))return;const r=d.getBoundingClientRect(),ox=e.clientX-r.left,oy=e.clientY-r.top;
   h.setPointerCapture(e.pointerId);h.onpointermove=ev=>{d.style.left=Math.max(80-r.width,Math.min(innerWidth-80,ev.clientX-ox))+'px';d.style.top=Math.max(0,Math.min(innerHeight-40,ev.clientY-oy))+'px'};
@@ -899,7 +906,7 @@ $('#fOpen').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const 
   S=d;if(ST){CUR={name:'',eTag:null,dirty:false};$('#siteSel').value=''}touch();renderAll();status(ST?`読み込みました：${f.name}（まだ社内共有フォルダには保存していません。「保存」で新しい現場として保存）`:'開きました：'+f.name,!!ST)}catch(err){alert(err.message)}e.target.value=''};
 /* 計画の控えを作る前に設計変更を足した現場（金沢線など）：読み込んだときの計画を、最後の変更の前の計画として控える（計画を直す前に一度開けば当初の点線が正しく出る） */
 /* 新しい版の知らせ（2026-12-09 利用者：直した版を出したのに古い版のまま「.5→55」が出た。GitHub Pages は約10分 古い版を覚える）
-   開いたときと 10分ごとに、置いてある index.html の版の印を読み、違えば帯に「新しい版があります（押すと読み直す）」を出す。開発元（月報 12/09 22:25（テスト） のまま）では何もしない */
+   開いたときと 10分ごとに、置いてある index.html の版の印を読み、違えば帯に「新しい版があります（押すと読み直す）」を出す。開発元（月報 12/09 22:42（テスト） のまま）では何もしない */
 function verCheck(){const mine=$('#ver').textContent;if(!/月報/.test(mine)||!navigator.onLine)return;
   fetch(location.pathname+'?vc='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=t.match(/<span id="ver">([^<]*)<\/span>/);
     if(!m||m[1]===mine||$('#newVer'))return;const b=document.createElement('button');b.id='newVer';b.textContent='新しい版があります（押すと読み直す）';
