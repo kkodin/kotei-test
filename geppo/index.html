@@ -189,7 +189,7 @@ td.cur{background:#fff7d6!important}
   <button id="bPrint">印刷・PDF</button>
   <button id="bUndo" title="元に戻す（Ctrl+Z）">↶ 戻す</button><button id="bRedo" title="やり直す（Ctrl+Y）">↷ やり直す</button>
   <input type="file" id="fOpen" accept=".json" hidden>
-  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 22:42（テスト）</span></span>
+  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 23:18（テスト）</span></span>
 </header>
 <section id="signin" class="signin" hidden>
   <p id="signinMsg">会社の Microsoft アカウントでサインインしてください。</p>
@@ -259,9 +259,10 @@ td.cur{background:#fff7d6!important}
 </section>
 
 <section class="tab" id="t-qty">
-  <p class="help">各月に進んだ<b>数量</b>（契約数量と同じ単位）を入れます。式＝1 の工種なら 0.3 で 30%。黄色が報告する月。工程（棒）に線がある月は、計画の表は黒・実施の表は赤の枠で囲みます。<br>
+  <p class="help">各月に進んだ<b>数量</b>（契約数量と同じ単位）を入れます。式＝1 の工種なら 0.3 で 30%。黄色が報告する月。工程（棒）に線がある月は、計画の表は黒（当初計画の表は点線）・実施の表は赤（指示日までは青）の枠で囲みます。設計変更のあとは「当初計画」と「変更の計画」を別々に入れます。<br>
     表は Excel と同じ動きです（<kbd>F2</kbd>・<kbd>Enter</kbd>・<kbd>Tab</kbd>・矢印・<kbd>Ctrl</kbd>/<kbd>Shift</kbd>＋矢印・<kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd>・<kbd>Ctrl</kbd>+<kbd>D</kbd>/<kbd>R</kbd>・右下の■で引き伸ばし）。計画の表の下から <kbd>↓</kbd> で実施の表へ移ります。</p>
-  <h3>計画</h3><div class="xgwrap" id="planTable"></div><div class="warn xgwarn" id="planWarn"></div>
+  <div id="origBox" hidden><h3>当初計画 <small class="help">（当初の数量・当初の工期で 100%。S字グラフの点線。工程（棒）の点線がある月を点線の枠で囲みます）</small></h3><div class="xgwrap" id="origTable"></div><div class="warn xgwarn" id="origWarn"></div></div>
+  <h3 id="planH">計画</h3><div class="xgwrap" id="planTable"></div><div class="warn xgwarn" id="planWarn"></div>
   <h3>実施</h3><div class="xgwrap" id="actTable"></div><div class="warn xgwarn" id="actWarn"></div>
 </section>
 
@@ -283,10 +284,10 @@ td.cur{background:#fff7d6!important}
 
 <!-- 共通の部品（設定・サインイン・読み書き）。開発フォルダで直接開いたときは無いので、このPCだけで動く -->
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202612092242"></script>
-<script src="../common/auth.js?v=202612092242"></script>
-<script src="../common/store.js?v=202612092242"></script>
-<script src="grid.js?v=202612092242"></script>
+<script src="../common/config.js?v=202612092318"></script>
+<script src="../common/auth.js?v=202612092318"></script>
+<script src="../common/store.js?v=202612092318"></script>
+<script src="grid.js?v=202612092318"></script>
 <script>
 'use strict';
 /* ================= 状態 ================= */
@@ -317,10 +318,16 @@ addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const
    工期の外は切る。実施は今日より先へ伸ばさない。自動の線には auto を付け、直すたびに引き直す。S.autoBars===false で止める */
 function syncAuto(){if(S.autoBars===false)return;const st=S.project.start,en=endDate(),td=iso(new Date());
   S.items.forEach(i=>{i.bars=(i.bars||[]).filter(b=>!b.auto);
-    ['plan','actual'].forEach(kind=>{const ms=Object.keys(i[kind]||{}).filter(m=>num(i[kind][m])>0).sort();let run=null;const seg=[];
-      ms.forEach(m=>{const a=m+'-01',z=iso(lastDay(m));if(i.bars.some(b=>b.kind===kind&&b.s&&b.e&&b.s<=z&&b.e>=a)){run=null;return}
+    /* 設計変更のあと：当初計画の表（hist[0].plan）→ 点線の棒（rev 0・当初の工期まで）、計画の表 → いまの計画の棒。それぞれ自分の種類の線だけを「線がある」と数える */
+    const chg=curRev()>0,h0=i.hist&&i.hist[0];
+    [...(chg&&h0&&h0.plan?['orig']:[]),'plan','actual'].forEach(kind=>{const src=kind==='orig'?h0.plan:(i[kind]||{}),bk=kind==='orig'?'plan':kind;
+      const mine=b=>b.kind===bk&&(bk!=='plan'||!chg||(kind==='orig')===isOldPlan(b));
+      const ms=Object.keys(src).filter(m=>num(src[m])>0).sort();let run=null;const seg=[];
+      ms.forEach(m=>{const a=m+'-01',z=iso(lastDay(m));if(i.bars.some(b=>mine(b)&&b.s&&b.e&&b.s<=z&&b.e>=a)){run=null;return}
         if(run&&shiftM(run.m,1)===m){run.m=m;run.z=z}else{run={a,z,m};seg.push(run)}});
-      seg.forEach(r=>{let s=r.a,e=r.z;if(st&&s<st)s=st;if(en&&e>en)e=en;if(kind==='actual'&&e>td)e=td;if(s<=e)i.bars.push(Object.assign(nb(kind,s,e),{auto:1}))})})})}
+      const en2=kind==='orig'?S.project.end:en;
+      seg.forEach(r=>{let s=r.a,e=r.z;if(st&&s<st)s=st;if(en2&&e>en2)e=en2;if(kind==='actual'&&e>td)e=td;
+        if(s<=e)i.bars.push(Object.assign(kind==='orig'?{kind:'plan',s,e,rev:0}:nb(kind,s,e),{auto:1}))})})})}
 let saveT;function touch(){syncAuto();histSnap();markDirty()}
 function markDirty(){renderPrintIfVisible();
   if(ST){CUR.dirty=true;status('保存していない変更があります',true);return}
@@ -710,36 +717,48 @@ $('#bDistribute').onclick=()=>{if(!confirm('全工種の「計画」の月別数
 /* ================= 出来高 ================= */
 /* 計画・実施の表は grid.js（Excel と同じ動き）。列＝工種・契約数量・月…・累計・残、最後の行＝累計 出来高％（直せない）。
    月の列は工期で変わるので、工期・報告する月が変わったときだけ表を作り直す（ほかは描き直すだけ） */
-const QG={plan:null,actual:null},QK={plan:'',actual:''};
+const QG={orig:null,plan:null,actual:null},QK={orig:'',plan:'',actual:''};
+/* 当初計画の表（2026-12-09 利用者「当初計画と変更計画を分けないとおかしくなる。当初は当初工期で100%・変更は変更工期で100%、それぞれ個別に出来高を入れる」）
+   当初の月ごとの数量は i.hist[0].plan（設計変更を足したときの控え）。控えが無ければ当初の棒の日数で配った数を控えにしてから直す。
+   hist[0] が無い工種＝変更で足した工種は、当初計画の表では直せない */
+function qSrc(i,kind){if(kind!=='orig')return i[kind];const h=i.hist&&i.hist[0];if(!h)return null;if(!h.plan)h.plan={...origPlan(i)};return h.plan}
+function qQty(i,kind){if(kind!=='orig')return i.qty;const h=i.hist&&i.hist[0];return h?h.qty:''}
+const QORDER=()=>curRev()>0?['orig','plan','actual']:['plan','actual'];
 function qtyGrid(kind,host,warn){const ms=months(),rm=S.project.reportMonth,key=ms.join()+'|'+rm;
   if(!QG[kind]||QK[kind]!==key){QK[kind]=key;const M0=2,MN=ms.length;
     const cols=[{t:'工種',w:180,ro:1},{t:'契約数量',w:88,ro:1,align:'r'},...ms.map(m=>({t:ymLabel(m)+(m===rm?' 報告':''),w:m===rm?78:64,align:'r',num:1,im:'decimal',hcls:m===rm?'cur':''})),
       {t:'累計',w:70,ro:1,align:'r'},{t:'残',w:70,ro:1,align:'r'}];
-    const tot=i=>ms.reduce((a,m)=>a+num(i[kind][m]),0);
+    const tot=i=>{const o=qSrc(i,kind)||{};return ms.reduce((a,m)=>a+num(o[m]),0)};
     QG[kind]=XG({host,cols,rows:()=>S.items.length+1,
-      get:(r,c)=>{const L=S.items.length;if(r===L){if(c===0)return '累計 出来高％';const m=ms[c-M0];return m?(cumPct(kind,m)*100).toFixed(2)+'%':''}
-        const i=S.items[r];if(c===0)return i.name;if(c===1)return `${i.qty} ${i.unit||''}`;const m=ms[c-M0];if(m)return i[kind][m]??'';
-        const t=tot(i);return c===M0+MN?String(+t.toFixed(3)):String(+(num(i.qty)-t).toFixed(3))},
-      set:(r,c,v)=>{const i=S.items[r],m=ms[c-M0];if(!m)return;if(v===''||v==null)delete i[kind][m];else i[kind][m]=num(v)},
-      roCell:r=>r===S.items.length,
+      get:(r,c)=>{const L=S.items.length;if(r===L){if(c===0)return '累計 出来高％';const m=ms[c-M0];
+          return m?((kind==='orig'?pctAt('plan',m,0,i=>qSrc(i,'orig')||{}):cumPct(kind,m))*100).toFixed(2)+'%':''}
+        const i=S.items[r],o=qSrc(i,kind);if(c===0)return i.name+(o?'':'（変更で追加）');if(c===1)return o?`${qQty(i,kind)} ${i.unit||''}`:'';if(!o)return '';const m=ms[c-M0];if(m)return o[m]??'';
+        const t=tot(i);return c===M0+MN?String(+t.toFixed(3)):String(+(num(qQty(i,kind))-t).toFixed(3))},
+      set:(r,c,v)=>{const i=S.items[r],m=ms[c-M0],o=qSrc(i,kind);if(!m||!o)return;if(v===''||v==null)delete o[m];else o[m]=num(v)},
+      roCell:r=>r===S.items.length||!qSrc(S.items[r],kind),
       deco:(r,c)=>{if(r===S.items.length)return {cls:'sum'};const m=ms[c-M0];
         if(m){const ln=lnCls(S.items[r],kind,m),cl=[m===rm?'cur':'',ln?ln[0]:''].join(' ').trim();
           return cl?{cls:cl,title:ln?ln[1]:undefined}:null}
-        if(c===M0+MN+1){const i=S.items[r];return Math.abs(num(i.qty)-tot(i))>1e-6?{cls:'bad',title:'契約数量と累計が合っていません'}:null}return null},
+        if(c===M0+MN+1){const i=S.items[r];return qSrc(i,kind)&&Math.abs(num(qQty(i,kind))-tot(i))>1e-6?{cls:'bad',title:'契約数量と累計が合っていません'}:null}return null},
       after:()=>{touch();renderQty()},
-      onEdge:(dir,c)=>{const o=kind==='plan'?(dir>0?QG.actual:null):(dir<0?QG.plan:null);if(!o)return false;o.enter(dir,c);return true}})}
+      onEdge:(dir,c)=>{const L=QORDER(),o=QG[L[L.indexOf(kind)+dir]];if(!o)return false;o.enter(dir,c);return true}})}
   else QG[kind].render();
-  const others=S.items.flatMap(i=>Object.keys(i[kind]).filter(k=>!ms.includes(k)&&num(i[kind][k])));
+  const others=S.items.flatMap(i=>{const o=qSrc(i,kind)||{};return Object.keys(o).filter(k=>!ms.includes(k)&&num(o[k]))});
   warn.textContent=others.length?`工期の外の月に入力があります：${[...new Set(others)].map(ymLabel).join('、')}（工期を延ばすと表に出ます）`:''}
 /* その工種の、その月にかかる棒があるか（計画＝いまの計画の棒だけ。設計変更で点線になった当初の棒は数えない） */
 function barIn(i,kind,m){const a=m+'-01',z=iso(lastDay(m));return (i.bars||[]).some(b=>b.kind===kind&&b.s&&b.e&&b.s<=z&&b.e>=a&&!(kind==='plan'&&isOldPlan(b)))}
 /* その月のセルの枠：計画＝いまの計画の棒があれば黒（lnP）、当初の点線の棒だけなら黒の点線（lnPo）。
    実施＝指示日の翌日から先の分があれば赤（lnA）、指示日までの分だけなら青（lnAb）。設計変更が無ければ実施はすべて赤。両方ある月は 黒・赤 を先にする */
-function lnCls(i,kind,m){const a=m+'-01',z=iso(lastDay(m)),bs=(i.bars||[]).filter(b=>b.kind===kind&&b.s&&b.e&&b.s<=z&&b.e>=a);if(!bs.length)return null;
-  if(kind==='plan')return bs.some(b=>!isOldPlan(b))?['lnP','計画の線がある月']:['lnPo','当初計画（点線）の線がある月'];
+function lnCls(i,kind,m){const a=m+'-01',z=iso(lastDay(m)),bs=(i.bars||[]).filter(b=>b.kind===(kind==='orig'?'plan':kind)&&b.s&&b.e&&b.s<=z&&b.e>=a);if(!bs.length)return null;
+  /* 当初計画の表＝点線の棒（前の計画）がある月を点線の枠・計画の表＝いまの計画の棒がある月を黒の枠（設計変更が無ければ計画の棒すべて） */
+  if(kind==='orig')return bs.some(isOldPlan)?['lnPo','当初計画（点線）の線がある月']:null;
+  if(kind==='plan')return bs.some(b=>!isOldPlan(b))?['lnP',(curRev()?revName(curRev())+'の':'')+'計画の線がある月']:null;
   const rf=redFrom();if(!rf)return ['lnA','実施の線がある月'];
   return bs.some(b=>(b.e<z?b.e:z)>=rf)?['lnA','実施の線（指示日の翌日から）がある月']:['lnAb','実施の線（指示日まで）がある月']}
-function renderQty(){document.documentElement.style.setProperty('--bcol',beforeCol());qtyGrid('plan',$('#planTable'),$('#planWarn'));qtyGrid('actual',$('#actTable'),$('#actWarn'))}
+function renderQty(){document.documentElement.style.setProperty('--bcol',beforeCol());const c=curRev();
+  $('#origBox').hidden=!c;$('#planH').innerHTML=c?`${revName(c)}計画 <small class="help">（変更後の数量・変更後の工期で 100%。S字グラフの実線）</small>`:'計画';
+  if(c)qtyGrid('orig',$('#origTable'),$('#origWarn'));else if(QG.orig){$('#origTable').innerHTML='';QG.orig=null;QK.orig=''}
+  qtyGrid('plan',$('#planTable'),$('#planWarn'));qtyGrid('actual',$('#actTable'),$('#actWarn'))}
 
 /* ================= Excel と同じ動きの表（grid.js をつなぐ） ================= */
 /* o: host・cols[{t,w,ro,align,num,im,cls,hcls}]・rows()・get(r,c)・set(r,c,v)・after()・roCell・deco・menu・rowOp・onEdge・scroller・stickyTop
@@ -906,7 +925,7 @@ $('#fOpen').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const 
   S=d;if(ST){CUR={name:'',eTag:null,dirty:false};$('#siteSel').value=''}touch();renderAll();status(ST?`読み込みました：${f.name}（まだ社内共有フォルダには保存していません。「保存」で新しい現場として保存）`:'開きました：'+f.name,!!ST)}catch(err){alert(err.message)}e.target.value=''};
 /* 計画の控えを作る前に設計変更を足した現場（金沢線など）：読み込んだときの計画を、最後の変更の前の計画として控える（計画を直す前に一度開けば当初の点線が正しく出る） */
 /* 新しい版の知らせ（2026-12-09 利用者：直した版を出したのに古い版のまま「.5→55」が出た。GitHub Pages は約10分 古い版を覚える）
-   開いたときと 10分ごとに、置いてある index.html の版の印を読み、違えば帯に「新しい版があります（押すと読み直す）」を出す。開発元（月報 12/09 22:42（テスト） のまま）では何もしない */
+   開いたときと 10分ごとに、置いてある index.html の版の印を読み、違えば帯に「新しい版があります（押すと読み直す）」を出す。開発元（月報 12/09 23:18（テスト） のまま）では何もしない */
 function verCheck(){const mine=$('#ver').textContent;if(!/月報/.test(mine)||!navigator.onLine)return;
   fetch(location.pathname+'?vc='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=t.match(/<span id="ver">([^<]*)<\/span>/);
     if(!m||m[1]===mine||$('#newVer'))return;const b=document.createElement('button');b.id='newVer';b.textContent='新しい版があります（押すと読み直す）';
