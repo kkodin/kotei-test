@@ -78,10 +78,11 @@ table.ed th{top:var(--stk,84px)}
 .gb.cl .hl,.gb.cr .hr{display:none}
 .gb .lb{position:absolute;left:0;top:9px;font-size:10px;line-height:10px;color:#333;white-space:nowrap;pointer-events:none}
 .gb.actual .lb{color:#b00}
-.gb.old{background:none;height:0;top:3px;border-top:2px dashed #222;border-radius:0;pointer-events:none;z-index:2;cursor:default}
+.gb.old{background:repeating-linear-gradient(to right,#222 0 7px,transparent 7px 11px);height:8px;top:3px;border-radius:0;pointer-events:none;z-index:2;cursor:default}
+.gantt.chg .gl[data-kind=plan]{height:36px}.gantt.chg .gl[data-kind=plan] .gb:not(.old){top:15px}.gantt.chg .gn .kd i:first-child{height:36px;line-height:36px}
 .gcg{position:absolute;top:0;bottom:0;border-left:2px dashed #1f5fa8}
 .lg{font-size:12px;color:#445;display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
-.lg i{display:inline-block;width:22px;height:0;margin-left:8px}.lg .lgo{border-top:2px dashed #222}.lg .lgp{border-top:4px solid #222}.lg .lga{height:4px;background:#d40000}
+.lg i{display:inline-block;width:22px;height:0;margin-left:8px}.lg .lgo{height:4px;background:repeating-linear-gradient(to right,#222 0 5px,transparent 5px 8px)}.lg .lgp{border-top:4px solid #222}.lg .lga{height:4px;background:#d40000}
 .gb.ghost{opacity:.55;outline:1px dashed #000;pointer-events:none;z-index:4}
 .gb.drag{opacity:.3}
 .gtip{position:fixed;z-index:50;background:#23395d;color:#fff;font-size:12px;padding:3px 8px;border-radius:4px;pointer-events:none;white-space:nowrap}
@@ -176,7 +177,7 @@ td.cur{background:#fff7d6!important}
   <button id="bExport" title="このPCへファイル（.json）で書き出す">ファイルに書き出す</button>
   <button id="bPrint">印刷・PDF</button>
   <input type="file" id="fOpen" accept=".json" hidden>
-  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 20:05（テスト）</span></span>
+  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 20:27（テスト）</span></span>
 </header>
 <section id="signin" class="signin" hidden>
   <p id="signinMsg">会社の Microsoft アカウントでサインインしてください。</p>
@@ -197,7 +198,7 @@ td.cur{background:#fff7d6!important}
     <div id="chgList"></div>
     <div class="btns"><button id="bAddChg">設計変更を足す</button><button id="bUndoChg">最後の変更を取り消す</button>
       <label style="margin-left:12px">指示日までの実施の線の色 <input type="color" id="cBefore"></label></div>
-    <p class="help">設計変更を足すと：いまの計画の線は<b>点線</b>になって固定され（当初計画）、指示日より後の計画を<b>黒の実線</b>で引き直します。
+    <p class="help">設計変更を足すと：いまの計画の線は<b>点線</b>になって固定され（当初計画）、変更後の計画は「工程（棒）」で<b>黒の実線</b>を新しく引きます。
       実施の線は、指示日までの分が<b>青</b>（色は上で選べる）、そのあとが<b>赤</b>になります。工期は「履行期限（変更後）」まで伸びます。<br>
       工種の数量・金額は「工種・金額（取込）」で変更後の値に直してください（変更前の値は控えてあり、表と印刷に（　）書きで出ます）。</p>
   </fieldset>
@@ -235,6 +236,7 @@ td.cur{background:#fff7d6!important}
     <select id="gLen" title="表示する長さ"><option value="1">1か月</option><option value="2">2か月</option><option value="3">3か月</option><option value="6">6か月</option><option value="12">12か月</option><option value="all">工期全体</option></select>
     <button id="gNext" title="次へ（表示している長さの分）">▶</button>
     <button id="gRm" title="報告する月の前の月から表示">報告する月へ</button>
+    <label title="空いている所をなぞったとき・押したときに引く線">なぞって引く線 <select id="gDraw"><option value="lane">段に合わせる（計画の段＝計画・実施の段＝実施）</option><option value="plan">計画の線（黒の実線）</option><option value="actual">実施の線（赤）</option></select></label>
     <span id="gLegend"></span><span class="sp"></span>
     <button id="bDistribute">計画の出来高を棒から配る（全工種）</button>
   </div>
@@ -267,10 +269,10 @@ td.cur{background:#fff7d6!important}
 
 <!-- 共通の部品（設定・サインイン・読み書き）。開発フォルダで直接開いたときは無いので、このPCだけで動く -->
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202612092005"></script>
-<script src="../common/auth.js?v=202612092005"></script>
-<script src="../common/store.js?v=202612092005"></script>
-<script src="grid.js?v=202612092005"></script>
+<script src="../common/config.js?v=202612092027"></script>
+<script src="../common/auth.js?v=202612092027"></script>
+<script src="../common/store.js?v=202612092027"></script>
+<script src="grid.js?v=202612092027"></script>
 <script>
 'use strict';
 /* ================= 状態 ================= */
@@ -340,18 +342,17 @@ $('#bAddChg').onclick=()=>{closeMenu();if(DLG)DLG.remove();const r=curRev()+1,to
   <div class="bd"><span>指示日（変更日）</span><input type="date" data-f="date" value="${today}">
   <span>履行期限（変更後）</span><input type="date" data-f="end" value="${esc(endDate())}">
   <span>内容（メモ）</span><input data-f="memo" placeholder="例：工期延長">
-  <span></span><label><input type="checkbox" data-f="copy" checked> いまの計画のうち指示日より後の分を、変更後の計画（黒の実線）に写す</label></div>`;
+  <span></span><span class="help" style="margin:0">いまの計画の線はすべて点線（当初計画）になります。変更後の計画は「工程（棒）」で黒の実線を新しく引いてください。</span></div>`;
   document.body.appendChild(d);DLG=d;d.style.left=Math.max(8,(innerWidth-d.offsetWidth)/2)+'px';d.style.top='120px';
   const v=f=>d.querySelector(`[data-f=${f}]`),close=()=>{d.remove();DLG=null};
   d.querySelector('[data-a=x]').onclick=close;dragHandle(d,d.querySelector('.hd'));d.addEventListener('wheel',e=>e.preventDefault(),{passive:false});
   d.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
   d.querySelector('[data-a=ok]').onclick=()=>{const date=v('date').value,end=v('end').value;if(!date||!end)return alert('指示日と履行期限を入れてください');
     if(chgDate()&&date<=chgDate())return alert('指示日は前の変更（'+chgDate()+'）より後にしてください');
-    const prev=curRev(),from=kAdd(date,1);
-    S.items.forEach(i=>{i.hist=i.hist||{};i.hist[prev]={qty:i.qty,amount:i.amount};
-      if(v('copy').checked)i.bars.filter(b=>b.kind==='plan'&&(b.rev||0)===prev&&b.e>=from).forEach(b=>i.bars.push({kind:'plan',rev:prev+1,s:b.s<from?from:b.s,e:b.e}))});
+    const prev=curRev();
+    S.items.forEach(i=>{i.hist=i.hist||{};i.hist[prev]={qty:i.qty,amount:i.amount};});
     (S.changes=S.changes||[]).push({no:prev+1,date,end,memo:v('memo').value});
-    close();touch();renderAll();status(`${revName(prev+1)}を足しました。計画の線を直してください（工程（棒））`)}};
+    close();touch();renderAll();GV.draw='plan';status(`${revName(prev+1)}を足しました。「工程（棒）」で変更後の計画（黒の実線）を引いてください`)}};
 $('#bUndoChg').onclick=()=>{const r=curRev();if(!r)return;
   if(!confirm(`${revName(r)}を取り消しますか？\n${revName(r)}で引いた計画の棒は消え、工種の数量・金額は変更前の値に戻ります（変更のあとで足した工種は残ります）。`))return;
   S.items.forEach(i=>{i.bars=i.bars.filter(b=>!(b.kind==='plan'&&(b.rev||0)===r));const h=i.hist&&i.hist[r-1];if(h){i.qty=h.qty;i.amount=h.amount;delete i.hist[r-1]}});
@@ -495,7 +496,7 @@ function oldBarHtml(b){const a=kDiff(G.v0,b.s),z=kDiff(G.v0,b.e);if(z<0||a>=G.nd
   return `<div class="gb old" style="left:${x}px;width:${Math.max(x2-x,3)}px"></div>`}
 function legend(){const c=curRev();return c?`<span class="lg"><i class="lgo"></i>当初計画${c>1?'・前の変更':''}（点線）<i class="lgp"></i>${revName(c)}の計画<i class="lga" style="background:${beforeCol()}"></i>実施（指示日まで）<i class="lga"></i>実施（指示日の翌日から）</span>`:
   '<span class="lg"><i class="lgp"></i>計画<i class="lga"></i>実施</span>'}
-function renderGantt(){$('#gLegend').innerHTML=legend();const el=$('#gantt');const R=gRange();
+function renderGantt(){$('#gLegend').innerHTML=legend();$('#gantt').classList.toggle('chg',curRev()>0);$('#gDraw').value=GV.draw||'lane';const el=$('#gantt');const R=gRange();
   $('#gLen').value=GV.len;$('#gPrev').disabled=$('#gNext').disabled=GV.len==='all';
   if(!R){el.innerHTML='<p class="help" style="padding:8px">基本情報で「工程表の開始日」と「完成期限」を入れてください。</p>';return}
   $('#gFrom').value=R.v0.slice(0,7);
@@ -525,7 +526,7 @@ function tip(x,y,t){if(!t){if(TIP)TIP.remove();TIP=null;return}
   if(!TIP){TIP=document.createElement('div');TIP.className='gtip';document.body.appendChild(TIP)}
   TIP.textContent=t;TIP.style.left=Math.max(4,Math.min(x+12,innerWidth-TIP.offsetWidth-4))+'px';TIP.style.top=Math.max(4,y-36)+'px'}
 function gDown(e){if(e.button!==0||DR)return;closeMenu();
-  const lane=e.currentTarget,n=+lane.dataset.n,bar=e.target.closest('.gb');let mode='new',k=null,kind=lane.dataset.kind,s0,e0;
+  const lane=e.currentTarget,n=+lane.dataset.n,bar=e.target.closest('.gb');let mode='new',k=null,kind=GV.draw&&GV.draw!=='lane'?GV.draw:lane.dataset.kind,s0,e0;
   if(bar){k=+bar.dataset.k;const b=S.items[n].bars[k];kind=b.kind;s0=b.s;e0=b.e;
     mode=e.target.classList.contains('hl')?'l':e.target.classList.contains('hr')?'r':(e.ctrlKey||e.metaKey)?'copy':'move'}
   else s0=e0=dayAt(lane,e.clientX);
@@ -539,7 +540,7 @@ function gMove(e){if(!DR)return;if(!DR.moved&&Math.abs(e.clientX-DR.x0)<4)return
   else if(DR.mode==='l'){s=kAdd(DR.s0,d);if(s>DR.e0)s=DR.e0}
   else{en=kAdd(DR.e0,d);if(en<DR.s0)en=DR.s0}
   DR.s=s;DR.e=en;
-  if(!DR.g){DR.g=document.createElement('div');DR.g.className='gb ghost '+DR.kind;DR.lane.appendChild(DR.g);if(DR.bar&&DR.mode!=='copy')DR.bar.classList.add('drag')}
+  if(!DR.g){DR.g=document.createElement('div');DR.g.className='gb ghost '+DR.kind;(DR.lane.parentNode.querySelector(`.gl[data-kind=${DR.kind}]`)||DR.lane).appendChild(DR.g);if(DR.bar&&DR.mode!=='copy')DR.bar.classList.add('drag')}
   const a=kDiff(G.v0,s),z=kDiff(G.v0,en);const x=Math.max(a,0)*G.dw,x2=(Math.min(z,G.nd-1)+1)*G.dw;
   DR.g.style.left=x+'px';DR.g.style.width=Math.max(x2-x,3)+'px';
   tip(e.clientX,e.clientY,`${DR.mode==='copy'?'コピー　':''}${DR.kind==='plan'?'計画':'実施'}　${mdw(s)}〜${mdw(en)}　${kDiff(s,en)+1}日`)}
@@ -610,6 +611,7 @@ function openBarDlg(o){closeMenu();if(DLG)DLG.remove();const it=S.items[o.n],isN
   d.addEventListener('wheel',e=>e.preventDefault(),{passive:false});dragHandle(d,d.querySelector('.hd'))}
 addEventListener('keydown',e=>{if(e.key==='Escape'){if(DR)gEnd();closeMenu()}});
 $('#gLen').onchange=e=>{GV.len=e.target.value;renderGantt()};
+$('#gDraw').onchange=e=>{GV.draw=e.target.value};
 $('#gFrom').onchange=e=>{if(!e.target.value)return;GV.from=e.target.value;if(GV.len==='all')GV.len='3';renderGantt()};
 $('#gPrev').onclick=()=>{GV.from=shiftM(GV.from,-(+GV.len));renderGantt()};
 $('#gNext').onclick=()=>{GV.from=shiftM(GV.from,+GV.len);renderGantt()};
@@ -737,7 +739,7 @@ function pageGantt(){const P=S.project;const ms=months();if(!ms.length)return ''
   let s=`<div class="page a3"><svg viewBox="0 0 420 297" width="420mm" height="297mm" font-family="MS PGothic,Yu Gothic,sans-serif" font-size="2.6">`;
   const rm=P.reportMonth;const asOf=rm?lastDay(rm):null;
   s+=`<text x="${X0}" y="${Y0-2}" font-size="3.4" font-weight="bold">工程表</text><text x="${X0+25}" y="${Y0-2}" font-size="3">工事件名　${esc(P.name)}　　現場代理人　${esc(P.agent)}</text>
-   ${curRev()?`<line x1="${X0+170}" y1="${Y0-3}" x2="${X0+182}" y2="${Y0-3}" stroke="#000" stroke-width=".5" stroke-dasharray="1.2 .8"/><text x="${X0+184}" y="${Y0-2}">当初計画</text>
+   ${curRev()?`<line x1="${X0+170}" y1="${Y0-3}" x2="${X0+182}" y2="${Y0-3}" stroke="#000" stroke-width="1" stroke-dasharray="1.5 1"/><text x="${X0+184}" y="${Y0-2}">当初計画</text>
    <line x1="${X0+204}" y1="${Y0-3}" x2="${X0+216}" y2="${Y0-3}" stroke="#000" stroke-width="1"/><text x="${X0+218}" y="${Y0-2}">変更計画（${revName(curRev())} 指示 ${wareki(chgDate())}）</text>
    <line x1="${X0+290}" y1="${Y0-3}" x2="${X0+302}" y2="${Y0-3}" stroke="${beforeCol()}" stroke-width="1"/><text x="${X0+304}" y="${Y0-2}">実施（指示日まで）</text>
    <line x1="${X0+330}" y1="${Y0-3}" x2="${X0+342}" y2="${Y0-3}" stroke="#e00000" stroke-width="1"/><text x="${X0+344}" y="${Y0-2}">実施</text>`
@@ -760,7 +762,7 @@ function pageGantt(){const P=S.project;const ms=months();if(!ms.length)return ''
     const rf=redFrom(),xr=rf?xd(rf):null;
     i.bars.forEach(b=>{if(!b.s||!b.e)return;const xa=Math.max(TL,xd(b.s)),xb=Math.min(TL+TW,xD(new Date(D(b.e).getTime()+864e5)));if(xb<=xa)return;
       const ln=(a,z,y,c,w,da)=>z>a?`<line x1="${a}" y1="${y}" x2="${z}" y2="${y}" stroke="${c}" stroke-width="${w}"${da?` stroke-dasharray="${da}"`:''}/>`:'';
-      if(b.kind==='plan'){s+=isOldPlan(b)?ln(xa,xb,yy+IH*.28,'#000',.45,'1.2 .8'):ln(xa,xb,yy+IH*.48,'#000',.7);return}
+      if(b.kind==='plan'){s+=isOldPlan(b)?ln(xa,xb,yy+IH*.25,'#000',.7,'1.5 1'):ln(xa,xb,yy+IH*.48,'#000',.7);return}
       const by=yy+IH*.75;if(xr==null)s+=ln(xa,xb,by,'#e00000',.9);else s+=ln(xa,Math.min(xb,xr),by,beforeCol(),.9)+ln(Math.max(xa,xr),xb,by,'#e00000',.9)})});
   for(let k=S.items.length;k<n;k++){const yy=Y0+HH+IH*k;s+=`<line x1="${X0}" y1="${yy}" x2="${X0+W}" y2="${yy}" stroke="#000" stroke-width=".25"/>`}
   // S字グラフ
