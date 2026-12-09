@@ -41,11 +41,11 @@ table.ed tr.sum td{font-weight:bold;background:#eef2f8}
 .scroll{overflow:visible}/* 仕様書§3.4：表に独立したスクロールを付けない（本文だけがスクロール） */
 table.ed th{top:var(--stk,84px)}
 /* ---- 工程（棒）：全体工程表と同じ操作（なぞって作る・つかんで動かす・端で伸縮・押すと小窓・右クリックでメニュー） ---- */
-.gtool{align-items:center}
+.gtool{align-items:center;position:sticky;top:var(--stk,84px);z-index:8;background:#fff;margin:0;padding:6px 0;border-bottom:1px solid #dde}/* 縦にスクロールしても月を選ぶボタンが上に残る（2026-12-09 利用者） */
 .gtool input[type=month]{padding:4px}
 .gtool .sp{flex:1}
 .gantt{position:relative;background:#fff;border:1px solid #889;user-select:none;-webkit-user-select:none;font-size:12px}
-.gh{display:flex;position:sticky;top:var(--stk,84px);z-index:6;background:#fff;border-bottom:1px solid #889}
+.gh{display:flex;position:sticky;top:calc(var(--stk,84px) + var(--gth,40px));z-index:6;background:#fff;border-bottom:1px solid #889}
 .gc{flex:none;border-right:1px solid #889;padding:4px 6px;color:#445;display:flex;align-items:flex-end}
 .gsc{position:relative;flex:none;overflow:hidden}
 .gmr{position:relative;height:20px}
@@ -176,8 +176,9 @@ td.cur{background:#fff7d6!important}
   <button id="bOpen" title="このPCのファイル（.json）を読む">ファイルから読む</button>
   <button id="bExport" title="このPCへファイル（.json）で書き出す">ファイルに書き出す</button>
   <button id="bPrint">印刷・PDF</button>
+  <button id="bUndo" title="元に戻す（Ctrl+Z）">↶ 戻す</button><button id="bRedo" title="やり直す（Ctrl+Y）">↷ やり直す</button>
   <input type="file" id="fOpen" accept=".json" hidden>
-  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 20:27（テスト）</span></span>
+  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 20:43（テスト）</span></span>
 </header>
 <section id="signin" class="signin" hidden>
   <p id="signinMsg">会社の Microsoft アカウントでサインインしてください。</p>
@@ -269,10 +270,10 @@ td.cur{background:#fff7d6!important}
 
 <!-- 共通の部品（設定・サインイン・読み書き）。開発フォルダで直接開いたときは無いので、このPCだけで動く -->
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202612092027"></script>
-<script src="../common/auth.js?v=202612092027"></script>
-<script src="../common/store.js?v=202612092027"></script>
-<script src="grid.js?v=202612092027"></script>
+<script src="../common/config.js?v=202612092043"></script>
+<script src="../common/auth.js?v=202612092043"></script>
+<script src="../common/store.js?v=202612092043"></script>
+<script src="grid.js?v=202612092043"></script>
 <script>
 'use strict';
 /* ================= 状態 ================= */
@@ -283,7 +284,23 @@ function blank(){const t=new Date();const y=t.getFullYear(),m=t.getMonth()+1;
 function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
 /* 保存先：ST が有れば社内共有フォルダ（公開先でサインイン）か試し（?demo）。無ければこのPCだけ（ファイルを直接開いたとき） */
 let ST=null,CUR={name:'',eTag:null,dirty:false};
-let saveT;function touch(){renderPrintIfVisible();
+/* 元に戻す・やり直す（2026-12-09 利用者：消すときの確認はいらない。Ctrl+Z／Ctrl+Y で戻せるように）
+   直すたびに直す前の S を控える（0.7 秒以内に続いた直しは1つにまとめる・100 回まで）。表（grid.js）の Ctrl+Z もここを使う。
+   別の現場を開いた・新しく作った・ファイルを読んだときは控えを捨てる（renderAll で S が別のものに変わったとき） */
+let HU=[],HR=[],HS=null,HL='',HT=0;
+function histReset(){HU=[];HR=[];HS=S;HL=JSON.stringify(S);HT=0;histBtns()}
+function histSnap(){if(HS!==S){histReset();return}const now=Date.now();
+  if(now-HT>700||!HU.length){HU.push(HL);if(HU.length>100)HU.shift()}HT=now;HL=JSON.stringify(S);HR=[];histBtns()}
+function histGo(back){if(DLG){toast('小窓を閉じてから戻してください');return}const A=back?HU:HR,B=back?HR:HU;
+  if(!A.length){toast(back?'元に戻すものがありません':'やり直すものがありません');return}
+  B.push(JSON.stringify(S));S=JSON.parse(A.pop());HS=S;HL=JSON.stringify(S);HT=0;markDirty();renderAll(true);histBtns();toast(back?'元に戻しました':'やり直しました')}
+function histBtns(){const u=document.getElementById('bUndo'),r=document.getElementById('bRedo');if(u)u.disabled=!HU.length;if(r)r.disabled=!HR.length}
+addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const k=e.key.toLowerCase();if(k!=='z'&&k!=='y')return;
+  const t=e.target;if(t.closest&&t.closest('.xl'))return;   // 表の中は表（grid.js）が受けて histGo を呼ぶ
+  if(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)&&!/^(button|checkbox|radio|color|file)$/.test(t.type||''))return;   // 字を打つ欄は欄の中で戻す
+  e.preventDefault();histGo(k==='z'&&!e.shiftKey)});
+let saveT;function touch(){histSnap();markDirty()}
+function markDirty(){renderPrintIfVisible();
   if(ST){CUR.dirty=true;status('保存していない変更があります',true);return}
   clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));status('自動保存しました（このブラウザ内）')}catch(e){status('このブラウザでは自動保存できません。「ファイルに書き出す」で残してください')}},300)}
 function status(t,warn){const el=document.getElementById('status');el.textContent=t;el.className=warn?'dirty':'';el.parentNode.title=el.parentNode.textContent}
@@ -392,7 +409,7 @@ function renderItems(){if(!IG||IK!==curRev()){IK=curRev();IC=icols();IG=XG({host
   else IG.render()}
 function itemInsert(r){S.items.splice(r,0,newItem());touch();renderAll();IG.select(r,0)}
 function itemDelete(r0,r1){r1=Math.min(r1,S.items.length-1);if(r0>r1)return;const nm=S.items.slice(r0,r1+1).map(i=>i.name).join('、');
-  if(!confirm(`「${nm}」を消しますか？（棒・出来高も消えます）`))return;S.items.splice(r0,r1-r0+1);touch();renderAll()}
+  S.items.splice(r0,r1-r0+1);touch();renderAll(true);toast(`「${nm}」を消しました（Ctrl+Z で戻せます）`)}
 function itemMove(r0,r1,d){if(r0+d<0||r1+d>=S.items.length)return;const blk=S.items.splice(r0,r1-r0+1);S.items.splice(r0+d,0,...blk);touch();renderAll();
   IG.setSelection({r:r0+d,c:0,ar:r1+d,ac:IC.length-1})}
 $('#bAddItem').onclick=()=>{S.items.push(newItem());touch();renderAll();IG.select(S.items.length-1,0)};
@@ -519,7 +536,8 @@ function renderGantt(){$('#gLegend').innerHTML=legend();$('#gantt').classList.to
     ['plan','actual'].map(kind=>`<div class="gl" data-n="${n}" data-kind="${kind}">${it.bars.map((b,k)=>b.kind===kind&&b.s&&b.e?(isOldPlan(b)?oldBarHtml(b):barHtml(b,n,k)):'').join('')}</div>`).join('')+'</div></div>').join('');
   el.innerHTML=`<div class="gh"><div class="gc" style="width:${LW}px">工種</div><div class="gsc" style="width:${W}px"><div class="gmr">${mh}</div>${showD?`<div class="gdr">${dh}</div>`:''}</div></div>`+
     `<div class="gbody"><div class="gbg" style="left:${LW}px;width:${W}px">${bg}</div>${rows||'<p class="help" style="padding:8px;position:relative">工種がありません。「工種・金額（取込）」で足してください。</p>'}</div>`;
-  el.querySelectorAll('.gl').forEach(l=>{l.onpointerdown=gDown;l.oncontextmenu=gCtx})}
+  el.querySelectorAll('.gl').forEach(l=>{l.onpointerdown=gDown;l.oncontextmenu=gCtx});gToolH()}
+function gToolH(){const t=document.querySelector('.gtool');if(t&&t.offsetHeight)document.documentElement.style.setProperty('--gth',t.offsetHeight+'px')}
 function idxAt(lane,cx){return Math.floor((cx-lane.getBoundingClientRect().left)/G.dw)}
 function dayAt(lane,cx){return kAdd(G.v0,Math.max(0,Math.min(G.nd-1,idxAt(lane,cx))))}
 function tip(x,y,t){if(!t){if(TIP)TIP.remove();TIP=null;return}
@@ -560,7 +578,7 @@ function gCtx(e){e.preventDefault();gEnd();const lane=e.currentTarget,n=+lane.da
     showMenu(X,Y,[['直す（日付の小窓）',()=>openBarDlg({n,k,kind:b.kind,s:b.s,e:b.e,x:X,y:Y})],
       ['コピーする（次の日から同じ日数）',()=>{const s=kAdd(b.e,1);openBarDlg({n,k:null,kind:b.kind,s,e:kAdd(s,kDiff(b.s,b.e)),x:X,y:Y})}],
       [`同じ期間で${other==='plan'?'計画':'実施'}の棒を足す`,()=>{it.bars.push(nb(other,b.s,b.e));touch();renderBars()}],
-      ['消す',()=>{if(confirm('この棒を消しますか？')){it.bars.splice(k,1);touch();renderBars()}},'del']])}
+      ['消す',()=>{it.bars.splice(k,1);touch();renderBars();toast('棒を消しました（Ctrl+Z で戻せます）')},'del']])}
   else{const k0=dayAt(lane,X),kind=lane.dataset.kind;showMenu(X,Y,[[`${kind==='plan'?'計画':'実施'}の棒を足す（${md(k0)}から）`,()=>openBarDlg({n,k:null,kind,s:k0,e:k0,x:X,y:Y})]])}}
 /* 小窓：上の帯をつかんで動かす・ボタンは帯の右・外を押しても閉じない・ホイールで背景を回さない（00_はじめに §3.5） */
 function dragHandle(d,h){h.onpointerdown=e=>{if(e.target.closest('button'))return;const r=d.getBoundingClientRect(),ox=e.clientX-r.left,oy=e.clientY-r.top;
@@ -586,7 +604,7 @@ function openBarDlg(o){closeMenu();if(DLG)DLG.remove();const it=S.items[o.n],isN
       (ms.length?'<div class="qg"></div>':'<div class="help">開始と終了を入れると月の欄が出ます。</div>')+
       `<div class="rest" data-rest></div>`;
     /* 月ごとの 計画・実施 も Excel と同じ動きの表（grid.js）。保存を押すまで Q の中だけで直す */
-    if(ms.length){const KS=['plan','actual'];const qg=XG({host:qx.querySelector('.qg'),scroller:qx,stickyTop:()=>0,
+    if(ms.length){const KS=['plan','actual'];const qg=XG({host:qx.querySelector('.qg'),local:1,scroller:qx,stickyTop:()=>0,
       cols:[{t:'月',w:96,ro:1},{t:'計画',w:96,align:'r',num:1,im:'decimal'},{t:'実施',w:96,align:'r',num:1,im:'decimal'}],
       rows:()=>ms.length,
       get:(r,c)=>c===0?ymLabel(ms[r])+(ms[r]===rm?' 報告':''):(Q[KS[c-1]][ms[r]]??''),
@@ -606,7 +624,7 @@ function openBarDlg(o){closeMenu();if(DLG)DLG.remove();const it=S.items[o.n],isN
   si.addEventListener('change',()=>setTimeout(qRender));ei.addEventListener('change',()=>setTimeout(qRender));qRender();
   {const r2=d.getBoundingClientRect();if(r2.bottom>innerHeight-8)d.style.top=Math.max(8,innerHeight-8-r2.height)+'px'}
   d.querySelector('[data-a=x]').onclick=close;
-  const del=d.querySelector('[data-a=del]');if(del)del.onclick=()=>{if(!confirm('この棒を消しますか？'))return;it.bars.splice(o.k,1);touch();close();renderBars()};
+  const del=d.querySelector('[data-a=del]');if(del)del.onclick=()=>{it.bars.splice(o.k,1);touch();close();renderBars();toast('棒を消しました（Ctrl+Z で戻せます）')};
   d.addEventListener('keydown',e=>{if(e.target.closest('.xl'))return;/* 出来高の表の中のキーは表（grid.js）にまかせる */if(e.key==='Escape')close();else if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();(e.target===si?ei:ok).focus()}});
   d.addEventListener('wheel',e=>e.preventDefault(),{passive:false});dragHandle(d,d.querySelector('.hd'))}
 addEventListener('keydown',e=>{if(e.key==='Escape'){if(DR)gEnd();closeMenu()}});
@@ -680,8 +698,9 @@ function XG(o){if(typeof createGrid!=='function'){o.host.innerHTML='<p class="wa
     get:(r,c)=>String(o.get(r,c)??''),
     normalize:(c,v)=>o.cols[c].num?numNorm(v):String(v??''),
     apply:ch=>{ch=ch.filter(ok);if(!ch.length)return;U.push(snap(ch));RD.length=0;put(ch);o.after()},
-    undo:()=>{const p=U.pop();if(!p)return toast('元に戻すものがありません');RD.push(snap(p));put(p);o.after()},
-    redo:()=>{const p=RD.pop();if(!p)return;U.push(snap(p));put(p);o.after()},
+    /* ふつうは画面全体の元に戻す（histGo）。棒の小窓の表（o.local）は保存前の下書きなので、その表の中だけで戻す */
+    undo:o.local?()=>{const p=U.pop();if(!p)return toast('元に戻すものがありません');RD.push(snap(p));put(p);o.after()}:()=>histGo(true),
+    redo:o.local?()=>{const p=RD.pop();if(!p)return;U.push(snap(p));put(p);o.after()}:()=>histGo(false),
     roCell:o.roCell,deco:o.deco,menu:o.menu,rowOp:o.rowOp,onEdge:o.onEdge,toast,
     scroller:o.scroller||winScroller,stickyTop:o.stickyTop||stkH})}
 
@@ -791,7 +810,7 @@ function renderPrintIfVisible(){if($('#t-print').classList.contains('on'))render
 document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav.tabs button,section.tab').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on');if(b.dataset.t==='t-print')renderPrint();if(b.dataset.t==='t-qty')renderQty();if(b.dataset.t==='t-items')renderItems();if(b.dataset.t==='t-bars')renderGantt()});
 stickTop();
 function doPrint(){renderPrint();setTimeout(()=>window.print(),50)}
-$('#bPrint').onclick=doPrint;$('#bPrint2').onclick=doPrint;
+$('#bPrint').onclick=doPrint;$('#bUndo').onclick=()=>histGo(true);$('#bRedo').onclick=()=>histGo(false);$('#bPrint2').onclick=doPrint;
 $('#bExport').onclick=async()=>{const txt=JSON.stringify(S,null,1);const nm=`工事月報_${(S.project.name||'無題').slice(0,20)}_${S.project.reportMonth||''}.json`;
   if(window.showSaveFilePicker){try{const h=await showSaveFilePicker({suggestedName:nm,types:[{description:'月報データ',accept:{'application/json':['.json']}}]});const w=await h.createWritable();await w.write(txt);await w.close();status('保存しました：'+h.name);return}catch(e){if(e.name==='AbortError')return}}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=nm;a.click();status('ダウンロードしました')};
@@ -799,7 +818,7 @@ $('#bOpen').onclick=()=>$('#fOpen').click();
 $('#fOpen').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d.items||!d.project)throw new Error('月報のデータではありません');
   if(ST&&CUR.dirty&&!confirm('保存していない変更があります。捨てて読み込みますか？'))return;
   S=d;if(ST){CUR={name:'',eTag:null,dirty:false};$('#siteSel').value=''}touch();renderAll();status(ST?`読み込みました：${f.name}（まだ社内共有フォルダには保存していません。「保存」で新しい現場として保存）`:'開きました：'+f.name,!!ST)}catch(err){alert(err.message)}e.target.value=''};
-function renderAll(){GV.from='';renderInfo();renderChanges();renderItems();renderBars();renderQty();renderNotes();renderTree();renderPrintIfVisible()}
+function renderAll(keep){if(!keep)GV.from='';if(HS!==S)histReset();renderInfo();renderChanges();renderItems();renderBars();renderQty();renderNotes();renderTree();renderPrintIfVisible()}
 
 /* ================= 社内共有フォルダ（工程データ\工事月報\） ================= */
 const fileOf=name=>'工事月報_'+String(name).replace(/[\\/:*?"<>|\s　]/g,'').slice(0,60)+'.json';
