@@ -129,6 +129,8 @@ td.cur{background:#fff7d6!important}
 .xlt td.cur{background:#fff7d6}
 .xlt td.sum{font-weight:bold;background:#eef2f8;color:#1a1a1a}
 .xlt td.bad{color:#b00}
+/* 工程（棒）に線がある月（2026-12-09 利用者）：計画の表＝いまの計画の棒（黒）・実施の表＝実施の棒（赤）の枠 */
+.xlt td.lnP{box-shadow:inset 0 0 0 2px #000}.xlt td.lnA{box-shadow:inset 0 0 0 2px #e00000}
 .xlt th.xlrh{background:var(--hdbg);border:1px solid #c6c6c6;font-weight:normal;color:#666;font-size:11px;font-family:"Segoe UI",sans-serif;cursor:default}
 .xlt th.xlrh.on{background:#d2e7da;color:var(--xlg);border-right:2px solid var(--xlg)}
 .xlt tr.sh th{height:24px;background:#f4f6f8;border:1px solid #555;font-weight:normal;font-size:12px;color:#333;white-space:nowrap;overflow:hidden}
@@ -184,7 +186,7 @@ td.cur{background:#fff7d6!important}
   <button id="bPrint">印刷・PDF</button>
   <button id="bUndo" title="元に戻す（Ctrl+Z）">↶ 戻す</button><button id="bRedo" title="やり直す（Ctrl+Y）">↷ やり直す</button>
   <input type="file" id="fOpen" accept=".json" hidden>
-  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 22:06（テスト）</span></span>
+  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/09 22:19（テスト）</span></span>
 </header>
 <section id="signin" class="signin" hidden>
   <p id="signinMsg">会社の Microsoft アカウントでサインインしてください。</p>
@@ -253,7 +255,7 @@ td.cur{background:#fff7d6!important}
 </section>
 
 <section class="tab" id="t-qty">
-  <p class="help">各月に進んだ<b>数量</b>（契約数量と同じ単位）を入れます。式＝1 の工種なら 0.3 で 30%。黄色が報告する月。計画は工程表の青い線、実施は赤い線になります。<br>
+  <p class="help">各月に進んだ<b>数量</b>（契約数量と同じ単位）を入れます。式＝1 の工種なら 0.3 で 30%。黄色が報告する月。工程（棒）に線がある月は、計画の表は黒・実施の表は赤の枠で囲みます。<br>
     表は Excel と同じ動きです（<kbd>F2</kbd>・<kbd>Enter</kbd>・<kbd>Tab</kbd>・矢印・<kbd>Ctrl</kbd>/<kbd>Shift</kbd>＋矢印・<kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd>・<kbd>Ctrl</kbd>+<kbd>D</kbd>/<kbd>R</kbd>・右下の■で引き伸ばし）。計画の表の下から <kbd>↓</kbd> で実施の表へ移ります。</p>
   <h3>計画</h3><div class="xgwrap" id="planTable"></div><div class="warn xgwarn" id="planWarn"></div>
   <h3>実施</h3><div class="xgwrap" id="actTable"></div><div class="warn xgwarn" id="actWarn"></div>
@@ -277,10 +279,10 @@ td.cur{background:#fff7d6!important}
 
 <!-- 共通の部品（設定・サインイン・読み書き）。開発フォルダで直接開いたときは無いので、このPCだけで動く -->
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202612092206"></script>
-<script src="../common/auth.js?v=202612092206"></script>
-<script src="../common/store.js?v=202612092206"></script>
-<script src="grid.js?v=202612092206"></script>
+<script src="../common/config.js?v=202612092219"></script>
+<script src="../common/auth.js?v=202612092219"></script>
+<script src="../common/store.js?v=202612092219"></script>
+<script src="grid.js?v=202612092219"></script>
 <script>
 'use strict';
 /* ================= 状態 ================= */
@@ -695,13 +697,17 @@ function qtyGrid(kind,host,warn){const ms=months(),rm=S.project.reportMonth,key=
         const t=tot(i);return c===M0+MN?String(+t.toFixed(3)):String(+(num(i.qty)-t).toFixed(3))},
       set:(r,c,v)=>{const i=S.items[r],m=ms[c-M0];if(!m)return;if(v===''||v==null)delete i[kind][m];else i[kind][m]=num(v)},
       roCell:r=>r===S.items.length,
-      deco:(r,c)=>{if(r===S.items.length)return {cls:'sum'};const m=ms[c-M0];if(m===rm)return {cls:'cur'};
+      deco:(r,c)=>{if(r===S.items.length)return {cls:'sum'};const m=ms[c-M0];
+        if(m){const ln=barIn(S.items[r],kind,m),cl=[m===rm?'cur':'',ln?(kind==='plan'?'lnP':'lnA'):''].join(' ').trim();
+          return cl?{cls:cl,title:ln?(kind==='plan'?'計画の線がある月':'実施の線がある月'):undefined}:null}
         if(c===M0+MN+1){const i=S.items[r];return Math.abs(num(i.qty)-tot(i))>1e-6?{cls:'bad',title:'契約数量と累計が合っていません'}:null}return null},
       after:()=>{touch();renderQty()},
       onEdge:(dir,c)=>{const o=kind==='plan'?(dir>0?QG.actual:null):(dir<0?QG.plan:null);if(!o)return false;o.enter(dir,c);return true}})}
   else QG[kind].render();
   const others=S.items.flatMap(i=>Object.keys(i[kind]).filter(k=>!ms.includes(k)&&num(i[kind][k])));
   warn.textContent=others.length?`工期の外の月に入力があります：${[...new Set(others)].map(ymLabel).join('、')}（工期を延ばすと表に出ます）`:''}
+/* その工種の、その月にかかる棒があるか（計画＝いまの計画の棒だけ。設計変更で点線になった当初の棒は数えない） */
+function barIn(i,kind,m){const a=m+'-01',z=iso(lastDay(m));return (i.bars||[]).some(b=>b.kind===kind&&b.s&&b.e&&b.s<=z&&b.e>=a&&!(kind==='plan'&&isOldPlan(b)))}
 function renderQty(){qtyGrid('plan',$('#planTable'),$('#planWarn'));qtyGrid('actual',$('#actTable'),$('#actWarn'))}
 
 /* ================= Excel と同じ動きの表（grid.js をつなぐ） ================= */
@@ -869,7 +875,7 @@ $('#fOpen').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const 
   S=d;if(ST){CUR={name:'',eTag:null,dirty:false};$('#siteSel').value=''}touch();renderAll();status(ST?`読み込みました：${f.name}（まだ社内共有フォルダには保存していません。「保存」で新しい現場として保存）`:'開きました：'+f.name,!!ST)}catch(err){alert(err.message)}e.target.value=''};
 /* 計画の控えを作る前に設計変更を足した現場（金沢線など）：読み込んだときの計画を、最後の変更の前の計画として控える（計画を直す前に一度開けば当初の点線が正しく出る） */
 /* 新しい版の知らせ（2026-12-09 利用者：直した版を出したのに古い版のまま「.5→55」が出た。GitHub Pages は約10分 古い版を覚える）
-   開いたときと 10分ごとに、置いてある index.html の版の印を読み、違えば帯に「新しい版があります（押すと読み直す）」を出す。開発元（月報 12/09 22:06（テスト） のまま）では何もしない */
+   開いたときと 10分ごとに、置いてある index.html の版の印を読み、違えば帯に「新しい版があります（押すと読み直す）」を出す。開発元（月報 12/09 22:19（テスト） のまま）では何もしない */
 function verCheck(){const mine=$('#ver').textContent;if(!/月報/.test(mine)||!navigator.onLine)return;
   fetch(location.pathname+'?vc='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=t.match(/<span id="ver">([^<]*)<\/span>/);
     if(!m||m[1]===mine||$('#newVer'))return;const b=document.createElement('button');b.id='newVer';b.textContent='新しい版があります（押すと読み直す）';
