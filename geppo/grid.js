@@ -1,6 +1,6 @@
 /* 工事月報（2026-12-09）：kotei-test\nippou\shousai\grid.js（12/02 版）を写したもの。変えたのは2か所だけ：
    ・opt.roCell(r,c)：行ごとに直せないセル（合計の行など）。打ち始め・F2 を止める（貼り付け等は月報側の apply で落とす）
-   ・cols[].im：直すときの inputmode（数字の列は "decimal"）
+   ・cols[].im：直すときの inputmode（数字の列は "decimal"）。im="decimal" の列は、日本語入力オンで打っても確定の Enter 1回で決めて下へ（12/09）
    common には置かない（07_共通部品 と kotei-test/common が食い違っているため。README §10.1）
    ---- 以下、元の説明 ----
    常用日報 Vr000 は 日報Vr002 の grid.js を写したもの（タップで直す を足した）
@@ -50,7 +50,7 @@ function createGrid(opt) {
     else showList();
     ed.focus({ preventScroll: true });
   });
-  let table = null, composing = false, lastInputType = "";
+  let table = null, composing = false, lastInputType = "", imeEnter = 0;
 
   const top = () => Math.min(st.r, st.ar), bot = () => Math.max(st.r, st.ar);
   const lef = () => Math.min(st.c, st.ac), rig = () => Math.max(st.c, st.ac);
@@ -197,7 +197,7 @@ function createGrid(opt) {
   }
 
   /* ---------- 直す ---------- */
-  function startEdit(mode, initial) {
+  function startEdit(mode, initial, keep) {
     if (!editable(st.c) || (opt.roCell && opt.roCell(st.r, st.c))) { opt.toast && opt.toast("このセルは直せません"); return false; }
     if (opt.pick) {
       const { r, c } = st;
@@ -206,11 +206,16 @@ function createGrid(opt) {
     if (cols[st.c].k === "shift") { showList(); return false; }
     st.edit = { mode, r: st.r, c: st.c, orig: opt.get(st.r, st.c) };
     ed.classList.add("on");
-    if (initial !== undefined) ed.value = initial;
-    else ed.value = st.edit.orig;
+    // keep：日本語入力の始まり。入力の途中に欄を書き換えると Chrome が字を二重に入れる（「.5」→「55」2026-12-09）ので、中身と選択には触らない
+    if (!keep) {
+      if (initial !== undefined) ed.value = initial;
+      else ed.value = st.edit.orig;
+    }
     place();
-    ed.focus();
-    const n = ed.value.length; ed.setSelectionRange(n, n);
+    if (!keep) {
+      ed.focus();
+      const n = ed.value.length; ed.setSelectionRange(n, n);
+    }
     if (opt.onEditText) opt.onEditText(ed.value);
     if (opt.onMode) opt.onMode(mode);
     return true;
@@ -463,9 +468,14 @@ function createGrid(opt) {
   ed.addEventListener("focus", () => { opt.onFocus && opt.onFocus(); });
   ed.addEventListener("compositionstart", () => {
     composing = true;
-    if (!st.edit) { if (!startEdit("enter", "")) { ed.blur(); ed.focus(); } }
+    if (!st.edit) { if (!startEdit("enter", "", true)) { ed.blur(); ed.focus(); } }
   });
-  ed.addEventListener("compositionend", () => { composing = false; setTimeout(autoComplete, 0); });
+  ed.addEventListener("compositionend", () => {
+    composing = false;
+    // 月報：数字の列で日本語入力がオンのまま打った → 確定の Enter で、そのまま決めて下（Shift で上）へ（2026-12-09 利用者「Enter で何も起きない」）
+    if (imeEnter) { const d = imeEnter; imeEnter = 0; setTimeout(() => { if (st.edit) { commit(); moveIn(d, 0); } }, 0); return; }
+    setTimeout(autoComplete, 0);
+  });
   ed.addEventListener("input", e => {
     lastInputType = e.inputType || "";
     if (!st.edit) {
@@ -477,7 +487,10 @@ function createGrid(opt) {
     if (opt.onEditText) opt.onEditText(ed.value);
   });
   ed.addEventListener("keydown", e => {
-    if (composing || e.isComposing || e.keyCode === 229) return;
+    if (composing || e.isComposing || e.keyCode === 229) {
+      if (e.key === "Enter" && st.edit && (cols[st.c] || {}).im === "decimal") imeEnter = e.shiftKey ? -1 : 1;
+      return;
+    }
     const k = e.key, ctrl = e.ctrlKey || e.metaKey, sh = e.shiftKey;
     // 一覧が開いているとき
     if (st.list) {
