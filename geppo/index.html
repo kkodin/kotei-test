@@ -189,7 +189,7 @@ td.cur{background:#fff7d6!important}
   <button id="bPrint">印刷・PDF</button>
   <button id="bUndo" title="元に戻す（Ctrl+Z）">↶ 戻す</button><button id="bRedo" title="やり直す（Ctrl+Y）">↷ やり直す</button>
   <input type="file" id="fOpen" accept=".json" hidden>
-  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/14 19:51（テスト）</span></span>
+  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/14 20:35（テスト）</span></span>
 </header>
 <section id="signin" class="signin" hidden>
   <p id="signinMsg">会社の Microsoft アカウントでサインインしてください。</p>
@@ -277,6 +277,7 @@ td.cur{background:#fff7d6!important}
 
 <section class="tab" id="t-print">
   <div class="noprint btns"><button class="pri" id="bPrint2">印刷・PDF</button>
+    <label title="設計変更があるとき、工程表の下の表に当初計画の累計（％）の行を足す"><input type="checkbox" id="pOrig"> 工程表の下の表に「当初計画」の行を出す</label>
     <span class="help">PDF にするときは、印刷の画面の<b>送信先を「PDF に保存」</b>にしてください（表紙・内訳はA4縦、工程表はA3横で出ます）。<br>
     「Adobe PDF」「Microsoft Print to PDF」などのプリンタを選ぶと、用紙が1種類になり、工程表が縦の紙に横倒しで入ります。紙に印刷するときは「余白：なし」「背景のグラフィック：オン」。</span></div>
   <div id="pages"></div>
@@ -285,10 +286,10 @@ td.cur{background:#fff7d6!important}
 
 <!-- 共通の部品（設定・サインイン・読み書き）。開発フォルダで直接開いたときは無いので、このPCだけで動く -->
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202612141951"></script>
-<script src="../common/auth.js?v=202612141951"></script>
-<script src="../common/store.js?v=202612141951"></script>
-<script src="grid.js?v=202612141951"></script>
+<script src="../common/config.js?v=202612142035"></script>
+<script src="../common/auth.js?v=202612142035"></script>
+<script src="../common/store.js?v=202612142035"></script>
+<script src="grid.js?v=202612142035"></script>
 <script>
 'use strict';
 /* ================= 状態 ================= */
@@ -871,7 +872,8 @@ function pageGantt(){const P=S.project;const ms=months();if(!ms.length)return ''
   for(let k=S.items.length;k<n;k++){const yy=Y0+HH+IH*k;s+=`<line x1="${X0}" y1="${yy}" x2="${X0+W}" y2="${yy}" stroke="#000" stroke-width=".25"/>`}
   // S字グラフ
   const pts=[{lab:`${+ms[0].slice(5)}月`,ym:null}].concat(ms.map(m=>({lab:`${+m.slice(5)}月末`,ym:m})));
-  const tTop=297-10-23;const cL=TL-2,cR=X0+W-2;const cw=(cR-cL)/pts.length;
+  /* 12/14 利用者「下の表に当初計画を表示したい・出す出さないを選べる形」：S.showOrig===false で出さない。設計変更が無いときは出さない */
+  const oRow=curRev()>0&&S.showOrig!==false;const tTop=297-10-23-(oRow?7:0);const cL=TL-2,cR=X0+W-2;const cw=(cR-cL)/pts.length;
   const gx=cL+cw/2,gw=cw*(pts.length-1),gy=Y0+GH+8,gh=tTop-8-gy;const yMax=1;
   s+=`<rect x="${X0}" y="${Y0+GH}" width="${W}" height="${297-10-Y0-GH}" fill="none" stroke="#000" stroke-width=".5"/>`;
   for(let k=0;k<=5;k++){const yy=gy+gh-gh*k/5;s+=`<line x1="${gx}" y1="${yy}" x2="${gx+gw}" y2="${yy}" stroke="#ccc" stroke-width=".2"/><text x="${gx-2}" y="${yy+1}" text-anchor="end" font-size="2.4">${(k*20).toFixed(2)}%</text>`}
@@ -893,11 +895,12 @@ function pageGantt(){const P=S.project;const ms=months();if(!ms.length)return ''
     :`<g transform="translate(${gx+gw-40},${gy+gh-14})"><rect width="38" height="8" fill="#fff" stroke="#999" stroke-width=".2"/><line x1="3" y1="4" x2="9" y2="4" stroke="#000" stroke-width=".6"/><text x="10" y="5">計画</text><line x1="20" y1="4" x2="26" y2="4" stroke="#e00000" stroke-width=".6"/><text x="27" y="5">実施</text></g>`;
   // 下の表
   const ty=tTop;const tx0=cL-14;
-  s+=`<g font-size="3.4">`;[['年月',p=>p.ym?ymLabel(p.ym):ymLabel(ms[0])],['計画',p=>(val('plan',p)*100).toFixed(2)+'%'],['実施',p=>(!p.ym||!rm||p.ym<=rm)?(val('actual',p)*100).toFixed(2)+'%':'']].forEach(([h,f],r)=>{
-    const yy=ty+r*7;s+=`<rect x="${tx0}" y="${yy}" width="14" height="7" fill="none" stroke="#000" stroke-width=".3"/><text x="${tx0+1.5}" y="${yy+5.2}" font-weight="bold">${h}</text>`;
+  s+=`<g font-size="3.4">`;[['年月',p=>p.ym?ymLabel(p.ym):ymLabel(ms[0])],...(oRow?[['当初計画',p=>(!p.ym||p.ym<=end0)?((p.ym?pctAt('plan',p.ym,0,origPlan):0)*100).toFixed(2)+'%':'']]:[]),[oRow?'変更計画':'計画',p=>(val('plan',p)*100).toFixed(2)+'%'],['実施',p=>(!p.ym||!rm||p.ym<=rm)?(val('actual',p)*100).toFixed(2)+'%':'']].forEach(([h,f],r)=>{
+    const yy=ty+r*7;s+=`<rect x="${tx0}" y="${yy}" width="14" height="7" fill="none" stroke="#000" stroke-width=".3"/><text x="${tx0+1.5}" y="${yy+5.2}" font-weight="bold"${h.length>2?' font-size="2.7"':''}>${h}</text>`;
     pts.forEach((p,k)=>{const xx=cL+cw*k;const w=cw;s+=`<rect x="${xx}" y="${yy}" width="${w}" height="7" fill="none" stroke="#000" stroke-width=".3"/><text x="${r?xx+w-1:xx+w/2}" y="${yy+5}" text-anchor="${r?'end':'middle'}" font-size="${pts.length>15?2.6:3}">${f(p)}</text>`})});
   s+=`</g></svg></div>`;return s}
-function renderPrint(){$('#pages').innerHTML=pageCover()+pageBreakdown()+pageGantt()}
+function renderPrint(){const o=$('#pOrig');o.checked=S.showOrig!==false;o.disabled=!curRev();o.parentNode.title=curRev()?'工程表の下の表に当初計画の累計（％）の行を足す':'設計変更を足したときに選べます';$('#pages').innerHTML=pageCover()+pageBreakdown()+pageGantt()}
+$('#pOrig').onchange=e=>{S.showOrig=e.target.checked;touch();renderPrint()};
 function renderPrintIfVisible(){if($('#t-print').classList.contains('on'))renderPrint()}
 
 /* ================= 画面切替・保存 ================= */
@@ -927,7 +930,7 @@ $('#fOpen').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const 
   S=d;if(ST){CUR={name:'',eTag:null,dirty:false};$('#siteSel').value=''}touch();renderAll();status(ST?`読み込みました：${f.name}（まだ社内共有フォルダには保存していません。「保存」で新しい現場として保存）`:'開きました：'+f.name,!!ST)}catch(err){alert(err.message)}e.target.value=''};
 /* 計画の控えを作る前に設計変更を足した現場（金沢線など）：読み込んだときの計画を、最後の変更の前の計画として控える（計画を直す前に一度開けば当初の点線が正しく出る） */
 /* 新しい版の知らせ（2026-12-09 利用者：直した版を出したのに古い版のまま「.5→55」が出た。GitHub Pages は約10分 古い版を覚える）
-   開いたときと 10分ごとに、置いてある index.html の版の印を読み、違えば帯に「新しい版があります（押すと読み直す）」を出す。開発元（月報 12/14 19:51（テスト） のまま）では何もしない */
+   開いたときと 10分ごとに、置いてある index.html の版の印を読み、違えば帯に「新しい版があります（押すと読み直す）」を出す。開発元（月報 12/14 20:35（テスト） のまま）では何もしない */
 function verCheck(){const mine=$('#ver').textContent;if(!/月報/.test(mine)||!navigator.onLine)return;
   fetch(location.pathname+'?vc='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=t.match(/<span id="ver">([^<]*)<\/span>/);
     if(!m||m[1]===mine||$('#newVer'))return;const b=document.createElement('button');b.id='newVer';b.textContent='新しい版があります（押すと読み直す）';
