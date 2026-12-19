@@ -93,7 +93,7 @@ table.ed th{top:calc(var(--stk,84px) / var(--z,1))}
 .gb.drag{opacity:.3}
 .gb.auto{opacity:.5}/* 出来高から自動で引いた線 */
 .gtip{position:fixed;z-index:50;background:#23395d;color:#fff;font-size:12px;padding:3px 8px;border-radius:4px;pointer-events:none;white-space:nowrap}
-.gmenu{position:fixed;z-index:60;background:#fff;border:1px solid #889;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.25);padding:4px 0;min-width:13em}
+.gmenu{position:fixed;z-index:75;background:#fff;border:1px solid #889;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.25);padding:4px 0;min-width:13em}
 .gmenu button{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 14px;font:inherit;cursor:pointer}
 .gmenu button:hover{background:#eef2f8}.gmenu button.del{color:#b00}
 .dlg{position:fixed;z-index:70;background:#fff;border:1px solid #556;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.35);width:min(380px,calc(100vw - 16px))}
@@ -159,6 +159,7 @@ td.cur{background:#fff7d6!important}
 .xgwarn{margin:4px 0}
 .xtoast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:80;background:#23395d;color:#fff;padding:6px 14px;border-radius:6px;font-size:13px;pointer-events:none}
 .dlg .qx .xl{margin-top:2px}
+.dlg.imp{width:min(900px,calc(100vw - 16px))}.dlg.imp .qx{max-height:calc(100vh - 290px)}.dlg.imp .qx input[type=checkbox]{width:auto}.dlg.imp tr.sum td{text-align:right}
 /* ---- 印刷ページ ---- */
 #pages{display:flex;flex-direction:column;align-items:center;gap:16px}
 .page{background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);position:relative;overflow:hidden;font-family:"MS Mincho","Yu Mincho",serif;color:#000}
@@ -189,7 +190,7 @@ td.cur{background:#fff7d6!important}
   <button id="bPrint">印刷・PDF</button>
   <button id="bUndo" title="元に戻す（Ctrl+Z）">↶ 戻す</button><button id="bRedo" title="やり直す（Ctrl+Y）">↷ やり直す</button>
   <input type="file" id="fOpen" accept=".json" hidden>
-  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/14 20:35（テスト）</span></span>
+  <span class="st"><span id="status"></span>　<span id="who"></span>　<span id="ver">月報 12/19 10:19（テスト）</span></span>
 </header>
 <section id="signin" class="signin" hidden>
   <p id="signinMsg">会社の Microsoft アカウントでサインインしてください。</p>
@@ -226,16 +227,23 @@ td.cur{background:#fff7d6!important}
       行の右クリックで 工種の挿入・並べ替え・消す。<br>金額は直接工事費の内訳です。構成比は金額から自動計算します。金額0の工種（準備工など）は工程表にだけ載り、出来高％には入りません。</p>
   </fieldset>
   <fieldset><legend>設計書・積算ソフトから取り込む</legend>
-    <p class="help">① 設計書の Excel（本工事内訳書の形）を選ぶ　または　② Excel・積算ソフトの画面から「名称・単位・数量・金額」の範囲をコピーして下に貼り付け。<br>
-    名称の先頭の字下げ（全角スペース）で階層を読み取ります。「月報の工種」欄に名前を入れた行の金額が、その工種にまとまります（下の行はまとめられます）。同じ名前を入れれば合算します。</p>
-    <div class="btns"><input type="file" id="fXlsx" accept=".xlsx"><select id="sheetSel" hidden></select></div>
+    <p class="help">① 設計書の Excel（本工事内訳書の形）か、デキスパートの .ckd2 を選ぶ　または　② Excel・積算ソフトの画面から「名称・単位・数量・金額」の範囲をコピーして下に貼り付け。<br>
+    名称の先頭の字下げ（全角スペース）で階層を読み取ります。「月報の工種」欄に名前を入れた行の金額が、その工種にまとまります（下の行はまとめられます）。同じ名前を入れれば合算します。<br>
+    <b>.ckd2</b> は、デキスパートの入ったPCで「デキスパート取込を起動.bat」を動かしている間だけ読めます（スマホ・iPad では読めません）。</p>
+    <div class="btns"><input type="file" id="fXlsx" accept=".xlsx,.ckd2"><select id="sheetSel" hidden></select></div>
+    <div class="btns" id="ckdBox" hidden><button id="bCkdXlsx">変更試算設計書の形で Excel に書き出す</button>
+      <label><input type="radio" name="exMode" value="shisan" checked> 変更試算用（上段＝当初・下段にも同じ数）</label>
+      <label><input type="radio" name="exMode" value="tousho"> 当初設計書の形（下段だけ）</label></div>
     <textarea id="pasteArea" rows="4" placeholder="ここに貼り付け（Ctrl+V）"></textarea>
     <div class="btns"><button id="bParsePaste">貼り付けた内容を読む</button>
       <label>まとめる階層 <select id="lvSel"></select></label>
+      <label id="stepBox" hidden>読む段 <select id="stepSel"><option value="low">下段（変更設計）</option><option value="up">上段（現設計）</option></select></label>
     </div>
+    <p class="help" id="srcInfo" hidden></p>
     <div class="scroll"><table class="ed tree" id="treeTable"></table></div>
-    <div class="btns"><button class="pri" id="bApplyTree">この内容で工種の金額を更新</button></div>
-    <p class="help">同じ名前の工種は、工程の棒・出来高の入力を残したまま金額だけ入れ替えます（設計変更のとき）。無い工種は足します。</p>
+    <div class="btns"><button class="pri" id="bImpChg">設計変更として取り込む…</button><button id="bApplyTree">この内容で工種の金額を更新</button></div>
+    <p class="help"><b>設計変更として取り込む</b>：いまの工種との差を一覧で見てから、変更後の金額に入れます（変更前の値は控えます）。<br>
+    <b>この内容で工種の金額を更新</b>：変更の扱いにせず、金額だけ入れ替えます（当初の取り込み・直し）。どちらも工程の棒・出来高の入力は残ります。</p>
   </fieldset>
 </section>
 
@@ -286,10 +294,10 @@ td.cur{background:#fff7d6!important}
 
 <!-- 共通の部品（設定・サインイン・読み書き）。開発フォルダで直接開いたときは無いので、このPCだけで動く -->
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202612142035"></script>
-<script src="../common/auth.js?v=202612142035"></script>
-<script src="../common/store.js?v=202612142035"></script>
-<script src="grid.js?v=202612142035"></script>
+<script src="../common/config.js?v=202612191019"></script>
+<script src="../common/auth.js?v=202612191019"></script>
+<script src="../common/store.js?v=202612191019"></script>
+<script src="grid.js?v=202612191019"></script>
 <script>
 'use strict';
 /* ================= 状態 ================= */
@@ -396,6 +404,10 @@ function renderChanges(){const P=S.project,cs=S.changes||[];
     if(k<0){S.project.end=x.value;renderInfo()}else S.changes[k][f]=x.value;touch();renderQty();renderNotes();renderBars()});
   $('#bUndoChg').disabled=!cs.length;$('#cBefore').value=beforeCol()}
 $('#cBefore').oninput=e=>{S.style=S.style||{};S.style.before=e.target.value;touch();renderGantt()};
+/* 変更を1つ足す：いまの値を前の版の控えに写してから版を進める。戻り値＝前の版の番号 */
+function addChange(date,end,memo){const prev=curRev();
+  S.items.forEach(i=>{i.hist=i.hist||{};i.hist[prev]={qty:i.qty,amount:i.amount,plan:{...(i.plan||{})}}});
+  (S.changes=S.changes||[]).push({no:prev+1,date,end,memo});return prev}
 $('#bAddChg').onclick=()=>{closeMenu();if(DLG)DLG.remove();const r=curRev()+1,today=iso(new Date());
   const d=document.createElement('div');d.className='dlg';
   d.innerHTML=`<div class="hd"><b>${revName(r)}を足す</b><button class="pri" data-a="ok">足す</button><button data-a="x">やめる</button></div>
@@ -409,9 +421,7 @@ $('#bAddChg').onclick=()=>{closeMenu();if(DLG)DLG.remove();const r=curRev()+1,to
 
   d.querySelector('[data-a=ok]').onclick=()=>{const date=v('date').value,end=v('end').value;if(!date||!end)return alert('指示日と履行期限を入れてください');
     if(chgDate()&&date<=chgDate())return alert('指示日は前の変更（'+chgDate()+'）より後にしてください');
-    const prev=curRev();
-    S.items.forEach(i=>{i.hist=i.hist||{};i.hist[prev]={qty:i.qty,amount:i.amount,plan:{...(i.plan||{})}};});
-    (S.changes=S.changes||[]).push({no:prev+1,date,end,memo:v('memo').value});
+    const prev=addChange(date,end,v('memo').value);
     close();touch();renderAll();GV.draw='plan';status(`${revName(prev+1)}を足しました。「工程（棒）」で変更後の計画（黒の実線）を引いてください`)}};
 $('#bUndoChg').onclick=()=>{const r=curRev();if(!r)return;
   if(!confirm(`${revName(r)}を取り消しますか？\n${revName(r)}で引いた計画の棒は消え、工種の数量・金額は変更前の値に戻ります（変更のあとで足した工種は残ります）。`))return;
@@ -458,7 +468,7 @@ function itemMove(r0,r1,d){if(r0+d<0||r1+d>=S.items.length)return;const blk=S.it
 $('#bAddItem').onclick=()=>{S.items.push(newItem());touch();renderAll();IG.select(S.items.length-1,0)};
 
 /* ================= 取込（xlsx / 貼り付け） ================= */
-let TREE=[];
+let TREE=[],DIRECT=null;// DIRECT＝取り込み元の「直接工事費計」{up,low}（無ければ null）
 async function unzip(buf){const dv=new DataView(buf);let e=buf.byteLength-22;while(e>0&&dv.getUint32(e,true)!==0x06054b50)e--;
   const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out={};const td=new TextDecoder();
   for(let k=0;k<n;k++){const meth=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
@@ -482,9 +492,25 @@ async function readSheet(){const s=XL.sheets[$('#sheetSel').value];const d=xml(a
     if(t==='s')val=XL.ss[+v.textContent]??'';else if(t==='inlineStr')val=[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');else if(v)val=t==='str'?v.textContent:(isNaN(+v.textContent)?v.textContent:+v.textContent);
     row[col]=val}rows.push(row)}
   buildTree(rows)}
-$('#fXlsx').onchange=e=>{const f=e.target.files[0];if(f)readXlsx(f).catch(err=>alert('読めませんでした：'+err.message))};
+/* デキスパートの .ckd2：このPCで動く受け口（デキスパート取込\server.py）にデキスパートの部品で読ませる。ブラウザだけでは読めない */
+const CKD_URL='http://127.0.0.1:18790';let CKD=null,SRC=0,SRCN='';
+async function b64(file){const u=await new Promise((ok,ng)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>ng(r.error);r.readAsDataURL(file)});return u.slice(u.indexOf(',')+1)}
+async function ckdPost(path,body){let r;
+  try{r=await fetch(CKD_URL+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
+  catch(e){throw new Error('デキスパートの受け口につながりません。\nデキスパートの入ったPCで「デキスパート取込を起動.bat」を動かしてから、もう一度選んでください。\nブラウザが「ローカルネットワークへの接続」を聞いてきたら「許可」を押してください。')}
+  if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||('エラー '+r.status));return r}
+async function readCkd(file,n){const ckd2=await b64(file);const d=await (await ckdPost('/read',{ckd2})).json();if(n!==SRC)return;
+  CKD={ckd2,name:file.name.replace(/\.ckd2$/i,'')};$('#ckdBox').hidden=false;$('#sheetSel').hidden=true;
+  buildTree([['名称','単位','数量','金額'],...d.rows.map(r=>['　'.repeat(r.lv)+r.name,r.unit,r.qty,r.amount]),['直接工事費計','',1,d.direct]])}
+$('#bCkdXlsx').onclick=async()=>{if(!CKD)return;const b=$('#bCkdXlsx'),c=CKD;b.disabled=true;
+  try{const mode=$('input[name=exMode]:checked').value;const r=await ckdPost('/export',{ckd2:c.ckd2,mode,company:S.project.contractor||''});
+    const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=`${mode==='shisan'?'変更試算設計書':'当初設計書'}_${c.name}.xlsx`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    toast('Excel をダウンロードしました。黄色の欄（単価・率の費用）は .ckd2 に入っていないので手で入れてください')}
+  catch(e){alert(e.message)}finally{b.disabled=false}};
+$('#fXlsx').onchange=e=>{const f=e.target.files[0];if(!f)return;const n=++SRC;SRCN=f.name;CKD=null;$('#ckdBox').hidden=true;TREE=[];DIRECT=null;renderTree();
+  (/\.ckd2$/i.test(f.name)?readCkd(f,n):readXlsx(f)).catch(err=>{if(n===SRC)alert('読めませんでした：'+err.message)}).finally(()=>{e.target.value=''})};
 $('#sheetSel').onchange=()=>readSheet();
-$('#bParsePaste').onclick=()=>{const rows=$('#pasteArea').value.split(/\r?\n/).map(l=>l.split('\t').map(c=>{const n=c.replace(/[,，円]/g,'').trim();return n!==''&&!isNaN(+n)?+n:c}));buildTree(rows)};
+$('#bParsePaste').onclick=()=>{SRC++;CKD=null;SRCN='貼り付け';$('#ckdBox').hidden=true;$('#sheetSel').hidden=true;const rows=$('#pasteArea').value.split(/\r?\n/).map(l=>l.split('\t').map(c=>{const n=c.replace(/[,，円]/g,'').trim();return n!==''&&!isNaN(+n)?+n:c}));buildTree(rows)};
 
 function lvOf(s){const m=String(s).match(/^[　 ]*/)[0];let l=0;for(const ch of m)l+=ch==='　'?1:.5;return Math.floor(l)}
 function buildTree(rows){
@@ -497,21 +523,38 @@ function buildTree(rows){
     const isHdr=r.some(c=>typeof c==='string'&&/費目工種種別細別|^名\s*称$/.test(c.trim()));
     if(isHdr)continue;
     const amtOf=()=>{if(cAmt>=0)return typeof r[cAmt]==='number'?r[cAmt]:0;const ns=r.filter((c,j)=>j>cName&&typeof c==='number');return ns.length?ns[ns.length-1]:0};
-    if(typeof nm==='string'&&nm.trim()&&!/内訳書$/.test(nm.trim())){cur={name:nm.trim(),lv:lvOf(nm),unit:cUnit>=0?String(r[cUnit]??''):'',qty:cQty>=0?r[cQty]:'',amount:amtOf(),group:''};nodes.push(cur)}
-    else if(cur&&(nm===undefined||nm===''||typeof nm==='number')){const a=amtOf();if(a&&!cur.amount)cur.amount=a;if(cUnit>=0&&r[cUnit]&&!cur.unit)cur.unit=String(r[cUnit]);if(cQty>=0&&r[cQty]!==undefined&&cur.qty==='')cur.qty=r[cQty]}
+    /* 横浜市の形は2行1組：名称の行＝上段（現設計）、次の行＝下段（変更設計）。当初設計書は下段だけに金額が入る */
+    if(typeof nm==='string'&&nm.trim()&&!/内訳書$/.test(nm.trim())){const a=amtOf();cur={name:nm.trim(),lv:lvOf(nm),unit:cUnit>=0?String(r[cUnit]??''):'',qty:cQty>=0?r[cQty]:'',up:a,low:null,amount:a,group:''};nodes.push(cur)}
+    else if(cur&&(nm===undefined||nm===''||typeof nm==='number')){const a=amtOf();
+      if(cur.low===null&&(cAmt>=0?typeof r[cAmt]==='number':a))cur.low=a;
+      if(cUnit>=0&&r[cUnit]&&!cur.unit)cur.unit=String(r[cUnit]);if(cQty>=0&&r[cQty]!==undefined&&cur.qty==='')cur.qty=r[cQty]}
   }
   // 会社名・ページ番号など金額も単位も無い行を除く。直接工事費計で打ち切る
-  let out=[];for(const n of nodes){if(/^直接工事費/.test(n.name))break;if(!n.amount&&!n.unit)continue;out.push(n)}
+  let out=[];DIRECT=null;for(const n of nodes){if(/^直接工事費/.test(n.name)){DIRECT=n;break}if(!n.up&&!n.low&&!n.unit)continue;out.push(n)}
+  const two=out.some(n=>n.up&&n.low!==null);$('#stepBox').hidden=!two;$('#stepSel').value='low';TREE=out;TREE.two=two;setStep();
   out.forEach((n,k)=>{n.kids=[];n.parent=null;for(let j=k-1;j>=0;j--)if(out[j].lv<n.lv){n.parent=out[j];out[j].kids.push(n);break}});
-  TREE=out;const lvs=[...new Set(out.map(n=>n.lv))].sort();
-  $('#lvSel').innerHTML=lvs.map(l=>`<option value="${l}">${['費目','工種','種別','細別'][l]||l+'段目'}（${l}段目）</option>`).join('');
-  const top=out.filter(n=>n.lv===lvs[0]);$('#lvSel').value=(top.length<=2&&lvs.length>1)?lvs[1]:lvs[0];setGroupsByLevel();}
-function setGroupsByLevel(){const lv=+$('#lvSel').value;TREE.forEach(n=>n.group=n.lv===lv?n.name:'');renderTree()}
+  const lvs=[...new Set(out.map(n=>n.lv))].sort();
+  $('#lvSel').innerHTML=(S.items.some(i=>out.some(n=>nmKey(n.name)===nmKey(i.name)))?'<option value="match">いまの月報の工種に合わせる</option>':'')+lvs.map(l=>`<option value="${l}">${['費目','工種','種別','細別'][l]||l+'段目'}（${l}段目）</option>`).join('');
+  const top=out.filter(n=>n.lv===lvs[0]);if($('#lvSel').options[0]?.value!=='match')$('#lvSel').value=(top.length<=2&&lvs.length>1)?lvs[1]:lvs[0];setGroupsByLevel();}
+/* 読む段：下段の金額の行が無い工種は上段の金額（1段だけの表） */
+function setStep(){const s=TREE.two?$('#stepSel').value:'low';[...TREE,...(DIRECT?[DIRECT]:[])].forEach(n=>n.amount=s==='up'?n.up:(n.low===null?n.up:(TREE.two?n.low:(n.low||n.up))))}
+$('#stepSel').onchange=()=>{setStep();renderTree()};
+/* 名前の照合：全角・半角・空白・中点の違いをそろえる */
+const nmKey=s=>String(s??'').normalize('NFKC').replace(/[\s･・]/g,'');
+const pathKey=n=>(n.parent?pathKey(n.parent)+'/':'')+nmKey(n.name);
+/* いまの月報の工種に合わせる：前に取り込んだときのまとめ方（S.impMap）→ 同じ名前の工種。どこにも入らない所は、その名前の工種として足す（金額の取りこぼしを作らない） */
+function setGroupsByMatch(){const by=new Map(S.items.map(i=>[nmKey(i.name),i.name])),map=S.impMap||{};
+  TREE.forEach(n=>{const m=map[pathKey(n)];n.group=(m&&by.get(nmKey(m)))||by.get(nmKey(n.name))||''});
+  const has=n=>n.kids.some(c=>c.group||has(c));const cover=n=>{if(n.group)return;if(has(n))n.kids.forEach(cover);else n.group=n.name};
+  TREE.filter(n=>!n.parent).forEach(cover);renderTree()}
+function setGroupsByLevel(){if($('#lvSel').value==='match')return setGroupsByMatch();const lv=+$('#lvSel').value;TREE.forEach(n=>n.group=n.lv===lv?n.name:'');renderTree()}
 $('#lvSel').onchange=setGroupsByLevel;
-function renderTree(){if(!TREE.length){$('#treeTable').innerHTML='';return}
-  let h='<tr><th>名称（設計書）</th><th>単位</th><th>金額</th><th>月報の工種</th></tr>';
-  TREE.forEach((n,k)=>{h+=`<tr><td class="lv${n.lv}" style="padding-left:${n.lv*1.4+.3}em">${esc(n.name)}</td><td>${esc(n.unit)}</td><td style="text-align:right">${num(n.amount).toLocaleString()}</td><td><input data-k="${k}" value="${esc(n.group)}" placeholder="（上の行にまとめる）"></td></tr>`});
-  const g=groupSums();h+=`<tr class="sum"><td colspan="4">→ ${g.map(x=>`${esc(x.name)}：${x.amount.toLocaleString()}`).join('　')}　／　計 ${g.reduce((a,x)=>a+x.amount,0).toLocaleString()} 円</td></tr>`;
+function renderTree(){const inf=$('#srcInfo');$('#bImpChg').disabled=$('#bApplyTree').disabled=!TREE.length;if(!TREE.length){$('#treeTable').innerHTML='';inf.hidden=true;$('#stepBox').hidden=true;return}
+  const gt=groupSums().reduce((a,x)=>a+x.amount,0),dt=DIRECT?num(DIRECT.amount):null;inf.hidden=dt===null;
+  if(dt!==null)inf.innerHTML=`${esc(SRCN)}　取り込み元の直接工事費計 ${dt.toLocaleString()} 円　`+(Math.round(gt-dt)?`<b style="color:var(--red)">まとめた工種の計と ${(gt-dt).toLocaleString()} 円 違います（「月報の工種」が空の所がないか見てください）</b>`:'＝ まとめた工種の計と同じ');
+  let h='<tr><th>名称（設計書）</th><th>単位</th>'+(TREE.two?`<th>${$('#stepSel').value==='low'?'上段（現設計）':'下段（変更設計）'}</th>`:'')+'<th>金額</th><th>月報の工種</th></tr>';
+  TREE.forEach((n,k)=>{h+=`<tr><td class="lv${n.lv}" style="padding-left:${n.lv*1.4+.3}em">${esc(n.name)}</td><td>${esc(n.unit)}</td>${TREE.two?`<td class="ro">${num($('#stepSel').value==='low'?n.up:n.low).toLocaleString()}</td>`:''}<td style="text-align:right">${num(n.amount).toLocaleString()}</td><td><input data-k="${k}" value="${esc(n.group)}" placeholder="（上の行にまとめる）"></td></tr>`});
+  const g=groupSums();h+=`<tr class="sum"><td colspan="${TREE.two?5:4}">→ ${g.map(x=>`${esc(x.name)}：${x.amount.toLocaleString()}`).join('　')}　／　計 ${g.reduce((a,x)=>a+x.amount,0).toLocaleString()} 円</td></tr>`;
   $('#treeTable').innerHTML=h;$('#treeTable').querySelectorAll('input').forEach(el=>el.onchange=()=>{TREE[el.dataset.k].group=el.value.trim();renderTree()})}
 function groupSums(){const acc=new Map();const hasDesc=n=>n.kids.some(c=>c.group||hasDesc(c));
   function walk(n,g){const gg=n.group||g;if(n.group&&!hasDesc(n)){add(gg,n)}else if(n.kids.length){n.kids.forEach(c=>walk(c,gg))}else if(gg){add(gg,n)}}
@@ -522,6 +565,53 @@ $('#bApplyTree').onclick=()=>{const g=groupSums();if(!g.length)return alert('「
   g.forEach(x=>{const it=S.items.find(i=>i.name===x.name);if(it){it.amount=x.amount;upd++;seen.add(it)}else{S.items.push({id:uid(),name:x.name,detail:'',unit:x.unit&&g.length&&x.qty==1?x.unit:'式',qty:1,amount:x.amount,plan:{},actual:{},bars:[]});add++}});
   const gone=S.items.filter(i=>num(i.amount)&&!seen.has(i)&&!g.some(x=>x.name===i.name));
   touch();renderAll();alert(`更新 ${upd} 件、追加 ${add} 件。`+(gone.length?`\n取り込みに無かった工種（金額はそのまま）：${gone.map(i=>i.name).join('、')}`:''))};
+
+/* ================= 設計変更として取り込む（README §12.1。2026-12-19） =================
+   いまの版の金額を、取り込んだ（まとめた）金額に入れ替える。変更をまだ足していないときは先に足す（addChange で前の値を控える）。
+   工種を消すことはしない：取り込みに無い工種は金額 0・数量 0 にして残す（出来高の入力を失わない）。反映は Ctrl+Z 1回で戻る */
+$('#bImpChg').onclick=()=>{if(!TREE.length)return;if(!groupSums().length)return alert('「月報の工種」に名前が入っていません');
+  closeMenu();if(DLG)DLG.remove();const c=lastChg(),today=iso(new Date());
+  const d=document.createElement('div');d.className='dlg imp';
+  d.innerHTML=`<div class="hd"><b>設計変更として取り込む</b><button class="pri" data-a="ok">反映</button><button data-a="x">やめる</button></div>
+  <div class="bd"><span>入れる先</span><span>${c?`<label><input type="radio" name="im" value="upd" checked> ${revName(c.no)}の金額に入れる</label>　`:''}<label><input type="radio" name="im" value="new"${c?'':' checked'}> ${revName(curRev()+1)}を足して入れる</label></span>
+  <span>指示日（変更日）</span><input type="date" data-f="date"><span>履行期限（変更後）</span><input type="date" data-f="end"><span>内容（メモ）</span><input data-f="memo" placeholder="例：数量増・工期延長"></div>
+  <div class="qx"></div>`;
+  document.body.appendChild(d);DLG=d;const v=f=>d.querySelector(`[data-f=${f}]`),mode=()=>d.querySelector('[name=im]:checked').value;
+  const skip=new Set(),qtys=new Map();let rows=[];
+  const fillHd=()=>{const u=mode()==='upd';v('date').value=u?c.date:today;v('end').value=u?c.end:endDate();v('memo').value=u?(c.memo||''):''};
+  const calc=()=>{const g=groupSums(),by=new Map(S.items.map(i=>[i.name,i]));const base=i=>mode()==='upd'?((i.hist&&i.hist[curRev()-1])||null):{qty:i.qty,amount:i.amount};
+    rows=g.map(x=>{const i=by.get(x.name);return {name:x.name,i,b:i?base(i):null,now:i?num(i.amount):0,amount:x.amount}});
+    S.items.filter(i=>num(i.amount)&&!g.some(x=>x.name===i.name)).forEach(i=>rows.push({name:i.name,i,b:base(i),now:num(i.amount),amount:0,gone:1}))};
+  const n0=x=>x==null?'':num(x).toLocaleString(),sg=x=>(x>0?'+':'')+x.toLocaleString();
+  const draw=()=>{calc();const q=d.querySelector('.qx');let sb=0,sn=0,sa=0;
+    let h=`<table class="ed"><tr><th>反映</th><th>工種</th><th>変更前</th><th>いまの値</th><th>変更後</th><th>増減</th><th>数量</th><th></th></tr>`;
+    rows.forEach((r,k)=>{const on=!skip.has(r.name),b=r.b?num(r.b.amount):0,df=r.amount-b;sb+=b;sn+=r.now;sa+=on?r.amount:r.now;
+      const kind=r.gone?'取り込みに無い（0 にして残す）':!r.i?'追加':!r.b?'変更で追加':'';
+      h+=`<tr><td style="text-align:center"><input type="checkbox" data-k="${k}"${on?' checked':''}></td><td>${esc(r.name)}${kind?` <b style="color:var(--red)">${kind}</b>`:''}</td><td class="ro">${r.b?n0(b):'－'}</td><td class="ro">${r.i?n0(r.now):'－'}</td><td class="ro">${n0(r.amount)}</td><td class="ro"${df?' style="color:var(--red)"':''}>${df?sg(df):'0'}</td>
+        <td class="num"><input data-q="${k}" inputmode="decimal" style="width:5em" value="${esc(qtys.get(r.name)??(r.gone?0:r.i?r.i.qty:1))}"></td><td>${!r.i?`<button data-m="${k}">ほかの工種にまとめる</button>`:''}</td></tr>`});
+    h+=`<tr class="sum"><td></td><td>直接工事費 計</td><td>${n0(sb)}</td><td>${n0(sn)}</td><td>${n0(sa)}</td><td>${sg(sa-sb)}</td><td colspan="2"></td></tr></table>`;
+    const dt=DIRECT?num(DIRECT.amount):null,up=DIRECT&&TREE.two&&$('#stepSel').value==='low'?num(DIRECT.up):null;
+    h+=`<div class="rest">`+(dt===null?'':Math.round(dt-sa)?`<b style="color:var(--red)">取り込み元の直接工事費計 ${n0(dt)} 円と ${sg(sa-dt)} 円 違います。</b><br>`:`取り込み元の直接工事費計 ${n0(dt)} 円と同じです。<br>`)
+      +(up===null?'':Math.round(up-sb)?`<b style="color:var(--red)">取り込み元の上段（現設計）${n0(up)} 円が、月報の変更前 ${n0(sb)} 円と違います。「入れる先」が合っているか見てください。</b><br>`:`上段（現設計）${n0(up)} 円は、月報の変更前と同じです。<br>`)
+      +`本工事内訳書の数量はどれも「1式」なので、数量は自動では変えません。変わる工種だけ「数量」を直してください。</div>`;
+    q.innerHTML=h;
+    q.querySelectorAll('[data-k]').forEach(x=>x.onchange=()=>{const n=rows[x.dataset.k].name;x.checked?skip.delete(n):skip.add(n);draw()});
+    q.querySelectorAll('[data-q]').forEach(x=>x.onchange=()=>{qtys.set(rows[x.dataset.q].name,x.value)});
+    q.querySelectorAll('[data-m]').forEach(x=>x.onclick=e=>{const nm=rows[x.dataset.m].name,r=x.getBoundingClientRect();e.stopPropagation();
+      showMenu(r.left,r.bottom,S.items.map(i=>[i.name,()=>{TREE.forEach(n=>{if(n.group===nm)n.group=i.name});renderTree();draw()}]))})};
+  fillHd();draw();d.style.left=Math.max(8,(innerWidth-d.offsetWidth)/2)+'px';d.style.top='60px';
+  d.querySelectorAll('[name=im]').forEach(x=>x.onchange=()=>{fillHd();draw()});
+  const close=()=>{d.remove();DLG=null};d.querySelector('[data-a=x]').onclick=close;dragHandle(d,d.querySelector('.hd'));
+  d.addEventListener('wheel',e=>{const q=d.querySelector('.qx');if(!q.contains(e.target)||q.scrollHeight<=q.clientHeight)e.preventDefault()},{passive:false});
+  d.querySelector('[data-a=ok]').onclick=()=>{const date=v('date').value,end=v('end').value,upd=mode()==='upd';if(!date||!end)return alert('指示日と履行期限を入れてください');
+    const pv=upd?(S.changes[S.changes.length-2]||{}).date:chgDate();if(pv&&date<=pv)return alert('指示日は前の変更（'+pv+'）より後にしてください');
+    const bad=rows.find(r=>!skip.has(r.name)&&qtys.has(r.name)&&!/^-?[0-9.]+$/.test(numNorm(qtys.get(r.name))));if(bad)return alert(`「${bad.name}」の数量を数字で入れてください`);
+    if(upd)Object.assign(c,{date,end,memo:v('memo').value});else addChange(date,end,v('memo').value);
+    let at=-1,nU=0,nA=0;rows.forEach(r=>{if(skip.has(r.name))return;let i=r.i;const q=qtys.has(r.name)?num(numNorm(qtys.get(r.name))):null;
+      if(!i){i=newItem(r.name);S.items.splice(at<0?S.items.length:at+1,0,i);nA++}else if(num(i.amount)!==r.amount)nU++;
+      i.amount=r.amount;if(q!==null)i.qty=q;else if(r.gone)i.qty=0;if(!r.gone)at=S.items.indexOf(i)});
+    S.impMap=S.impMap||{};TREE.forEach(n=>{if(n.group&&!skip.has(n.group)){if(nmKey(n.group)!==nmKey(n.name))S.impMap[pathKey(n)]=n.group;else delete S.impMap[pathKey(n)]}});
+    close();touch();renderAll(true);toast(`${revName(curRev())}に取り込みました（金額の変更 ${nU} 件・追加 ${nA} 件）。Ctrl+Z で戻せます`)}};
 
 /* ================= 棒 ================= */
 /* 日本の祝日（全体工程表 Vr002 の jpHolidays と同じ決まり） */
@@ -930,7 +1020,7 @@ $('#fOpen').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const 
   S=d;if(ST){CUR={name:'',eTag:null,dirty:false};$('#siteSel').value=''}touch();renderAll();status(ST?`読み込みました：${f.name}（まだ社内共有フォルダには保存していません。「保存」で新しい現場として保存）`:'開きました：'+f.name,!!ST)}catch(err){alert(err.message)}e.target.value=''};
 /* 計画の控えを作る前に設計変更を足した現場（金沢線など）：読み込んだときの計画を、最後の変更の前の計画として控える（計画を直す前に一度開けば当初の点線が正しく出る） */
 /* 新しい版の知らせ（2026-12-09 利用者：直した版を出したのに古い版のまま「.5→55」が出た。GitHub Pages は約10分 古い版を覚える）
-   開いたときと 10分ごとに、置いてある index.html の版の印を読み、違えば帯に「新しい版があります（押すと読み直す）」を出す。開発元（月報 12/14 20:35（テスト） のまま）では何もしない */
+   開いたときと 10分ごとに、置いてある index.html の版の印を読み、違えば帯に「新しい版があります（押すと読み直す）」を出す。開発元（月報 12/19 10:19（テスト） のまま）では何もしない */
 function verCheck(){const mine=$('#ver').textContent;if(!/月報/.test(mine)||!navigator.onLine)return;
   fetch(location.pathname+'?vc='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=t.match(/<span id="ver">([^<]*)<\/span>/);
     if(!m||m[1]===mine||$('#newVer'))return;const b=document.createElement('button');b.id='newVer';b.textContent='新しい版があります（押すと読み直す）';
