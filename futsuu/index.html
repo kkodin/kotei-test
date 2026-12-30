@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>普通の日報（試し）</title>
+<style>
+:root { --head:#1f4e79; --line:#c9ced6; --hiru:#fff1cf; --hiruT:#6b4600; --yoru:#26416b; --jou:#c2410c; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html,body { height:100%; margin:0; }
+body { font-family:"Yu Gothic UI",Meiryo,sans-serif; font-size:14px; color:#222; background:#eef1f5; display:flex; flex-direction:column; overflow:hidden; }
+button { font:inherit; font-size:13px; padding:4px 10px; border:1px solid var(--head); background:var(--head); color:#fff; border-radius:4px; cursor:pointer; touch-action:manipulation; }
+button.sub { background:#fff; color:var(--head); }
+button.x { border:0; background:transparent; color:#8a2b2b; padding:2px 6px; font-size:15px; }
+input,select,textarea { font:inherit; padding:3px 5px; border:1px solid #b8bec7; border-radius:3px; background:#fff; color:#222; }
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible { outline:2px solid #2b7de9; outline-offset:0; }
+.note { color:#5b6470; font-size:12px; }
+header { flex:none; display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:6px 10px; background:var(--head); color:#fff; }
+header b { font-size:16px; }
+header .tag { background:#f9a825; color:#222; border-radius:10px; padding:1px 9px; font-size:12px; }
+header select { font-weight:bold; max-width:260px; }
+.tabs { display:flex; gap:2px; }
+.tabs button { background:transparent; border-color:rgba(255,255,255,.55); }
+.tabs button[aria-pressed=true] { background:#fff; color:var(--head); font-weight:bold; }
+.right { margin-left:auto; display:flex; gap:6px; }
+#days { flex:none; display:flex; flex-wrap:wrap; gap:3px; padding:6px 10px; background:#fff; border-bottom:1px solid var(--line); align-items:center; }
+#days button { background:#fff; color:#8b939e; border-color:#d9dde3; padding:2px 0; width:29px; font-size:12px; border-bottom-width:3px; }
+#days button.w { color:#111; font-weight:bold; background:#eaf1f8; }
+#days button.j { border-bottom-color:var(--jou); }
+#days button[aria-pressed=true] { background:var(--head); color:#fff; }
+#info { flex:none; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; padding:6px 10px; background:#fff; border-bottom:1px solid var(--line); }
+#info .big { font-size:16px; font-weight:bold; }
+#info input { width:70px; }
+main { flex:1; min-height:0; overflow-y:auto; padding:10px; }
+.han { background:#fff; border:1px solid var(--line); border-radius:6px; margin-bottom:12px; overflow:hidden; }
+.han.jou { border-color:var(--jou); }
+.hh { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; padding:6px 8px; background:var(--hiru); color:var(--hiruT); }
+.han.yoru .hh { background:var(--yoru); color:#fff; }
+.hh .no { font-weight:bold; font-size:15px; }
+.hh .basho { flex:1; min-width:120px; font-weight:bold; }
+.hh .t { width:54px; text-align:center; }
+.sw { display:inline-flex; }
+.sw button { background:#fff; color:#555; border-color:#b8bec7; border-radius:0; }
+.sw button:first-child { border-radius:4px 0 0 4px; } .sw button:last-child { border-radius:0 4px 4px 0; border-left:0; }
+.sw button[aria-pressed=true] { background:#d98c00; color:#fff; border-color:#d98c00; font-weight:bold; }
+.sw button[data-v=夜][aria-pressed=true] { background:#0f2747; border-color:#fff; }
+.jb { background:#fff; color:#555; border:1px dashed #98a1ad; }
+.jb[aria-pressed=true] { background:var(--jou); color:#fff; border:1px solid var(--jou); font-weight:bold; }
+.hh .ico { background:#fff; color:#444; border-color:#b8bec7; padding:3px 8px; }
+.hb { display:grid; grid-template-columns:minmax(0,430px) minmax(0,1fr) minmax(0,300px); }
+.hb > div { padding:8px; border-left:1px solid var(--line); min-width:0; }
+.hb > div:first-child { border-left:0; }
+.hb h3 { margin:0 0 4px; font-size:13px; color:#44505e; display:flex; align-items:center; gap:8px; }
+.hb h3 button { margin-left:auto; padding:2px 8px; font-size:12px; }
+.hb textarea { width:100%; resize:none; line-height:1.5; min-height:58px; field-sizing:content; }
+.hb label.l { display:block; font-size:12px; color:#5b6470; margin:0 0 2px; }
+table.in { width:100%; border-collapse:collapse; table-layout:fixed; }
+table.in th { font-size:11px; font-weight:normal; color:#5b6470; text-align:left; padding:0 2px; }
+table.in td { padding:1px; }
+table.in input { width:100%; padding:3px 4px; font-size:13px; }
+table.in input.c { text-align:center; padding:3px 1px; }
+.warn { margin:6px 0 0; padding:5px 8px; background:#fdecea; color:#8a1f17; border-radius:4px; font-size:13px; }
+.warn button { margin-left:8px; background:#fff; color:#8a1f17; border-color:#8a1f17; padding:1px 8px; }
+#add { display:flex; gap:8px; margin-bottom:20px; }
+.paper { background:#fff; border:1px solid var(--line); max-width:900px; margin:0 auto 20px; padding:18px 22px; }
+.paper h2 { text-align:center; letter-spacing:.4em; margin:0 0 10px; font-size:20px; }
+.paper table { width:100%; border-collapse:collapse; margin-bottom:12px; }
+.paper th,.paper td { border:1px solid #555; padding:4px 7px; text-align:left; vertical-align:top; font-weight:normal; overflow-wrap:anywhere; white-space:pre-line; }
+.paper th { background:#f3f3f3; }
+.paper td.r,.paper th.r { text-align:right; }
+.paper td input { width:60px; text-align:right; }
+dialog { border:1px solid #8b939e; border-radius:6px; padding:0; width:min(560px,96vw); box-shadow:0 8px 30px rgba(0,0,0,.25); margin:0; position:fixed; }
+dialog::backdrop { background:rgba(0,0,0,.18); }
+.dh { display:flex; align-items:center; gap:10px; padding:7px 10px; background:var(--head); color:#fff; cursor:move; touch-action:none; user-select:none; }
+.dh button.sub { border-color:#fff; }
+.db { padding:12px; max-height:70vh; overflow-y:auto; overscroll-behavior:contain; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 12px; }
+.chips button { background:#fff; color:#222; border-color:#b8bec7; padding:6px 12px; font-size:14px; }
+.chips button[aria-pressed=true] { background:var(--head); color:#fff; border-color:var(--head); }
+.chips small { color:#9a5b00; } .chips button[aria-pressed=true] small { color:#ffe2ab; }
+.kr { display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap; }
+#toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#222; color:#fff; padding:8px 16px; border-radius:6px; opacity:0; pointer-events:none; transition:opacity .15s; max-width:90vw; }
+#toast.on { opacity:.95; }
+@media (max-width:980px) { .hb { grid-template-columns:minmax(0,1fr); } .hb > div { border-left:0; border-top:1px solid var(--line); } .hb > div:first-child { border-top:0; } }
+@media print { body { display:block; overflow:visible; background:#fff; height:auto; } header,#days,#info,dialog,#toast,.noprint { display:none !important; } main { overflow:visible; padding:0; } .paper { border:0; max-width:none; padding:0; } .paper td input { border:0; } }
+</style>
+</head>
+<body>
+<header>
+  <b>日報</b><span class="tag">試し・作りもののデータ</span>
+  <label>現場 <select id="site"></select></label>
+  <span class="tabs"><button data-view="f">普通の日報</button><button data-view="j">常用日報</button></span>
+  <span class="right"><button class="sub" id="bKikan">常用の期間…</button><button class="sub" id="bUndo">元に戻す</button><button class="sub" id="bReset">見本を最初に戻す</button></span>
+</header>
+<nav id="days" aria-label="日付"></nav>
+<div id="info"></div>
+<main id="body"></main>
+
+<dialog id="dHito" aria-labelledby="hitoT"><div class="dh"><span aria-hidden="true">⠿</span><b id="hitoT"></b><button class="sub" id="hitoOk">入れる</button><button class="sub" data-close>やめる</button></div>
+  <div class="db"><div class="note">会社</div><div class="chips" id="hitoCo"></div><div class="note">名前（何人でも選べます）</div><div class="chips" id="hitoNa"></div>
+  <div class="kr"><span>名前なしで人数だけ</span><button class="sub" data-nin="-1" aria-label="1人減らす">−</button><b id="hitoNin">0名</b><button class="sub" data-nin="1" aria-label="1人増やす">＋</button></div></div></dialog>
+<dialog id="dKikan" aria-labelledby="kikanT"><div class="dh"><span aria-hidden="true">⠿</span><b id="kikanT"></b><button class="sub" id="kikanOk">決める</button><button class="sub" data-close>やめる</button></div>
+  <div class="db"><p class="note" style="margin-top:0">この期間の日は、どの作業も「常用」の印付きで始まります。手で変えた印は変わりません。終わりを空けると「続いている」になります。</p>
+  <div id="kikanL"></div><button class="sub" id="kikanAdd">＋ 期間を足す</button><p class="warn" id="kikanNg" aria-live="polite" hidden></p></div></dialog>
+<div id="toast" role="status"></div>
+<script src="app.js?v=202612301"></script>
+</body>
+</html>
