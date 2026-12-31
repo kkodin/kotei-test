@@ -42,18 +42,27 @@ const OD = (() => {
     const scan = f => rowsOf(f).forEach(r => { if (r[12] && owners.has(nk(r[0]))) SELFCO.add(nk(r[12])); });
     個.forEach(o => Object.values(o.日 || {}).forEach(d => (d.行 || []).forEach(r => r.書式 && scan(r.書式)))); 常.forEach(o => Object.values(o.現場?.日 || {}).forEach(scan));
     const co = v => SELFCO.has(nk(v)) ? SELF : String(v || "").trim(), tx = v => String(v ?? "");
+    /* 作業内容の文にある「外注名＋人数」（例：○○工業 5名）も外注の人数に入れる（2027-01-01 利用者の指示）。
+       会社の名前が無いもの（測量士 3名・オペ1名 など）と自社の人は入れない。予定と報告・外注の欄と文に同じ会社があれば、足さずに多いほう。「2名→3名」も多いほう */
+    const 知 = new Set(); 個.forEach(o => Object.values(o.日 || {}).forEach(d => (d.行 || []).forEach(r => { (r.外注 || []).forEach(x => 知.add(String(x.業者 || "").trim())); rowsOf(r.書式 || {}).forEach(q => { if (q[12] && !SELFCO.has(nk(q[12]))) 知.add(String(q[12]).trim()); }); }))); 知.delete("");
+    const JOBW = /(?:士|員|オペ|OP|オペレーター|手|役|者|長|計|自社|他|ほか|(?<!鉄|加)工)$/i;
+    const 社名 = v => { const n = v.replace(/\([^)]*\)/g, "").trim(); return 知.has(n) ? n : [...知].find(k => n.startsWith(k) && /^(?:工業|建設|興業|組|株式会社)$/.test(n.slice(k.length))) || n; };
+    function 文の外注(...T) { const m = new Map(); T.forEach(t => { for (const x of String(t || "").normalize("NFKC").matchAll(/([^\s\d、,・()→~:]+(?:\([^)]*\))?) ?(\d+) ?[名人](?!孔)(?: ?→ ?(\d+) ?[名人])?/g)) { const c = 社名(x[1]); if (!c || (!知.has(c) && (JOBW.test(c) || [...full.keys()].some(k => k.startsWith(nk(c)))))) continue; m.set(c, Math.max(m.get(c) || 0, +x[2], +x[3] || 0)); } }); return m; }
+    const 足す = (人, 全, m, 始, 終) => { m.forEach((n, c) => { const u = n - 全.filter(p => p.会社 === c).reduce((a, p) => a + ninOf(p.名前), 0); if (u > 0) { const q = 人.find(p => p.会社 === c && !p.名前); if (q) q.名前 = u + "名"; else 人.push({ 会社: c, 名前: u + "名", 工種: "", 始, 終, 残: "" }); } }); return 人; };
     function detail(f, id) {   // 作業日報の用紙 → 班（昼と夜で分ける）
-      const R = rowsOf(f), sh = r => r[14] === "夜" ? "夜" : "昼", L = ["昼", "夜"].filter(s => R.some(r => (r[0] || r[12]) && sh(r) === s)); if (!L.length) L.push("昼");
-      return L.map((s, i) => { const Q = R.filter(r => (L.includes(sh(r)) ? sh(r) : L[0]) === s), m = Q.filter(r => r[0] || r[12]), t = m.find(r => r[1]) || [];
+      const R = rowsOf(f), sh = r => r[14] === "夜" ? "夜" : "昼", 人数 = s => R.filter(r => r[0] && sh(r) === s).length, L = ["昼", "夜"].filter(人数).sort((a, b) => 人数(b) - 人数(a)); if (!L.length) L.push("昼");
+      const G = L.map((s, i) => { const Q = R.filter(r => (L.includes(sh(r)) ? sh(r) : L[0]) === s), m = Q.filter(r => r[0] || r[12]), t = m.find(r => r[1]) || [];
         return { 現場: id, 場所: "", 昼夜: s, 工種: "", 始: tx(t[1]), 終: tx(t[2]), 予定: i ? "" : (f.上 || []).map(r => tx(r?.[1]).trim()).filter(Boolean).join("\n"), 報告: i ? "" : [...(f.上 || []).map(r => tx(r?.[4]).trim()), tx(f.備考).trim()].filter(Boolean).join("\n"), 手: f.形態 ? f.形態 === "常用" : jou(id), 詳: true,
           人: m.map(r => ({ 会社: owners.has(nk(r[0])) && !r[12] ? SELF : co(r[12]), 名前: isNin(r[0]) ? ninOf(r[0]) + "名" : person(r[0]), 工種: tx(r[3]), 始: tx(r[1]), 終: tx(r[2]), 残: tx(r[4]) })),
           機: Q.filter(r => r[5]).map(r => ({ 名: tx(r[5]), 規格: tx(r[6]), 数: tx(r[7]), 所有: co(r[13]), リース: "" })), 材: Q.filter(r => r[9] || r[10] || r[15]).map(r => [r[9], r[10], r[15]].map(tx)), 車: i ? [] : (f.車 || []).filter(r => r && r.some(v => v !== "" && v != null)) }; });
+      足す(G[0].人, G.flatMap(g => g.人), 文の外注(G[0].予定, G[0].報告), G[0].始, G[0].終); return G;
     }
     function simple(r, own, id) {   // 工事日報の1行 → 班
-      const sh = r.区分 === "夜" ? "夜" : "昼", W = (r.作業行 || []).length ? r.作業行 : [{ 予定: "", 報告: r.作業 }], t = f => W.map(x => tx(x[f]).trim()).filter(Boolean).join("\n"), P1 = (c, n) => ({ 会社: c, 名前: n, 工種: "", 始: tx(r.始め), 終: tx(r.終わり), 残: "" });
+      const sh = r.区分 === "夜" ? "夜" : "昼", W = (r.作業行 || []).length ? r.作業行 : [{ 予定: "", 報告: r.作業 }], t = f => W.map(x => tx(x[f]).trim()).filter(Boolean).join("\n"), P1 = (c, n, k = "") => ({ 会社: c, 名前: n, 工種: k, 始: tx(r.始め), 終: tx(r.終わり), 残: "" });
       const me = r.本人 === false ? "" : person(own, true), N = [...new Set([me, ...[...(r.人 || []), ...(r.同行 || [])].map(n => person(n))].filter(Boolean))];
-      return { 現場: id, 場所: tx(r.関連現場?.名前), 昼夜: sh, 工種: "", 始: tx(r.始め), 終: tx(r.終わり), 予定: t("予定"), 報告: t("報告"), 手: jou(id), 人: [...N.map(n => P1(SELF, n)), ...(r.外注 || []).filter(x => x.業者 || x.人数).flatMap(x => { const L = (Array.isArray(x.名前) ? x.名前 : tx(x.名前).split(/[、,\n]/)).map(n => n.trim()).filter(Boolean), n = Math.max(0, (parseInt(han(x.人数)) || 0) - L.length); return [...L.map(q => P1(co(x.業者), q)), ...(n || !L.length ? [P1(co(x.業者), n ? n + "名" : "")] : [])]; })],
+      const o = { 現場: id, 場所: tx(r.関連現場?.名前), 昼夜: sh, 工種: "", 始: tx(r.始め), 終: tx(r.終わり), 予定: t("予定"), 報告: t("報告"), 手: jou(id), 人: [...N.map(n => P1(SELF, n)), ...(r.外注 || []).filter(x => x.業者 || x.人数).flatMap(x => { const L = (Array.isArray(x.名前) ? x.名前 : tx(x.名前).split(/[、,\n]/)).map(n => n && typeof n === "object" ? [tx(n.名前).trim(), tx(n.役)] : [tx(n).trim()]).filter(n => n[0]), n = Math.max(0, (parseInt(han(x.人数)) || 0) - L.length); return [...L.map(q => P1(co(x.業者), ...q)), ...(n || !L.length ? [P1(co(x.業者), n ? n + "名" : "")] : [])]; })],
         機: (r.機械 || []).map(m => ({ 名: typeof m === "string" ? m : tx(m.名前), 規格: "", 数: "", 所有: "", リース: "" })) };
+      足す(o.人, o.人, 文の外注(o.予定, o.報告), o.始, o.終); return o;
     }
     const B = new Map(), at = (w, k) => { const D = B.get(w) || new Map(); B.set(w, D); const d = D.get(k) || { 天気: "", 班: [] }; D.set(k, d); return d; }, 詳 = new Set(), 温 = {};
     const addF = (w, k, f, id) => { const d = at(w, k); if (f.天気) d.天気 = f.天気; if (f.気温 !== "" && f.気温 != null) 温[id + "|" + k] = f.気温; d.班.push(...detail(f, id)); 詳.add(id + "|" + k); };
