@@ -372,10 +372,11 @@ function 誘表(E) {   // 業者・現場・日ごとに1行。業者ごとの�
   R.forEach((X, i) => { const e = X[0], h = 祝日(e.k); T.push({ t: "行", v: [e.会社, e.現場, `${+e.k.slice(8)}日(${WD[new Date(e.k + "T00:00").getDay()]}${h ? "・祝" : ""})`, ...nums(X)] }); if (R[i + 1]?.[0].会社 !== e.会社) T.push({ t: "計", v: [e.会社, "小計", "", ...nums(L.filter(x => x.会社 === e.会社))] }); });
   T.push({ t: "計", v: ["合計", "", "", ...nums(L)] }); return T;
 }
+const 休日行 = id => siteOf(id).名前 === "休み", 空文 = () => DB.fs && 休日行(DB.fs) ? "「休み」の日は、人数に数えません。" : "この月の日報はまだありません。";   // 「休み」は出た日に数えない（2027-01-01 利用者の指示。4つの集計とも）
 function entries(days = monthDays(DB.day.slice(0, 7))) {   // 全員の日報から。二重に数えないのは pick
   const E = []; let two = 0;
   days.forEach(k => { const S = new Map(); Object.entries(DB.日報).forEach(([w, D]) => { if (D[k]) unpack(D[k]).班.forEach(g => { if (!g.影 && (!DB.fs || g.現場 === DB.fs)) S.set(g.現場, [...(S.get(g.現場) || []), { ...抜く(g), 書: w }]); }); });
-    S.forEach((gs, id) => { const r = pick(gs), m = new Map(); two += r.two; r.L.forEach(({ g, p, n }) => { const nin = isNin(p.名前), h = hours(p, g.昼夜), z = (Number(han(p.残)) || 0) * n, q = pkey(p, g.昼夜); if (!nin && m.has(q)) { m.get(q).z += z; return; }
+    S.forEach((gs, id) => { if (休日行(id)) return; const r = pick(gs), m = new Map(); two += r.two; r.L.forEach(({ g, p, n }) => { const nin = isNin(p.名前), h = hours(p, g.昼夜), z = (Number(han(p.残)) || 0) * n, q = pkey(p, g.昼夜); if (!nin && m.has(q)) { m.get(q).z += z; return; }
       const e = { k, sh: g.昼夜, sid: id, co: p.会社, 現場: siteOf(id).名前 || "（現場なし）", 会社: p.会社 || "（会社なし）", 工種: p.工種, 名: nin ? "" : p.名前, half: h != null && h <= 4, n, z, 無印: !!g.無印 }; E.push(e); if (!nin) m.set(q, e); }); }); });
   return { E, two };
 }
@@ -483,7 +484,7 @@ function 漏れ(E, days) {
 /* 作業員1人につき 昼・昼残・夜・夜残 の4行（2027-01-01 利用者の指示）。昼・夜＝出た日を1、昼残・夜残＝残業の時間。名前のある人だけ。同じ日に2つの現場へ出ても1 */
 const 四 = [["昼", "昼", 0], ["昼残", "昼", 1], ["夜", "夜", 0], ["夜残", "夜", 1]];
 function 四表(E, D) {
-  const z = x => x ? r2(x) : "", L = E.filter(e => e.名 && e.現場 !== "休み"), key = e => e.会社 + "|" + e.名, m = new Map(), 値 = (X, sh, 残) => { const Y = X.filter(e => e.sh === sh); return 残 ? Y.reduce((a, e) => a + e.z, 0) : cnt(Y); };
+  const z = x => x ? r2(x) : "", L = E.filter(e => e.名 && !休日行(e.sid)), key = e => e.会社 + "|" + e.名, m = new Map(), 値 = (X, sh, 残) => { const Y = X.filter(e => e.sh === sh); return 残 ? Y.reduce((a, e) => a + e.z, 0) : cnt(Y); };
   L.forEach(e => { if (!m.has(key(e))) m.set(key(e), []); m.get(key(e)).push(e); });
   const R = [...m.values()].sort((a, b) => (b[0].会社 === SELF) - (a[0].会社 === SELF) || a[0].会社.localeCompare(b[0].会社, "ja") || a[0].名.localeCompare(b[0].名, "ja")), T = [{ t: "見", v: ["会社", "名前", "区分", ...D.map(k => String(+k.slice(8))), "計"] }];
   const put = (t, a, b, X) => 四.forEach(([n, sh, 残], i) => T.push({ t, 夜: i > 1, v: [i ? "" : a, i ? "" : b, n, ...D.map(k => z(値(X.filter(e => e.k === k), sh, 残))), z(値(X, sh, 残))] }));
@@ -497,7 +498,7 @@ const 集帯 = ym => `<span class="big">${+ym.slice(5)}月の集計</span><span 
 let QT = [];
 function render四() {
   const ym = DB.day.slice(0, 7), D = monthDays(ym), left = $("yonP")?.scrollLeft || 0, W = 残文(D), E = entries().E; QT = 四表([...E, ...漏れ(E, D)], D); $("info").innerHTML = 集帯(ym);
-  $("body").innerHTML = `<div class="paper wide noprint" id="hits" hidden></div><div class="paper wide sm" id="yonP"><h3>作業員の 昼・昼残・夜・夜残（${DB.fs ? esc(siteOf(DB.fs).名前) : "全部の現場"}　${+ym.slice(0, 4)}年${+ym.slice(5)}月）${QT.length > 1 ? `<button class="sub noprint" data-all="yon">表を全部コピー</button><span class="note noprint" id="yonStat"></span>` : ""}</h3>${QT.length > 1 ? `<div id="yonT"></div><p class="note">昼・夜＝出た日を1と数えます（同じ日に2つの現場へ出ても1）。昼残・夜残＝日報の「残」の欄に書いた時間。名前のある人だけです。「休み」は数えません。現場の用紙に名前が無くても、本人の日報にあれば数えます。</p>` : `<p>この月の日報はまだありません。</p>`}${W.length ? `<p class="note"><b>作業内容に「残業」と書いてある所（この表には入っていません）</b><br>${W.map(x => `${+x.k.slice(8)}日 ${x.sh}　${esc(x.s)}　${esc(x.w)}：${esc(x.t)}`).join("<br>")}</p>` : ""}</div>`;
+  $("body").innerHTML = `<div class="paper wide noprint" id="hits" hidden></div><div class="paper wide sm" id="yonP"><h3>作業員の 昼・昼残・夜・夜残（${DB.fs ? esc(siteOf(DB.fs).名前) : "全部の現場"}　${+ym.slice(0, 4)}年${+ym.slice(5)}月）${QT.length > 1 ? `<button class="sub noprint" data-all="yon">表を全部コピー</button><span class="note noprint" id="yonStat"></span>` : ""}</h3>${QT.length > 1 ? `<div id="yonT"></div><p class="note">昼・夜＝出た日を1と数えます（同じ日に2つの現場へ出ても1）。昼残・夜残＝日報の「残」の欄に書いた時間。名前のある人だけです。「休み」は数えません。現場の用紙に名前が無くても、本人の日報にあれば数えます。</p>` : `<p>${空文()}</p>`}${W.length ? `<p class="note"><b>作業内容に「残業」と書いてある所（この表には入っていません）</b><br>${W.map(x => `${+x.k.slice(8)}日 ${x.sh}　${esc(x.s)}　${esc(x.w)}：${esc(x.t)}`).join("<br>")}</p>` : ""}</div>`;
   if (QT.length > 1) { const y = sheet("yon" + D.length, () => QT, [{ w: 90, ro: true }, { w: 110, ro: true }, { w: 44, cls: "c", ro: true }, ...D.map(() => ({ w: 27, cls: "c", ro: true })), { w: 44, cls: "r", ro: true }], { stat: "yonStat", apply: null, deco: (r, c) => ({ cls: [{ 見: "hd", 計: "st" }[QT[r]?.t], QT[r]?.夜 && QT[r].t === "行" ? "yr" : "", r === 0 && c > 2 && c < QT[0].v.length - 1 ? wdCls(D[c - 3]) : ""].filter(Boolean).join(" ") }) }); $("yonT").append(y.host); y.g.render(); $("yonP").scrollLeft = left; document.querySelector("[data-all]").onclick = () => copyAll(y.g); }
   search();
 }
@@ -506,7 +507,7 @@ function renderS() {
   const ym = DB.day.slice(0, 7), X = entries(), E = X.E, mo = sMode(), z = x => x ? r2(x) : "", D = sumTable(X), left = $("sumP")?.scrollLeft || 0, on = Object.values(SG).find(o => o.host.contains(document.activeElement));
   YT = 誘表([...E, ...漏れ(E, D)]); const yk = YT.length > 2;
   $("info").innerHTML = 集帯(ym);
-  $("body").innerHTML = `<div class="paper wide noprint" id="hits" hidden></div><div class="paper wide sm" id="sumP"><h3>${MODE[mo][0]}の人数（${DB.fs ? esc(siteOf(DB.fs).名前) : "全部の現場"}　${+ym.slice(0, 4)}年${+ym.slice(5)}月）${E.length ? `<button class="sub noprint" data-all="sum">表を全部コピー</button><span class="note noprint" id="sumStat"></span>` : ""}</h3>${ST.length > 2 ? `<div id="sumT"></div><p class="note">全員の日報から集めています。数字＝昼の人数、「夜」の付いた数字＝夜の人数。同じ人が同じ日に2つの現場に出たときは、現場ごとには1人ずつ、小計・合計では1人と数えます。<span class="noprint noOd"><br>Excel と同じように、セルを選んで打つ・消す・コピー・貼り付けができます。直すと、書いた人の日報も変わります（Ctrl+Z で戻せます）。会社や人の名前を直すと、この月の分が全部変わります。</span>${X.two ? `<br><b>同じ現場・同じ会社を2人以上が書いた所が ${X.two}か所あり、会社の人数は多いほうで数えています。</b>` : ""}</p>` : `<p>この月の日報はまだありません。</p>`}</div>
+  $("body").innerHTML = `<div class="paper wide noprint" id="hits" hidden></div><div class="paper wide sm" id="sumP"><h3>${MODE[mo][0]}の人数（${DB.fs ? esc(siteOf(DB.fs).名前) : "全部の現場"}　${+ym.slice(0, 4)}年${+ym.slice(5)}月）${E.length ? `<button class="sub noprint" data-all="sum">表を全部コピー</button><span class="note noprint" id="sumStat"></span>` : ""}</h3>${ST.length > 2 ? `<div id="sumT"></div><p class="note">全員の日報から集めています。数字＝昼の人数、「夜」の付いた数字＝夜の人数。同じ人が同じ日に2つの現場に出たときは、現場ごとには1人ずつ、小計・合計では1人と数えます。「休み」は数えません。<span class="noprint noOd"><br>Excel と同じように、セルを選んで打つ・消す・コピー・貼り付けができます。直すと、書いた人の日報も変わります（Ctrl+Z で戻せます）。会社や人の名前を直すと、この月の分が全部変わります。</span>${X.two ? `<br><b>同じ現場・同じ会社を2人以上が書いた所が ${X.two}か所あり、会社の人数は多いほうで数えています。</b>` : ""}</p>` : `<p>${空文()}</p>`}</div>
     <div class="paper wide sm" id="yuP"><h3>誘導員の人数（${DB.fs ? esc(siteOf(DB.fs).名前) : "全部の現場"}　${+ym.slice(0, 4)}年${+ym.slice(5)}月）${yk ? `<button class="sub noprint" data-all="yu">表を全部コピー</button><span class="note noprint" id="yuStat"></span>` : ""}</h3>${yk ? `<div id="yuT"></div><p class="note">誘導員の業者の人と、職種が「誘導員」の人を数えます。A＝有資格者。不明＝日報に A・B が書いていない人数。休＝日曜と祝日（土曜は平日に入れています）。昼夜の印なし＝日報に昼・夜の印が無く、昼として数えた人数。うち半日＝昼で4時間以下。</p>` : `<p>この月に誘導員はいません。</p>`}</div>`;
   const deco = rows => (r, c) => ({ cls: ({ 見: "hd", 計: "st" }[rows()[r]?.t] || "") });
   let s = null, y = null;
