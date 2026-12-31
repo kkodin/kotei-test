@@ -160,7 +160,7 @@ function renderDays() {   // 上＝年と月、下＝その月の日付のタブ
   $("tabs").scrollLeft = at; const a = $("tabs").querySelector("[aria-pressed=true]"), T = $("tabs"); if (a && (a.offsetLeft < T.scrollLeft || a.offsetLeft + a.offsetWidth > T.scrollLeft + T.clientWidth)) T.scrollLeft = a.offsetLeft - T.clientWidth / 2;
 }
 function renderF() {
-  $("info").innerHTML = `<button class="sub" data-step="-1">◀ 前の日</button><button class="sub" data-step="1">次の日 ▶</button><b id="nin"></b><span class="right"><button class="sub" id="bCopy">前の日報を写す</button><button class="sub" id="bPrint">この日を印刷</button><button class="sub" id="bPrintM">この月をまとめて印刷</button></span>`;
+  $("info").innerHTML = `<button class="sub" data-step="-1" title="Alt+PageUp">◀ 前の日</button><button class="sub" data-step="1" title="Alt+PageDown">次の日 ▶</button><b id="nin"></b><span class="right"><button class="sub" id="bCopy">前の日報を写す</button><button class="sub" id="bPrint">この日を印刷</button><button class="sub" id="bPrintM">この月をまとめて印刷</button></span>`;
   $("body").innerHTML = `<div id="warn"></div><table class="nis"><colgroup><col style="width:112px"><col style="width:8%"><col style="width:16%"><col style="width:142px"><col><col style="width:12px"><col style="width:12%"><col style="width:9%"><col style="width:44px"><col style="width:7%"><col style="width:12%"></colgroup>
     <thead><tr class="ttl"><td class="tool"></td><td class="l1" colspan="2"><b>${wa(DB.day)}</b></td><td><label style="display:flex;align-items:center">天候 ${inp("data-v=天気", V.天気, "v", "天候", 'lang="ja"')}</label></td><td class="r1"><label style="display:flex;align-items:center;justify-content:flex-end">記入者　<b>${esc(DB.me)}</b></label></td><td class="gap"></td><td class="l1" colspan="4"></td><td class="r1" style="text-align:right">${wa(DB.day)}</td></tr>
     <tr class="col"><th class="tool"></th><th class="l1">施工箇所</th><th>工種・作業員名</th><th>作業時間</th><th class="r1">作業内容</th><th class="gap"></th><th class="l1">使用機材</th><th>型式番号</th><th>台数</th><th>リース№</th><th class="r1">備考　リース会社等</th></tr></thead>
@@ -307,6 +307,12 @@ document.addEventListener("keydown", e => {   // Excel と同じ：Enter・↓ �
   e.preventDefault(); const y = t.getBoundingClientRect().top, c = t.dataset.c; t.blur();
   const L = [...document.querySelectorAll(`.nis tbody input[data-c="${c}"]`)].map(x => [x, x.getBoundingClientRect().top - y]).filter(x => up ? x[1] < -5 : x[1] > 5), n = up ? L[L.length - 1] : L[0];
   const go = n ? n[0] : [...document.querySelectorAll(`.nis tbody input[data-c="${c}"]`)].find(x => Math.abs(x.getBoundingClientRect().top - y) < 5); if (go) { go.focus(); go.select(); }
+});
+document.addEventListener("keydown", e => {   // Alt+PageUp＝前の日、Alt+PageDown＝次の日（詳細日報と同じ向き）。打ちかけの欄は、確定してから移る
+  if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey || (e.key !== "PageUp" && e.key !== "PageDown") || document.querySelector("dialog[open]")) return;
+  e.preventDefault(); if (e.isComposing || e.keyCode === 229) return;
+  const a = document.activeElement, c = a?.closest(".nis tbody") ? a.dataset.c : ""; if (a && a !== document.body) a.blur();
+  goDay(addDay(DB.day, e.key === "PageUp" ? -1 : 1)); if (c) document.querySelector(`.nis tbody input[data-c="${c}"]`)?.focus();
 });
 function addWork(sh) { mark(); if (V.班.length === 1 && !gHas(V.班[0])) V.班 = []; V.班.push(newG(sh)); save(); render(); const s = document.querySelectorAll("tbody.han"), x = s[s.length - 1]; x.scrollIntoView({ block: "nearest" }); x.querySelector("[data-gf=場所]").focus(); }
 document.addEventListener("click", e => {
