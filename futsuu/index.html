@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>普通の日報（試し）</title>
+<title>普通の日報（試し・工事日誌の形）</title>
 <style>
-:root { --head:#1f4e79; --line:#c9ced6; --hiru:#fff1cf; --hiruT:#6b4600; --yoru:#26416b; --jou:#c2410c; }
+:root { --head:#1f4e79; --line:#c9ced6; --jou:#c2410c; --row:26px; --ink:#6d747e; --hair:#b9bfc8; }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
 html,body { height:100%; margin:0; }
-body { font-family:"Yu Gothic UI",Meiryo,sans-serif; font-size:14px; color:#222; background:#eef1f5; display:flex; flex-direction:column; overflow:hidden; }
+body { font-family:"Yu Gothic UI",Meiryo,sans-serif; font-size:14px; color:#222; background:#e4e8ee; display:flex; flex-direction:column; overflow:hidden; }
 button { font:inherit; font-size:13px; padding:4px 10px; border:1px solid var(--head); background:var(--head); color:#fff; border-radius:4px; cursor:pointer; touch-action:manipulation; }
 button.sub { background:#fff; color:var(--head); }
 button.x { border:0; background:transparent; color:#8a2b2b; padding:2px 6px; font-size:15px; }
@@ -24,58 +24,97 @@ header select { font-weight:bold; max-width:260px; }
 .tabs { display:flex; gap:2px; }
 .tabs button { background:transparent; border-color:rgba(255,255,255,.55); }
 .tabs button[aria-pressed=true] { background:#fff; color:var(--head); font-weight:bold; }
-.right { margin-left:auto; display:flex; gap:6px; }
-#days { flex:none; display:flex; flex-wrap:wrap; gap:3px; padding:6px 10px; background:#fff; border-bottom:1px solid var(--line); align-items:center; }
-#days button { background:#fff; color:#8b939e; border-color:#d9dde3; padding:2px 0; width:29px; font-size:12px; border-bottom-width:3px; }
-#days button.w { color:#111; font-weight:bold; background:#eaf1f8; }
-#days button.j { border-bottom-color:var(--jou); }
-#days button[aria-pressed=true] { background:var(--head); color:#fff; }
+.right { margin-left:auto; display:flex; flex-wrap:wrap; gap:6px; }
+#months { flex:none; display:flex; flex-wrap:wrap; gap:3px; padding:5px 10px; background:#fff; border-bottom:1px solid var(--line); align-items:center; }
+#months b { padding:0 6px; } #months .note { margin-left:8px; }
+#months .m { background:#fff; color:#6d747e; border-color:#d9dde3; padding:3px 0; width:46px; }
+#months .m.w { color:#111; font-weight:bold; background:#eaf1f8; }
+#months .m[aria-pressed=true] { background:var(--head); color:#fff; border-color:var(--head); }
+/* 下の日付のタブ（Excel のシートのタブ） */
+#tabs { flex:none; display:flex; overflow-x:auto; background:#d5dae1; border-top:1px solid #9aa1ab; padding:0 8px 4px; position:relative; }
+#tabs .d { flex:none; background:#eceff3; color:#5b6470; border:1px solid #aab1bb; border-top:0; border-radius:0 0 5px 5px; padding:5px 9px; font-size:13px; box-shadow:inset 0 -3px 0 transparent; }
+#tabs .d.w { background:#fff; color:#111; font-weight:bold; }
+#tabs .d.sun { color:#c62828; } #tabs .d.sat { color:#1558b0; }
+#tabs .d.j { box-shadow:inset 0 -3px 0 var(--jou); }
+#tabs .d[aria-pressed=true] { background:#1a7f45; color:#fff; border-color:#1a7f45; }
+.seg { display:inline-flex; } .seg button { background:#fff; color:var(--head); border-radius:0; margin-left:-1px; } .seg button[aria-pressed=true] { background:var(--head); color:#fff; }
+#others { max-width:1560px; min-width:1240px; margin:0 auto 24px; padding-left:112px; } #others h3 { font-size:14px; margin:0 0 6px; }
+.oth { width:100%; border-collapse:collapse; margin-bottom:10px; font-size:13px; background:#f7f8fa; table-layout:fixed; } .oth th { text-align:left; background:#e3e8ef; padding:3px 8px; border:1px solid var(--hair); } .oth td { border:1px solid var(--hair); padding:4px 8px; vertical-align:top; white-space:pre-line; overflow-wrap:anywhere; } .oth .n { width:30%; }
+.nis .gen { position:absolute; left:0; top:0; width:100%; height:calc(var(--row) - 1px); border:0; background:transparent; font-weight:bold; font-size:12px; padding:0 1px; }
 #info { flex:none; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; padding:6px 10px; background:#fff; border-bottom:1px solid var(--line); }
 #info .big { font-size:16px; font-weight:bold; }
-#info input { width:70px; }
-main { flex:1; min-height:0; overflow-y:auto; padding:10px; }
-.han { background:#fff; border:1px solid var(--line); border-radius:6px; margin-bottom:12px; overflow:hidden; }
-.han.jou { border-color:var(--jou); }
-.hh { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; padding:6px 8px; background:var(--hiru); color:var(--hiruT); }
-.han.yoru .hh { background:var(--yoru); color:#fff; }
-.hh .no { font-weight:bold; font-size:15px; }
-.hh .basho { flex:1; min-width:120px; font-weight:bold; }
-.hh .t { width:54px; text-align:center; }
-.sw { display:inline-flex; }
-.sw button { background:#fff; color:#555; border-color:#b8bec7; border-radius:0; }
-.sw button:first-child { border-radius:4px 0 0 4px; } .sw button:last-child { border-radius:0 4px 4px 0; border-left:0; }
-.sw button[aria-pressed=true] { background:#d98c00; color:#fff; border-color:#d98c00; font-weight:bold; }
-.sw button[data-v=夜][aria-pressed=true] { background:#0f2747; border-color:#fff; }
-.jb { background:#fff; color:#555; border:1px dashed #98a1ad; }
-.jb[aria-pressed=true] { background:var(--jou); color:#fff; border:1px solid var(--jou); font-weight:bold; }
-.hh .ico { background:#fff; color:#444; border-color:#b8bec7; padding:3px 8px; }
-.hb { display:grid; grid-template-columns:minmax(0,430px) minmax(0,1fr) minmax(0,300px); }
-.hb > div { padding:8px; border-left:1px solid var(--line); min-width:0; }
-.hb > div:first-child { border-left:0; }
-.hb h3 { margin:0 0 4px; font-size:13px; color:#44505e; display:flex; align-items:center; gap:8px; }
-.hb h3 button { margin-left:auto; padding:2px 8px; font-size:12px; }
-.hb textarea { width:100%; resize:none; line-height:1.5; min-height:58px; field-sizing:content; }
-.hb label.l { display:block; font-size:12px; color:#5b6470; margin:0 0 2px; }
-table.in { width:100%; border-collapse:collapse; table-layout:fixed; }
-table.in th { font-size:11px; font-weight:normal; color:#5b6470; text-align:left; padding:0 2px; }
-table.in td { padding:1px; }
-table.in input { width:100%; padding:3px 4px; font-size:13px; }
-table.in input.c { text-align:center; padding:3px 1px; }
-.warn { margin:6px 0 0; padding:5px 8px; background:#fdecea; color:#8a1f17; border-radius:4px; font-size:13px; }
+main { flex:1; min-height:0; overflow:auto; padding:12px; }
+
+/* 工事日誌の用紙。左のページと右のページを横に並べる */
+.nis { border-collapse:separate; border-spacing:0; table-layout:fixed; width:100%; min-width:1240px; max-width:1560px; margin:0 auto 24px; font-size:13px; }
+.nis td,.nis th { height:var(--row); padding:0; border:0 solid var(--hair); border-width:0 1px 1px 0; background:#fff; font-weight:normal; }
+.nis .tool { background:transparent; border:0; vertical-align:top; padding:0 6px 4px 0; }
+.nis .l1 { border-left:1px solid var(--ink); }
+.nis .r1 { border-right:1px solid var(--ink); }
+.nis .gap { background:transparent; border-width:0; }
+.nis thead tr.ttl > * { background:#f4f6f8; border:0; border-top:1px solid var(--ink); border-bottom:1px solid var(--ink); text-align:left; padding:0 6px; white-space:nowrap; }
+.nis thead tr.ttl .l1 { border-left:1px solid var(--ink); } .nis thead tr.ttl .r1 { border-right:1px solid var(--ink); }
+.nis thead tr.ttl .tool,.nis thead tr.ttl .gap { background:transparent; border:0; }
+.nis thead tr.col th { font-size:12px; color:#333; border-bottom-color:var(--ink); background:#f4f6f8; position:sticky; top:-12px; z-index:2; }
+.nis thead tr.col th.tool,.nis thead tr.col th.gap { background:transparent; }
+.nis tbody.han tr:last-child td { border-bottom-color:var(--ink); }
+.nis tbody.han tr:first-child td[rowspan] { border-bottom-color:var(--ink); }
+.nis tbody.han .tool,.nis tbody.han .gap { border:0 !important; }
+.nis tbody:last-child tr:last-child td:not(.tool):not(.gap) { border-bottom:1px solid var(--ink); }
+.nis input,.nis textarea { border:0; border-radius:0; background:transparent; width:100%; height:calc(var(--row) - 1px); padding:0 5px; font-size:13px; }
+.nis td:focus-within { box-shadow:inset 0 0 0 2px #1a7f45; }
+.nis input:focus-visible,.nis textarea:focus-visible { outline:none; }
+.nis .big { position:relative; vertical-align:top; background:#fff repeating-linear-gradient(to bottom,transparent 0 calc(var(--row) - 1px),var(--hair) calc(var(--row) - 1px) var(--row)); }
+.nis .big textarea { position:absolute; left:0; right:0; top:0; bottom:0; height:auto; line-height:var(--row); resize:none; overflow:hidden; }
+.nis .kou { font-weight:bold; }
+.nis .yotei { position:absolute; left:0; right:0; top:0; color:#5b6470; font-size:12px; }
+.nis .big textarea.nai { top:var(--row); }
+.who { display:flex; align-items:center; }
+.who input { flex:1; min-width:0; }
+.who button { flex:none; max-width:52%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:#eef2f7; color:#44505e; border:0; border-radius:3px; font-size:11px; padding:1px 5px; margin-right:3px; }
+.tm { display:flex; align-items:center; }
+.nis .tm input { width:43px; padding:0; text-align:center; } .nis .tm input.z { width:30px; font-size:12px; margin-left:auto; color:#9a3412; }
+.nis .tm input::placeholder { color:#c3c8d0; }
+.nis .same input:not(.z) { color:#8b939e; }
+.nis td.n input { text-align:center; padding:0; }
+.fill td { cursor:text; }
+.fill:hover tr:nth-child(1) td:not(.tool):not(.gap) { background:#f3f8ff; }
+.fill .hint { color:#7b8592; font-size:12px; padding-left:6px; }
+.tool .no { font-weight:bold; font-size:13px; }
+.tool button { font-size:12px; line-height:18px; padding:0 7px; background:#fff; color:#444; border-color:#b8bec7; margin:0 2px 3px 0; }
+.tool .jb { display:block; } .tool { line-height:22px; white-space:nowrap; }
+.sw { display:inline-flex; margin-left:4px; }
+.tool .sw button { border-radius:0; margin-right:0; }
+.tool .sw button[aria-pressed=true] { background:#d98c00; color:#fff; border-color:#d98c00; font-weight:bold; }
+.tool .sw button[data-v=夜][aria-pressed=true] { background:#0f2747; border-color:#0f2747; }
+.tool .jb[aria-pressed=true] { background:var(--jou); color:#fff; border-color:var(--jou); font-weight:bold; }
+.han.yoru td:not(.tool):not(.gap) { background-color:#f1f4fb; }
+.han.jou td.l1 { box-shadow:inset 4px 0 0 var(--jou); }
+#warn:empty { display:none; }
+#warn { max-width:1560px; margin:0 auto 8px; }
+.warn { margin:0 0 6px; padding:5px 8px; background:#fdecea; color:#8a1f17; border-radius:4px; font-size:13px; }
 .warn button { margin-left:8px; background:#fff; color:#8a1f17; border-color:#8a1f17; padding:1px 8px; }
-#add { display:flex; gap:8px; margin-bottom:20px; }
+
 .paper { background:#fff; border:1px solid var(--line); max-width:900px; margin:0 auto 20px; padding:18px 22px; }
+.paper.wide { max-width:1560px; overflow-x:auto; }
 .paper h2 { text-align:center; letter-spacing:.4em; margin:0 0 10px; font-size:20px; }
-.paper table { width:100%; border-collapse:collapse; margin-bottom:12px; }
+.paper h3 { margin:0 0 6px; font-size:15px; }
+.paper table { width:100%; border-collapse:collapse; margin-bottom:14px; }
 .paper th,.paper td { border:1px solid #555; padding:4px 7px; text-align:left; vertical-align:top; font-weight:normal; overflow-wrap:anywhere; white-space:pre-line; }
 .paper th { background:#f3f3f3; }
 .paper td.r,.paper th.r { text-align:right; }
 .paper td input { width:60px; text-align:right; }
+.paper table.dm { width:auto; } .paper .dm th,.paper .dm td { padding:2px 4px; font-size:12px; border-color:#9aa1ab; white-space:nowrap; } .paper .dm td.c,.paper .dm th.c { text-align:center; min-width:24px; }
+.paper .dm th.sun { color:#c62828; } .paper .dm th.sat { color:#1558b0; }
+.hit { display:block; width:100%; text-align:left; background:#fff; color:#222; border-color:var(--line); margin-bottom:4px; }
+.hit b { color:var(--head); }
+
 dialog { border:1px solid #8b939e; border-radius:6px; padding:0; width:min(560px,96vw); box-shadow:0 8px 30px rgba(0,0,0,.25); margin:0; position:fixed; }
 dialog::backdrop { background:rgba(0,0,0,.18); }
 .dh { display:flex; align-items:center; gap:10px; padding:7px 10px; background:var(--head); color:#fff; cursor:move; touch-action:none; user-select:none; }
-.dh button.sub { border-color:#fff; }
+.dh button.sub { border-color:#fff; } .dh b { margin-right:auto; }
 .db { padding:12px; max-height:70vh; overflow-y:auto; overscroll-behavior:contain; }
+.db label.f { display:flex; align-items:center; gap:8px; margin-bottom:8px; } .db label.f span { width:64px; } .db label.f input { flex:1; min-width:0; }
 .chips { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 12px; }
 .chips button { background:#fff; color:#222; border-color:#b8bec7; padding:6px 12px; font-size:14px; }
 .chips button[aria-pressed=true] { background:var(--head); color:#fff; border-color:var(--head); }
@@ -83,28 +122,51 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 .kr { display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap; }
 #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#222; color:#fff; padding:8px 16px; border-radius:6px; opacity:0; pointer-events:none; transition:opacity .15s; max-width:90vw; }
 #toast.on { opacity:.95; }
-@media (max-width:980px) { .hb { grid-template-columns:minmax(0,1fr); } .hb > div { border-left:0; border-top:1px solid var(--line); } .hb > div:first-child { border-top:0; } }
-@media print { body { display:block; overflow:visible; background:#fff; height:auto; } header,#days,#info,dialog,#toast,.noprint { display:none !important; } main { overflow:visible; padding:0; } .paper { border:0; max-width:none; padding:0; } .paper td input { border:0; } }
+
+/* 印刷：B5 縦。1日が 左のページ・右のページ の2枚（元の Excel と同じ） */
+#print { display:none; }
+@page nisshi { size:182mm 257mm; margin:9mm 5mm 5mm 15mm; }
+@page { margin:12mm; }
+.pg { page:nisshi; break-after:page; width:162mm; height:241mm; overflow:hidden; color:#000; font-family:"MS PGothic","Yu Gothic UI",Meiryo,sans-serif; }
+.pg:last-child { break-after:auto; }
+.pg table { width:162mm; border-collapse:collapse; table-layout:fixed; }
+.pg td,.pg th { height:6.1mm; padding:0 1mm; border:.2mm solid #777; font-size:9pt; font-weight:normal; white-space:nowrap; overflow:hidden; line-height:1; text-align:left; }
+.pg th { font-size:8pt; text-align:center; }
+.pg .t { display:flex; gap:6mm; height:6.1mm; align-items:center; font-size:9pt; white-space:nowrap; } .pg .t span:last-child { margin-left:auto; }
+.pg .c { text-align:center; }
+@media print {
+  body { display:block; overflow:visible; background:#fff; height:auto; }
+  html { height:auto; }
+  header,#months,#tabs,#info,dialog,#toast,.noprint { display:none !important; }
+  main { overflow:visible; padding:0; } .paper { border:0; max-width:none; padding:0; } .paper td input { border:0; }
+  body.pd main { display:none; } body.pd #print { display:block; }
+}
 </style>
 </head>
 <body>
 <header>
   <b>日報</b><span class="tag">試し・作りもののデータ</span>
-  <label>現場 <select id="site"></select></label>
-  <span class="tabs"><button data-view="f">普通の日報</button><button data-view="j">常用日報</button></span>
+  <label>書く人 <select id="me"></select></label>
+  <span class="tabs"><button data-view="f">日報</button><button data-view="j">現場でまとめる・常用日報</button><button data-view="s">月の集計・さがす</button></span>
   <span class="right"><button class="sub" id="bKikan">常用の期間…</button><button class="sub" id="bUndo">元に戻す</button><button class="sub" id="bReset">見本を最初に戻す</button></span>
 </header>
-<nav id="days" aria-label="日付"></nav>
+<nav id="months" aria-label="年と月"></nav>
 <div id="info"></div>
 <main id="body"></main>
+<nav id="tabs" aria-label="日付"></nav>
+<div id="print" aria-hidden="true"></div>
 
 <dialog id="dHito" aria-labelledby="hitoT"><div class="dh"><span aria-hidden="true">⠿</span><b id="hitoT"></b><button class="sub" id="hitoOk">入れる</button><button class="sub" data-close>やめる</button></div>
   <div class="db"><div class="note">会社</div><div class="chips" id="hitoCo"></div><div class="note">名前（何人でも選べます）</div><div class="chips" id="hitoNa"></div>
   <div class="kr"><span>名前なしで人数だけ</span><button class="sub" data-nin="-1" aria-label="1人減らす">−</button><b id="hitoNin">0名</b><button class="sub" data-nin="1" aria-label="1人増やす">＋</button></div></div></dialog>
+<dialog id="dWho" aria-labelledby="whoT"><div class="dh"><span aria-hidden="true">⠿</span><b id="whoT"></b><button class="sub" id="whoOk">決める</button><button class="sub" data-close>やめる</button></div>
+  <div class="db"><label class="f"><span>会社</span><input id="whoC" list="lCo" lang="ja" autocomplete="off"></label><label class="f"><span>名前・人数</span><input id="whoN" lang="ja" autocomplete="off"></label><label class="f"><span>職種</span><input id="whoK" list="lKo" lang="ja" autocomplete="off"></label>
+  <button class="sub" id="whoDel">この行を消す</button></div></dialog>
+<datalist id="lCo"></datalist><datalist id="lKo"></datalist>
 <dialog id="dKikan" aria-labelledby="kikanT"><div class="dh"><span aria-hidden="true">⠿</span><b id="kikanT"></b><button class="sub" id="kikanOk">決める</button><button class="sub" data-close>やめる</button></div>
   <div class="db"><p class="note" style="margin-top:0">この期間の日は、どの作業も「常用」の印付きで始まります。手で変えた印は変わりません。終わりを空けると「続いている」になります。</p>
-  <div id="kikanL"></div><button class="sub" id="kikanAdd">＋ 期間を足す</button><p class="warn" id="kikanNg" aria-live="polite" hidden></p></div></dialog>
+  <p><label>現場 <select id="kikanS"></select></label></p><div id="kikanL"></div><button class="sub" id="kikanAdd">＋ 期間を足す</button><p class="warn" id="kikanNg" aria-live="polite" hidden></p></div></dialog>
 <div id="toast" role="status"></div>
-<script src="app.js?v=202612301"></script>
+<script src="app.js?v=202612313"></script>
 </body>
 </html>
