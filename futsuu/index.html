@@ -109,6 +109,34 @@ main { flex:1; min-height:0; overflow:auto; padding:12px; }
 .paper td input { width:60px; text-align:right; }
 .paper table.dm { width:auto; } .paper .dm th,.paper .dm td { padding:2px 4px; font-size:12px; border-color:#9aa1ab; white-space:nowrap; } .paper .dm td.c,.paper .dm th.c { text-align:center; min-width:24px; }
 .paper .dm th.sun { color:#c62828; } .paper .dm th.sat { color:#1558b0; }
+/* 現場の日報：常用日報の「作業日報」と同じ用紙（A4 横） */
+.jn { background:#fff; width:297mm; margin:0 auto 14px; padding:9mm 10mm 8mm; border:1px solid var(--line); box-sizing:border-box; color:#000; font-family:"Meiryo","Yu Gothic UI",sans-serif; }
+table.pt { width:277mm; border-collapse:collapse; table-layout:fixed; font-size:10pt; }
+table.pt td { border:.6pt solid #222; padding:0 1mm; text-align:center; white-space:nowrap; overflow:hidden; } table.pt td.nb { border:0; }
+table.pt td.t { font-size:18pt; letter-spacing:3mm; border:0; height:9mm; }
+table.pt tr.a td { height:5.6mm; } table.pt tr.b td { height:4.1mm; } table.pt tr.a2 td { height:7.4mm; } table.pt tr.b2 td { height:5mm; font-size:9pt; }
+table.pt td.wk { text-align:left; padding-left:2mm; } table.pt td.ot { color:#c62828; } table.pt .sq { display:inline-block; white-space:nowrap; transform-origin:left center; vertical-align:top; }
+table.pt td.ks { vertical-align:top; padding:0; } table.ksum { width:100%; border-collapse:collapse; font-size:9.5pt; } table.pt table.ksum td,table.pt table.ksum th { border:0; border-bottom:.4pt solid #999; height:auto; padding:.4mm 2mm; font-weight:normal; } table.pt table.ksum td { text-align:left; } table.pt table.ksum td.r { text-align:right; }
+table.ksum tr:last-child td { font-weight:bold; }
+table.pt td input { width:100%; border:0; padding:0; margin:0; font:inherit; text-align:center; background:#fffbe6; } table.pt td input.ki { width:9mm; text-align:right; } table.pt .seg { margin-left:8px; font-size:11px; } table.pt .seg button { font-size:11px; padding:0 6px; }
+/* 集計表：詳細日報と同じ Excel のように動く表（grid.js） */
+.paper h3 .sub { margin-left:12px; font-size:12px; padding:2px 10px; } .paper h3 .note { margin-left:12px; font-weight:normal; }
+.xl { position:relative; display:inline-block; outline:none; font-size:12px; user-select:none; -webkit-user-select:none; touch-action:manipulation; margin-bottom:12px; }
+.paper .xlt { border-collapse:collapse; table-layout:fixed; margin:0; }
+.paper .xlt td { height:22px; border:1px solid #9aa1ab; padding:0 3px; white-space:nowrap; overflow:hidden; background:#fff; cursor:cell; vertical-align:middle; }
+.xlt td .xc { overflow:hidden; line-height:20px; } .xlt .sq { display:inline-block; transform-origin:0 50%; white-space:nowrap; }
+.paper .xlt td.c { text-align:center; } .paper .xlt td.r { text-align:right; }
+.paper .xlt td.hd,.paper .xlt td.st { background:#f3f3f3; } .paper .xlt td.sun { color:#c62828; } .paper .xlt td.sat { color:#1558b0; }
+.paper .xlt th { background:#f0f0f0; border:1px solid #c6c6c6; color:#666; font-size:11px; text-align:center; padding:0; height:18px; vertical-align:middle; cursor:default; }
+.paper .xlt th.on { background:#d2e7da; color:#217346; }
+.xlsel,.xlact,.xlfillbox,.xlant { position:absolute; pointer-events:none; box-sizing:border-box; } .xlsel { z-index:2; } .xlsel.multi { background:rgba(33,115,70,.12); border:1px solid #217346; }
+.xlact { z-index:3; border:2px solid #217346; } .xlfill { position:absolute; width:7px; height:7px; background:#217346; border:1px solid #fff; z-index:5; cursor:crosshair; box-sizing:border-box; }
+.xlfillbox { z-index:4; border:1px dashed #555; } .xlant { z-index:4; display:none; border:2px dashed #217346; }
+.xl input.xled { position:absolute; z-index:6; border:0; outline:0; padding:0 3px; margin:0; font:inherit; background:transparent; color:transparent; caret-color:transparent; border-radius:0; box-sizing:border-box; min-width:0; }
+.xl input.xled.on { background:#fff; color:#000; caret-color:#000; box-shadow:0 0 0 2px #217346; }
+.xl:not(:focus-within) :is(.xlsel,.xlact,.xlfill) { display:none; } .xl:not(:focus-within) th.on { background:#f0f0f0; color:#666; } .xldd[hidden],.xllist[hidden],.xlfillbox[hidden] { display:none; }
+.ctx { position:fixed; z-index:40; background:#fff; border:1px solid #bbb; box-shadow:2px 2px 8px rgba(0,0,0,.25); padding:3px 0; min-width:200px; font-size:13px; }
+.ctx div { display:flex; justify-content:space-between; gap:20px; padding:5px 14px; cursor:pointer; } .ctx div:hover { background:#e5f1e9; } .ctx kbd { color:#888; font-family:inherit; font-size:11px; }
 .hit { display:block; width:100%; text-align:left; background:#fff; color:#222; border-color:var(--line); margin-bottom:4px; }
 .hit b { color:var(--head); }
 
@@ -129,6 +157,8 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 /* 印刷：B5 縦。1日が 左のページ・右のページ の2枚（元の Excel と同じ） */
 #print { display:none; }
 @page nisshi { size:182mm 257mm; margin:9mm 5mm 5mm 15mm; }
+@page joyo { size:A4 landscape; margin:9mm 10mm 8mm 10mm; }
+@page shuukei { size:A4 landscape; margin:9mm; }
 @page { margin:12mm; }
 .pg { page:nisshi; break-after:page; width:162mm; height:241mm; overflow:hidden; color:#000; font-family:"MS PGothic","Yu Gothic UI",Meiryo,sans-serif; }
 .pg:last-child { break-after:auto; }
@@ -141,6 +171,8 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
   body { display:block; overflow:visible; background:#fff; height:auto; }
   html { height:auto; }
   header,#months,#tabs,#info,dialog,#toast,.noprint { display:none !important; }
+  .xlsel,.xlact,.xlfill,.xlant,.xl input.xled { display:none !important; } .xlt .xlch { display:none; } .paper .xlt th.xlrh { background:none; border:0; font-size:0; } .xl { margin-left:-30px; } .paper.sm { page:shuukei; overflow:visible; } .paper.sm .xl { zoom:.84; }
+  .jn { page:joyo; break-after:page; border:0; margin:0; padding:0; width:277mm; } .jn:last-child,.jn:nth-last-child(2):has(+ .noprint) { break-after:auto; } table.pt td input { background:none; }
   main { overflow:visible; padding:0; } .paper { border:0; max-width:none; padding:0; } .paper td input { border:0; }
   body.pd main { display:none; } body.pd #print { display:block; }
 }
@@ -170,6 +202,7 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
   <div class="db"><p class="note" style="margin-top:0">この期間の日は、どの作業も「常用」の印付きで始まります。手で変えた印は変わりません。終わりを空けると「続いている」になります。</p>
   <p><label>現場 <select id="kikanS"></select></label></p><div id="kikanL"></div><button class="sub" id="kikanAdd">＋ 期間を足す</button><p class="warn" id="kikanNg" aria-live="polite" hidden></p></div></dialog>
 <div id="toast" role="status"></div>
-<script src="app.js?v=202612315"></script>
+<script src="grid.js?v=202701013"></script>
+<script src="app.js?v=202701013"></script>
 </body>
 </html>
