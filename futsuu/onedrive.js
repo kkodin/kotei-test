@@ -6,23 +6,30 @@
        日報\個人_<名前>_<年月>.json … 1人・1か月ごと。行＝1つの現場の1日分。行.書式＝作業日報の用紙で書いた分
        日報\現場設定.json … 常用／請負
        常用日報\現場_<id>.json … 記入者ごとに分ける前の作業日報、元請・現場の名前
+     ・配置表データ\<年>.js の「確定」… 担当の現場と、行った人（担当の名前が黄色＝行った）
      ファイル名の終わりに PC の名前が付いた、同期のときにできた写しは読まない。
    ・同じ作業は一緒に行った人の全員のファイルに入っている。現場別では中身が同じものを1つにまとめる（odMerge）。
    ・同じ日・同じ現場に作業日報の用紙で書いた分があれば、ほかの人のファイルの短い記録は現場別・集計では使わない（班.影） */
 const OD = (() => {
   const HON = "01NJOWDERZ6F2LIAJIHZEI7OHUJ44H2GUD", GRAPH = "https://graph.microsoft.com/v1.0", VIEW = "futsuu_od_view";
   const nk = v => String(v ?? "").normalize("NFKC").replace(/\s/g, ""), cache = new Map(); let app = null, busy = false, SELFCO = new Set();
-  const get = async path => { const r = await fetch(path.startsWith("http") ? path : GRAPH + path, { headers: { Authorization: "Bearer " + await HX.token(app) } }); if (!r.ok) { const e = new Error("OneDrive " + r.status); e.status = r.status; throw e; } return r.json(); };
+  const get = async (path, js) => { const r = await fetch(path.startsWith("http") ? path : GRAPH + path, { headers: { Authorization: "Bearer " + await HX.token(app) } }); if (!r.ok) { const e = new Error("OneDrive " + r.status); e.status = r.status; throw e; } return 中(r, js); };
   const root = () => `/drives/${HX_CONFIG.driveId}/items/${HON}`;
   async function list(sub, re) {
     const out = []; let url = `${root()}:/${encodeURIComponent(sub)}:/children?$top=200`;
     while (url) { const j = await get(url); j.value.forEach(x => { const m = x.file && x.name.normalize("NFC").match(re); if (m) out.push({ key: sub + "/" + x.name, id: x.id, eTag: x.eTag, url: x["@microsoft.graph.downloadUrl"], 月: m[1] || "" }); }); url = j["@odata.nextLink"] || null; }
     return out;
   }
+  const HAI = "社内共有フォルダ/06_配置表/配置表データ";
+  async function 配表(from) {   // 配置表の年ごとのファイル（中身は JSON を変数に入れただけの形。実行はせず、JSON の所だけを読む）
+    const j = await get(`/drives/${HX_CONFIG.driveId}/root:/${HAI.split("/").map(encodeURIComponent).join("/")}:/children?$top=200`);
+    return j.value.flatMap(x => { const m = x.file && x.name.normalize("NFC").match(/^(\d{4}|追加分)\.js$/); return m && (m[1] === "追加分" || m[1] >= from) ? [{ key: "配置表/" + m[1], id: x.id, eTag: x.eTag, url: x["@microsoft.graph.downloadUrl"], 月: "", js: true }] : []; });
+  }
+  const 中 = async (r, js) => { if (!js) return r.json(); const t = await r.text(), o = JSON.parse(t.slice(t.indexOf("= {") + 2, t.lastIndexOf("}") + 1)); return o.確定 || {}; };
   async function body(f) {
     const c = cache.get(f.key); if (c && c.eTag === f.eTag) return;
     for (let i = 0; ; i++) try {
-      const r = f.url && !i ? await fetch(f.url, { cache: "no-store" }) : null, data = r && r.ok ? await r.json() : await get(`/drives/${HX_CONFIG.driveId}/items/${f.id}/content`);
+      const r = f.url && !i ? await fetch(f.url, { cache: "no-store" }) : null, data = r && r.ok ? await 中(r, f.js) : await get(`/drives/${HX_CONFIG.driveId}/items/${f.id}/content`, f.js);
       cache.set(f.key, { eTag: f.eTag, data }); return;
     } catch (e) { if (i >= 2) throw e; await new Promise(s => setTimeout(s, 700 * (i + 1))); }
   }
@@ -75,16 +82,32 @@ const OD = (() => {
     B.forEach((D, w) => D.forEach((d, k) => d.班.forEach(g => { if (g.詳) return; const L = g.人.filter(p => p.会社 === SELF && p.名前 !== person(w, true) && 昼夜.has(p.名前 + "|" + k + "|" + g.現場) && !昼夜.get(p.名前 + "|" + k + "|" + g.現場).includes(g.昼夜)).map(p => p.名前); if (L.length) g.抜 = L; })));   // 同行者に書いてあっても、本人の昼夜が違えば現場別・集計ではここに数えない
     const 日報 = {}; [...B].sort((a, b) => full.has(nk(b[0])) - full.has(nk(a[0])) || a[0].localeCompare(b[0], "ja")).forEach(([w, D]) => { const o = {}; D.forEach((d, k) => {
       d.班 = d.班.filter(g => { if (g.詳) return true; const F = d.班.filter(x => x.詳 && x.現場 === g.現場); if (!F.length) return true;   // 自分が用紙でも書いた現場は、短い記録に用紙に無いことがあるときだけ「工事日報の記録」として並べる
-        const T = nk(F.map(x => x.予定 + x.報告 + x.人.map(q => q.会社 + q.名前) + x.機.map(m => m.名)).join("")), more = [...(g.予定 + "\n" + g.報告).split("\n"), ...g.人.map(q => isNin(q.名前) ? "" : q.名前), ...g.機.map(m => m.名)].some(x => x && !T.includes(nk(x))); if (more) g.場所 = "（工事日報の記録）" + g.場所; return more; });
+        const T = nk(F.map(x => x.予定 + x.報告 + x.人.map(q => q.会社 + q.名前) + x.機.map(m => m.名)).join("")), more = [...(g.予定 + "\n" + g.報告).split("\n"), ...g.人.map(q => isNin(q.名前) ? "" : q.名前), ...g.機.map(m => m.名)].some(x => x && !T.includes(nk(x))); if (more) { if (F.some(x => x.昼夜 === g.昼夜)) g.添 = true; else g.場所 = "（工事日報の記録）" + g.場所; } return more; });
+      d.班 = d.班.filter((g, i) => g.詳 || g.予定 || g.報告 || g.場所 || g.機.length || !d.班.some((x, j) => j !== i && !x.詳 && x.現場 === g.現場 && x.昼夜 === g.昼夜 && (x.予定 || x.報告) && g.人.every(p => x.人.some(q => q.会社 === p.会社 && q.名前 === p.名前))));   // 中身の無い、同じ現場の行は出さない
       d.班.forEach((g, i) => { g.id = i + 1; if (!g.詳 && 詳.has(g.現場 + "|" + k)) g.影 = true; }); if (d.班.length) o[k] = pack(d); }); if (Object.keys(o).length) 日報[w] = o; });
     const last = {}; Object.values(日報).forEach(D => Object.entries(D).forEach(([k, d]) => d.班.forEach(g => { if (!last[g.現場] || last[g.現場] < k) last[g.現場] = k; })));
-    return { 日報, 現場: [...S.values()].filter(s => last[s.id]).sort((a, b) => last[b.id].localeCompare(last[a.id]) || a.名前.localeCompare(b.名前, "ja")), 気温: 温 };
+    /* 配置表 → 日ごとの {場: 現場の行, 他: 本社・機材センター・休み} */
+    const hk = v => nk(v).replace(/[ヶケが]/g, "ケ").replace(/[一二三四五六七八九](?=丁目)/g, c => "一二三四五六七八九".indexOf(c) + 1), K1 = new Map(), K2 = new Map(), 入 = (m, k, id) => m.set(k, m.has(k) && m.get(k) !== id ? "" : id);
+    S.forEach(s => { 入(K1, hk(s.名前).replace(/[()]/g, ""), s.id); 入(K2, hk(s.名前).replace(/\(.*?\)/g, ""), s.id); });
+    const 場id = n => K1.get(hk(n).replace(/[()]/g, "")) || K2.get(hk(n).replace(/\(.*?\)/g, "")) || "h:" + String(n).trim(), 配 = {}, 初 = Object.values(日報).flatMap(D => Object.keys(D)).sort()[0] || "", 黄 = new Map(), 候 = new Map();
+    const 夜 = v => /夜/.test(v || "") ? "夜" : "昼", 生 = {}; files.filter(([k]) => k.startsWith("配置表/")).sort((a, b) => a[0].localeCompare(b[0])).forEach(([, o]) => Object.entries(o).forEach(([k, v]) => { if (k >= 初 && v?.data) 生[k] = v.data; }));
+    const 誰 = n => { const k = nk(n); if (!候.has(k)) 候.set(k, full.has(k) ? [full.get(k)] : k ? [...full.keys()].filter(x => x.startsWith(k)).map(x => full.get(x)) : []); return 候.get(k); };
+    Object.entries(生).forEach(([k, d]) => [...(d.現場 || []), ...(d.外注 || [])].forEach(r => { if (!r.担当が行った || 誰(r.担当).length < 2) return; const id = 場id(r.現場名); 誰(r.担当).forEach(w => { if (日報[w]?.[k]?.班.some(g => g.現場 === id)) { const q = nk(r.担当) + "|" + w; 黄.set(q, (黄.get(q) || 0) + 1); } }); }));
+    const 担当 = n => { const L = 誰(n), q = w => 黄.get(nk(n) + "|" + w) || 0; return L.length < 2 ? L[0] || "" : [...L].sort((a, b) => q(b) - q(a))[0]; };   // 同じ苗字の人がいるときは、黄色の日に本人の日報がある人のほう
+    Object.entries(生).forEach(([k, d]) => { const m = new Map(), at = (r, sh) => { const id = 場id(r.現場名), 担 = 担当(r.担当), q = [id, sh, 担].join("|"); if (!m.has(q)) m.set(q, { id, 担, 行: false, 昼夜: sh, 人: [], 外: [], 内容: "" }); const x = m.get(q); if (r.担当が行った) x.行 = true; const t = tx(r.作業内容).trim(); if (t && !nk(x.内容).includes(nk(t))) x.内容 = [x.内容, t].filter(Boolean).join("\n"); return x; };
+      (d.現場 || []).forEach(r => { if (!nk(r.現場名)) return; const x = at(r, 夜(r.区分)); (r.作業員 || []).forEach(p => { const n = person(p.氏名); if (n && !x.人.includes(n)) x.人.push(n); }); });
+      (d.外注 || []).forEach(r => { if (!nk(r.現場名) || (r.取りやめ && !r.担当が行った)) return; const x = at(r, 夜(r.昼夜)); if (r.取りやめ) return; const c = 社名(tx(r.業者)); if (!c) return; const y = x.外.find(z => z[0] === c), n = Number(r.員数) || 0; if (y) y[1] = Math.max(y[1], n); else x.外.push([c, n]); });
+      const L = [...m.values()].filter(x => { const y = [...m.values()].filter(z => z !== x && z.id === x.id && z.担 === x.担); return x.人.length || x.外.length || x.内容 || !y.some(z => z.人.length || z.外.length || z.内容); });   // 昼夜の両方にあって片方が空なら、空のほうは出さない
+      m.forEach(x => { if (x.行) L.filter(z => z.id === x.id && z.担 === x.担).slice(0, L.includes(x) ? 0 : 1).forEach(z => { z.行 = true; }); });
+      const 休 = (d.休み || []).flat().map(n => person(n)).filter(n => full.has(nk(n))), 機 = d.機材センター || {};
+      配[k] = { 場: L, 他: [{ id: 場id("本社"), 人: (d.本社 || []).map(p => person(p.氏名)) }, { id: 場id("機材センター"), 人: (機.人 || []).map(p => person(p.氏名)), 内容: tx(機.作業内容).trim(), 全: true }, { id: 場id("休み"), 人: 休 }] }; });
+    return { 日報, 配, 現場: [...S.values()].filter(s => last[s.id]).sort((a, b) => last[b.id].localeCompare(last[a.id]) || a.名前.localeCompare(b.名前, "ja")), 気温: 温 };
   }
   function show(first) {
     const N = build(), v = first ? (() => { try { return JSON.parse(localStorage.getItem(VIEW)) || {}; } catch { return {}; } })() : DB; if (!Object.keys(N.日報).length) return false;
     const t = new Date().toLocaleDateString("sv"), 新 = Object.entries(N.日報).filter(([w]) => /\s/.test(w) && !/^【/.test(w)).map(([w, D]) => [w, Object.keys(D).filter(k => k <= t).sort().pop() || ""]).sort((a, b) => b[1].localeCompare(a[1]))[0];   // 初めて開いたときは、いちばん新しい日報のある人
     const days = [...new Set(Object.values(N.日報).flatMap(D => Object.keys(D)))].sort();
-    DB = { od: true, 手人工: {}, ...N, me: N.日報[v.me] ? v.me : 新 ? 新[0] : Object.keys(N.日報)[0], sid: N.現場.some(s => s.id === v.sid) ? v.sid : N.現場[0].id, view: v.view || "f", jsum: v.jsum, mode: v.mode, jo: v.jo, fs: first ? "" : v.fs, q: first ? "" : v.q, day: first ? days.filter(k => k <= t).pop() || days[0] : v.day };
+    DB = { od: true, 手人工: {}, ...N, me: N.日報[v.me] ? v.me : 新 ? 新[0] : Object.keys(N.日報)[0], sid: N.現場.some(s => s.id === v.sid) ? v.sid : N.現場[0].id, view: v.view || "f", jsum: v.jsum, mode: v.mode, jo: v.jo, zen: v.zen, zk: v.zk, fs: first ? "" : v.fs, q: first ? "" : v.q, day: first ? days.filter(k => k <= t).pop() || days[0] : v.day };
     document.body.classList.add("od"); $("tag").textContent = "OneDrive の日報・見るだけ"; undo = []; redo = [];
     $("lCo").innerHTML = ""; if (first && !dayMap()[DB.day]) nearDay(0, true); load(); render(); return true;
   }
@@ -93,11 +116,12 @@ const OD = (() => {
     if (busy) return; busy = true; $("odGo").disabled = true;
     try {
       say("OneDrive の日報をさがしています…");
-      const [a, b] = await Promise.all([list("日報", /^(?:個人_.+_(\d{4}-\d{2})|現場設定)\.json$/), list("常用日報", /^現場_[^-]+\.json$/)]), L = [...b, ...a], keep = new Set(L.map(f => f.key)); [...cache.keys()].forEach(k => { if (!keep.has(k)) cache.delete(k); });
+      const [a, b] = await Promise.all([list("日報", /^(?:個人_.+_(\d{4}-\d{2})|現場設定)\.json$/), list("常用日報", /^現場_[^-]+\.json$/)]), L = [...b, ...a], keep = new Set(L.map(f => f.key)); [...cache.keys()].forEach(k => { if (!keep.has(k) && !k.startsWith("配置表/")) cache.delete(k); });
       const 月 = [...new Set(a.map(f => f.月).filter(Boolean))].sort().reverse(), now = new Date().toLocaleDateString("sv").slice(0, 7), top = DB.od ? DB.day.slice(0, 7) : 月.find(m => m <= now) || 月[0], F = L.filter(f => !f.月 || f.月 === top), G = L.filter(f => f.月 && f.月 !== top).sort((x, y) => y.月.localeCompare(x.月)); let n = 0;
       const step = () => { n++; say(`日報を読んでいます　${n}／${L.length}`); };
       const ng = await many(F, step); let on = !!DB.od; if (!on) on = show(true);
-      ng.push(...await many(G, step)); if (!show(!on)) say("日報が見つかりませんでした"); else { const D = Object.values(DB.日報).flatMap(o => Object.keys(o)).sort(); say(`${Object.keys(DB.日報).length}人・${DB.現場.length}現場　${D[0].slice(0, 7).replace("-", "年")}月〜${D[D.length - 1].slice(0, 7).replace("-", "年")}月${ng.length ? `　※${ng.length}個のファイルを読めませんでした。「読み直す」を押してください` : ""}`); }
+      let 配ng = false; const Y = 配表((月[月.length - 1] || "2025").slice(0, 4)).then(async P => { const k = new Set(P.map(f => f.key)); [...cache.keys()].forEach(x => { if (x.startsWith("配置表/") && !k.has(x)) cache.delete(x); }); 配ng = (await many(P, () => { })).length > 0; }).catch(e => { console.warn(e); 配ng = true; });
+      ng.push(...await many(G, step)); say("配置表を読んでいます…"); await Y; if (!show(!on)) say("日報が見つかりませんでした"); else { const D = Object.values(DB.日報).flatMap(o => Object.keys(o)).sort(); say(`${Object.keys(DB.日報).length}人・${DB.現場.length}現場　${D[0].slice(0, 7).replace("-", "年")}月〜${D[D.length - 1].slice(0, 7).replace("-", "年")}月${ng.length ? `　※${ng.length}個のファイルを読めませんでした。「読み直す」を押してください` : ""}${配ng ? "　※配置表を読めませんでした（担当の現場は出ません）" : ""}`); }
     } catch (e) { console.warn(e); say(e.status === 403 || e.status === 404 ? "日報のフォルダを開けません。会社のアカウントでサインインしているか確かめてください" : "読めませんでした。「読み直す」を押してください（" + e.message + "）"); }
     busy = false; $("odGo").disabled = false; $("odGo").textContent = "読み直す";
   }
@@ -106,6 +130,6 @@ const OD = (() => {
     const s = await HX.signIn(); app = s.app; if (s.error) say("サインインできませんでした（" + (s.error.errorCode || s.error.message) + "）");
     go.hidden = false; go.onclick = () => app.getActiveAccount() ? read() : HX.login(app); if (s.account) read();
   }
-  return { start, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode })); } catch { } }, build, cache };
+  return { start, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode, zen: DB.zen, zk: DB.zk })); } catch { } }, build, cache };
 })();
 OD.start();

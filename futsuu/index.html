@@ -154,7 +154,13 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 .calgrid button { height:48px; padding:2px 0; background:#fff; color:#222; border:1px solid #ccc; border-radius:4px; display:flex; flex-direction:column; align-items:center; line-height:1.15; } .calgrid .dn { font-size:14px; } .calgrid .mk { font-size:11px; color:#2e7d32; } .calgrid .pp { font-size:10px; color:#555; }
 .calgrid button.has,.callg .has { background:#e8f5e9; border-color:#66bb6a; } .calgrid button.na,.callg .na { background:#fff; border:1px dashed #66bb6a; } .calgrid button.today,.callg .today { box-shadow:inset 0 0 0 2px #1565c0; } .calgrid button.on,.callg .on { background:#fff59d; border-color:#f9a825; } .calgrid button:hover { border-color:#1a7f45; }
 .callg .lg { display:inline-block; width:16px; height:16px; vertical-align:middle; border:1px solid #ccc; border-radius:3px; font-size:10px; text-align:center; line-height:14px; color:#2e7d32; } .calb { display:flex; gap:8px; }
-#info .nai0 { color:#9a5b00; margin:0 6px; } #nin button { margin-left:6px; } .dayb { font:inherit; font-weight:bold; color:inherit; background:none; border:0; padding:0 4px; margin:0; cursor:pointer; border-radius:3px; text-decoration:underline dotted #1a7f45; text-underline-offset:3px; } .dayb:hover { background:#e8f5e9; } table.pt .dayb { font-weight:normal; }
+#info .tan { font-weight:normal; color:#1558b0; margin-left:10px; } #info .nai0 { color:#9a5b00; margin:0 6px; } #nin button { margin-left:6px; } .paper.zen { max-width:1400px; padding:14px; } .zt { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 20px; margin-bottom:6px; } .zt b { font-size:16px; }
+.zh { width:100%; min-width:860px; border-collapse:collapse; table-layout:fixed; } .zen { overflow-x:auto; } .paper .zh th,.paper .zh td { border:1px solid #8b939e; padding:3px 5px; font-size:13px; line-height:1.35; vertical-align:top; overflow-wrap:anywhere; } .paper .zh th { background:#e3e8ef; text-align:center; } .paper .zh .c { text-align:center; } .paper .zh .r { text-align:right; } .zh .yo td,.zb .yo h4 { background:#e9eefb; }
+.zs { font:inherit; font-weight:bold; color:inherit; background:none; border:0; padding:0; text-align:left; } .zs:hover { text-decoration:underline; } .ko { white-space:nowrap; } .iku { background:#ffe94d; padding:0 3px; font-weight:bold; white-space:nowrap; } .inai { color:#5b6470; white-space:nowrap; }
+.zb { columns:2 420px; column-gap:10px; } .zb section { break-inside:avoid; border:1px solid #8b939e; margin-bottom:8px; } .zb h4 { margin:0; padding:3px 7px; background:#eef1f5; font-size:14px; display:flex; flex-wrap:wrap; gap:0 12px; } .zb h4 > span { margin-left:auto; font-weight:normal; font-size:13px; } .zb section p { margin:0; padding:2px 7px 2px 44px; text-indent:-37px; font-size:13px; line-height:1.4; border-top:1px dotted #c9ced6; } .zb i { font-style:normal; color:#5b6470; font-size:11px; display:inline-block; width:37px; text-indent:0; }
+.paper .zo { margin:5px 0 0; font-size:13px; } .zo span { color:#444; } .paper .zn { margin:8px 0 0; font-size:12px; color:#5b6470; }
+@media print { .paper.zen { page:joyo; overflow:visible; } .zh { min-width:0; } .iku { -webkit-print-color-adjust:exact; print-color-adjust:exact; text-decoration:underline; } .zh th,.zh .yo td,.zb h4 { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+.dayb { font:inherit; font-weight:bold; color:inherit; background:none; border:0; padding:0 4px; margin:0; cursor:pointer; border-radius:3px; text-decoration:underline dotted #1a7f45; text-underline-offset:3px; } .dayb:hover { background:#e8f5e9; } table.pt .dayb { font-weight:normal; }
 @media print { .dayb { text-decoration:none; padding:0; } }
 .db label.f { display:flex; align-items:center; gap:8px; margin-bottom:8px; } .db label.f span { width:64px; } .db label.f input { flex:1; min-width:0; }
 .chips { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 12px; }
@@ -213,15 +219,15 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 <datalist id="lCo"></datalist><datalist id="lKo"></datalist>
 <dialog id="dCal" aria-labelledby="calT"><div class="dh"><span aria-hidden="true">⠿</span><b id="calT">日を選ぶ</b><button class="sub" data-close>とじる</button></div>
   <div class="db"><div class="calnav"><button class="sub" data-cm="-1" aria-label="前の月">◀</button><b id="calTtl"></b><button class="sub" data-cm="1" aria-label="次の月">▶</button></div><p class="note" id="calInfo"></p><div class="calgrid" id="calGrid"></div>
-  <p class="note callg"><span class="lg has">●</span> 日報あり　<span class="lg na">○</span> ほかの人の日報に名前あり　<span class="lg today"></span> 今日　<span class="lg on"></span> 開いている日</p>
+  <p class="note callg"><span class="lg has">●</span> 日報あり　<span class="lg na">○</span> ほかの人の日報・配置表に名前あり　<span class="lg today"></span> 今日　<span class="lg on"></span> 開いている日</p>
   <div class="calb"><button class="sub" data-cn="-1">◀ 前の日報</button><button class="sub" data-cn="1">次の日報 ▶</button><button class="sub" data-ct style="margin-left:auto">今日</button></div></div></dialog>
 <dialog id="dKikan" aria-labelledby="kikanT"><div class="dh"><span aria-hidden="true">⠿</span><b id="kikanT"></b><button class="sub" id="kikanOk">決める</button><button class="sub" data-close>やめる</button></div>
   <div class="db"><p class="note" style="margin-top:0">この期間の日は、どの作業も「常用」の印付きで始まります。手で変えた印は変わりません。終わりを空けると「続いている」になります。</p>
   <p><label>現場 <select id="kikanS"></select></label></p><div id="kikanL"></div><button class="sub" id="kikanAdd">＋ 期間を足す</button><p class="warn" id="kikanNg" aria-live="polite" hidden></p></div></dialog>
 <div id="toast" role="status"></div>
 <!--OD--><script src="../common/lib/msal-browser.min.js"></script><script src="../common/config.js"></script><script src="../common/auth.js"></script><!--/OD-->
-<script src="grid.js?v=202701019"></script>
-<script src="app.js?v=202701019"></script>
-<!--OD--><script src="onedrive.js?v=202701019"></script><!--/OD-->
+<script src="grid.js?v=202701021"></script>
+<script src="app.js?v=202701021"></script>
+<!--OD--><script src="onedrive.js?v=202701021"></script><!--/OD-->
 </body>
 </html>
