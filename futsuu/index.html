@@ -21,6 +21,9 @@ header { flex:none; display:flex; flex-wrap:wrap; gap:6px 12px; align-items:cent
 header b { font-size:16px; }
 header .tag { background:#f9a825; color:#222; border-radius:10px; padding:1px 9px; font-size:12px; }
 header select { font-weight:bold; max-width:260px; }
+.mi { display:inline-flex; gap:2px; background:rgba(255,255,255,.14); border-radius:6px; padding:2px; } .mi label { display:inline-flex; align-items:center; gap:5px; padding:3px 11px; border-radius:5px; cursor:pointer; } .mi label:has(:checked) { background:#fff; color:var(--head); font-weight:bold; } .mi input { margin:0; width:15px; height:15px; accent-color:#1a7f45; }
+header [hidden] { display:none !important; } #odMsg { font-size:12px; }
+.od #bKikan,.od #bUndo,.od #bReset,.od #bCopy,.od [data-pick],.od [data-gdel],.od [data-up],.od [data-dn],.od [data-add],.od .fill .hint,.od .who.new,.od .noOd { display:none; } .od .nis .sw,.od .nis .jb,.od .nis [data-who] { pointer-events:none; } .od .nis input::placeholder,.od .nis textarea::placeholder { color:transparent; } .od .nis select:disabled { color:#111; opacity:1; appearance:none; } .od table.pt td input { background:none; } .od .fill:hover tr:nth-child(1) td:not(.tool):not(.gap) { background:#fff; }
 .tabs { display:flex; gap:2px; }
 .tabs button { background:transparent; border-color:rgba(255,255,255,.55); }
 .tabs button[aria-pressed=true] { background:#fff; color:var(--head); font-weight:bold; }
@@ -180,9 +183,11 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 </head>
 <body>
 <header>
-  <b>日報</b><span class="tag">試し・作りもののデータ</span>
-  <label>書く人 <select id="me"></select></label>
-  <span class="tabs"><button data-view="f">日報</button><button data-view="j">現場でまとめる・常用日報</button><button data-view="s">月の集計・さがす</button></span>
+  <b>日報</b><span class="tag" id="tag">試し・作りもののデータ</span>
+  <span class="mi" role="radiogroup" aria-label="日報の見かた"><label><input type="radio" name="mi" value="f"> 記入者別</label><label><input type="radio" name="mi" value="j"> 現場別</label></span>
+  <label id="lMe">記入者 <select id="me"></select></label><label id="lSid">現場 <select id="sid"></select></label>
+  <span class="tabs"><button data-view="s">月の集計・さがす</button></span>
+  <button class="sub" id="odGo" hidden>サインインして実際の日報を見る</button><span id="odMsg" aria-live="polite"></span>
   <span class="right"><button class="sub" id="bKikan">常用の期間…</button><button class="sub" id="bUndo">元に戻す</button><button class="sub" id="bReset">見本を最初に戻す</button></span>
 </header>
 <nav id="months" aria-label="年と月"></nav>
@@ -202,7 +207,9 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
   <div class="db"><p class="note" style="margin-top:0">この期間の日は、どの作業も「常用」の印付きで始まります。手で変えた印は変わりません。終わりを空けると「続いている」になります。</p>
   <p><label>現場 <select id="kikanS"></select></label></p><div id="kikanL"></div><button class="sub" id="kikanAdd">＋ 期間を足す</button><p class="warn" id="kikanNg" aria-live="polite" hidden></p></div></dialog>
 <div id="toast" role="status"></div>
-<script src="grid.js?v=202701013"></script>
-<script src="app.js?v=202701013"></script>
+<!--OD--><script src="../common/lib/msal-browser.min.js"></script><script src="../common/config.js"></script><script src="../common/auth.js"></script><!--/OD-->
+<script src="grid.js?v=202701014"></script>
+<script src="app.js?v=202701014"></script>
+<!--OD--><script src="onedrive.js?v=202701014"></script><!--/OD-->
 </body>
 </html>

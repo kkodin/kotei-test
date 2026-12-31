@@ -1,0 +1,99 @@
+"use strict";
+/* サインインして、会社の OneDrive にある全現場の日報を読む（2027-01-01 利用者の依頼）。
+   ・読むだけ。このファイルには OneDrive へ書く処理を置かない（送るのは GET だけ）。画面も「見るだけ」にする。
+   ・読んだ日報はこの画面を開いている間だけ持つ。ブラウザにも、公開の置き場にも残さない。
+   ・読むのは本番の 工程データ（テスト版の画面でも。テスト用の写しには2026年9月からの一部の日報しか無いため）：
+       日報\個人_<名前>_<年月>.json … 1人・1か月ごと。行＝1つの現場の1日分。行.書式＝作業日報の用紙で書いた分
+       日報\現場設定.json … 常用／請負
+       常用日報\現場_<id>.json … 記入者ごとに分ける前の作業日報、元請・現場の名前
+     ファイル名の終わりに PC の名前が付いた、同期のときにできた写しは読まない。
+   ・同じ作業は一緒に行った人の全員のファイルに入っている。現場別では中身が同じものを1つにまとめる（odMerge）。
+   ・同じ日・同じ現場に作業日報の用紙で書いた分があれば、ほかの人のファイルの短い記録は現場別・集計では使わない（班.影） */
+const OD = (() => {
+  const HON = "01NJOWDERZ6F2LIAJIHZEI7OHUJ44H2GUD", GRAPH = "https://graph.microsoft.com/v1.0", VIEW = "futsuu_od_view";
+  const nk = v => String(v ?? "").normalize("NFKC").replace(/\s/g, ""), cache = new Map(); let app = null, busy = false, SELFCO = new Set();
+  const get = async path => { const r = await fetch(path.startsWith("http") ? path : GRAPH + path, { headers: { Authorization: "Bearer " + await HX.token(app) } }); if (!r.ok) { const e = new Error("OneDrive " + r.status); e.status = r.status; throw e; } return r.json(); };
+  const root = () => `/drives/${HX_CONFIG.driveId}/items/${HON}`;
+  async function list(sub, re) {
+    const out = []; let url = `${root()}:/${encodeURIComponent(sub)}:/children?$top=200`;
+    while (url) { const j = await get(url); j.value.forEach(x => { const m = x.file && x.name.normalize("NFC").match(re); if (m) out.push({ key: sub + "/" + x.name, id: x.id, eTag: x.eTag, url: x["@microsoft.graph.downloadUrl"], 月: m[1] || "" }); }); url = j["@odata.nextLink"] || null; }
+    return out;
+  }
+  async function body(f) {
+    const c = cache.get(f.key); if (c && c.eTag === f.eTag) return;
+    for (let i = 0; ; i++) try {
+      const r = f.url && !i ? await fetch(f.url, { cache: "no-store" }) : null, data = r && r.ok ? await r.json() : await get(`/drives/${HX_CONFIG.driveId}/items/${f.id}/content`);
+      cache.set(f.key, { eTag: f.eTag, data }); return;
+    } catch (e) { if (i >= 2) throw e; await new Promise(s => setTimeout(s, 700 * (i + 1))); }
+  }
+  async function many(L, step) { const q = [...L], ng = []; await Promise.all(Array.from({ length: 6 }, async () => { for (let f; (f = q.shift());) { try { await body(f); } catch (e) { console.warn(f.key, e); ng.push(f); } step(); } })); return ng; }
+
+  /* 読んだファイル → この画面の形 */
+  function build() {
+    const files = [...cache].map(([k, v]) => [k, v.data]), 個 = files.filter(([k]) => /^日報\/個人_/.test(k)).map(x => x[1]), 常 = files.filter(([k]) => k.startsWith("常用日報/")).map(x => x[1]), 設 = (files.find(([k]) => k === "日報/現場設定.json") || [])[1]?.現場 || {};
+    const full = new Map(), put = n => { if (/\s/.test(String(n || "").trim()) && !/^【/.test(n)) full.set(nk(n), String(n).trim()); };
+    個.forEach(o => { put(o.名前); Object.values(o.日 || {}).forEach(d => (d.行 || []).forEach(r => { (r.人 || []).forEach(put); (r.同行 || []).forEach(put); })); });
+    const person = (n, own) => { const k = nk(n); if (!k || k.startsWith("【")) return ""; if (full.has(k)) return full.get(k); const L = [...full.keys()].filter(x => x.startsWith(k)); return L.length === 1 ? full.get(L[0]) : own ? "" : String(n).trim(); };   // own＝ファイルの名前。人でないもの（現場の名前など）は作業員にしない
+    const S = new Map(), code = new Map(), site = (n, c) => { n = String(n || "").trim() || "（現場なし）"; const id = "n" + nk(n); if (!S.has(id)) S.set(id, { id, 名前: n, 期間: [], 元請: "", コード: "" }); const s = S.get(id); if (c && !s.コード) s.コード = c; return id; };
+    常.forEach(o => { const s = o.現場; if (!s) return; const id = site(s.略称 || s.名前, s.コード), x = S.get(id); x.元請 = o.元請名 || ""; x.正式 = s.名前 || ""; code.set(s.id, id); });
+    const jou = id => { const s = S.get(id), x = 設["c:" + s.コード] || 設["n:" + s.名前]; return x ? x.形態 === "常用" : false; };
+    const owners = new Set(個.map(o => nk(o.名前)));
+    const rowsOf = f => [...(f.下 || []), ...(f.外注 || [])].filter(Boolean), has = f => !!f && [...(f.上 || []), ...rowsOf(f)].some(r => r && r.some(v => v !== "" && v != null));
+    const scan = f => rowsOf(f).forEach(r => { if (r[12] && owners.has(nk(r[0]))) SELFCO.add(nk(r[12])); });
+    個.forEach(o => Object.values(o.日 || {}).forEach(d => (d.行 || []).forEach(r => r.書式 && scan(r.書式)))); 常.forEach(o => Object.values(o.現場?.日 || {}).forEach(scan));
+    const co = v => SELFCO.has(nk(v)) ? SELF : String(v || "").trim(), tx = v => String(v ?? "");
+    function detail(f, id) {   // 作業日報の用紙 → 班（昼と夜で分ける）
+      const R = rowsOf(f), sh = r => r[14] === "夜" ? "夜" : "昼", L = ["昼", "夜"].filter(s => R.some(r => (r[0] || r[12]) && sh(r) === s)); if (!L.length) L.push("昼");
+      return L.map((s, i) => { const Q = R.filter(r => (L.includes(sh(r)) ? sh(r) : L[0]) === s), m = Q.filter(r => r[0] || r[12]), t = m.find(r => r[1]) || [];
+        return { 現場: id, 場所: "", 昼夜: s, 工種: "", 始: tx(t[1]), 終: tx(t[2]), 予定: i ? "" : (f.上 || []).map(r => tx(r?.[1]).trim()).filter(Boolean).join("\n"), 報告: i ? "" : [...(f.上 || []).map(r => tx(r?.[4]).trim()), tx(f.備考).trim()].filter(Boolean).join("\n"), 手: f.形態 ? f.形態 === "常用" : jou(id), 詳: true,
+          人: m.map(r => ({ 会社: owners.has(nk(r[0])) && !r[12] ? SELF : co(r[12]), 名前: isNin(r[0]) ? ninOf(r[0]) + "名" : person(r[0]), 工種: tx(r[3]), 始: tx(r[1]), 終: tx(r[2]), 残: tx(r[4]) })),
+          機: Q.filter(r => r[5]).map(r => ({ 名: tx(r[5]), 規格: tx(r[6]), 数: tx(r[7]), 所有: co(r[13]), リース: "" })), 材: Q.filter(r => r[9] || r[10] || r[15]).map(r => [r[9], r[10], r[15]].map(tx)), 車: i ? [] : (f.車 || []).filter(r => r && r.some(v => v !== "" && v != null)) }; });
+    }
+    function simple(r, own, id) {   // 工事日報の1行 → 班
+      const sh = r.区分 === "夜" ? "夜" : "昼", W = (r.作業行 || []).length ? r.作業行 : [{ 予定: "", 報告: r.作業 }], t = f => W.map(x => tx(x[f]).trim()).filter(Boolean).join("\n"), P1 = (c, n) => ({ 会社: c, 名前: n, 工種: "", 始: tx(r.始め), 終: tx(r.終わり), 残: "" });
+      const me = r.本人 === false ? "" : person(own, true), N = [...new Set([me, ...[...(r.人 || []), ...(r.同行 || [])].map(n => person(n))].filter(Boolean))];
+      return { 現場: id, 場所: tx(r.関連現場?.名前), 昼夜: sh, 工種: "", 始: tx(r.始め), 終: tx(r.終わり), 予定: t("予定"), 報告: t("報告"), 手: jou(id), 人: [...N.map(n => P1(SELF, n)), ...(r.外注 || []).filter(x => x.業者 || x.人数).flatMap(x => { const L = (Array.isArray(x.名前) ? x.名前 : tx(x.名前).split(/[、,\n]/)).map(n => n.trim()).filter(Boolean), n = Math.max(0, (parseInt(han(x.人数)) || 0) - L.length); return [...L.map(q => P1(co(x.業者), q)), ...(n || !L.length ? [P1(co(x.業者), n ? n + "名" : "")] : [])]; })],
+        機: (r.機械 || []).map(m => ({ 名: typeof m === "string" ? m : tx(m.名前), 規格: "", 数: "", 所有: "", リース: "" })) };
+    }
+    const B = new Map(), at = (w, k) => { const D = B.get(w) || new Map(); B.set(w, D); const d = D.get(k) || { 天気: "", 班: [] }; D.set(k, d); return d; }, 詳 = new Set(), 温 = {};
+    const addF = (w, k, f, id) => { const d = at(w, k); if (f.天気) d.天気 = f.天気; if (f.気温 !== "" && f.気温 != null) 温[id + "|" + k] = f.気温; d.班.push(...detail(f, id)); 詳.add(id + "|" + k); };
+    個.forEach(o => { const w = String(o.名前).trim(); Object.entries(o.日 || {}).forEach(([k, d]) => (d.行 || []).forEach(r => { const id = site(r.行先, r.コード); if (has(r.書式)) addF(w, k, r.書式, id); else at(w, k).班.push(simple(r, w, id)); })); });
+    const 個詳 = new Set(詳); 常.forEach(o => { const id = o.現場 && code.get(o.現場.id); Object.entries(o.現場?.日 || {}).forEach(([k, f]) => { if (has(f) && !個詳.has(id + "|" + k)) addF((f.担当者 && person(f.担当者)) || "（記入者なし）", k, f, id); }); });
+    const 昼夜 = new Map(); B.forEach((D, w) => { const n = person(w, true); if (n) D.forEach((d, k) => d.班.forEach(g => { const q = n + "|" + k + "|" + g.現場; 昼夜.set(q, (昼夜.get(q) || "") + g.昼夜); })); });   // 本人の日報に書いてある昼夜
+    B.forEach((D, w) => D.forEach((d, k) => d.班.forEach(g => { if (g.詳) return; const L = g.人.filter(p => p.会社 === SELF && p.名前 !== person(w, true) && 昼夜.has(p.名前 + "|" + k + "|" + g.現場) && !昼夜.get(p.名前 + "|" + k + "|" + g.現場).includes(g.昼夜)).map(p => p.名前); if (L.length) g.抜 = L; })));   // 同行者に書いてあっても、本人の昼夜が違えば現場別・集計ではここに数えない
+    const 日報 = {}; [...B].sort((a, b) => full.has(nk(b[0])) - full.has(nk(a[0])) || a[0].localeCompare(b[0], "ja")).forEach(([w, D]) => { const o = {}; D.forEach((d, k) => {
+      d.班 = d.班.filter(g => { if (g.詳) return true; const F = d.班.filter(x => x.詳 && x.現場 === g.現場); if (!F.length) return true;   // 自分が用紙でも書いた現場は、短い記録に用紙に無いことがあるときだけ「工事日報の記録」として並べる
+        const T = nk(F.map(x => x.予定 + x.報告 + x.人.map(q => q.会社 + q.名前) + x.機.map(m => m.名)).join("")), more = [...(g.予定 + "\n" + g.報告).split("\n"), ...g.人.map(q => isNin(q.名前) ? "" : q.名前), ...g.機.map(m => m.名)].some(x => x && !T.includes(nk(x))); if (more) g.場所 = "（工事日報の記録）" + g.場所; return more; });
+      d.班.forEach((g, i) => { g.id = i + 1; if (!g.詳 && 詳.has(g.現場 + "|" + k)) g.影 = true; }); if (d.班.length) o[k] = pack(d); }); if (Object.keys(o).length) 日報[w] = o; });
+    const last = {}; Object.values(日報).forEach(D => Object.entries(D).forEach(([k, d]) => d.班.forEach(g => { if (!last[g.現場] || last[g.現場] < k) last[g.現場] = k; })));
+    return { 日報, 現場: [...S.values()].filter(s => last[s.id]).sort((a, b) => last[b.id].localeCompare(last[a.id]) || a.名前.localeCompare(b.名前, "ja")), 気温: 温 };
+  }
+  function show(first) {
+    const N = build(), v = first ? (() => { try { return JSON.parse(localStorage.getItem(VIEW)) || {}; } catch { return {}; } })() : DB; if (!Object.keys(N.日報).length) return false;
+    const t = new Date().toLocaleDateString("sv"), 新 = Object.entries(N.日報).filter(([w]) => /\s/.test(w) && !/^【/.test(w)).map(([w, D]) => [w, Object.keys(D).filter(k => k <= t).sort().pop() || ""]).sort((a, b) => b[1].localeCompare(a[1]))[0];   // 初めて開いたときは、いちばん新しい日報のある人
+    const days = [...new Set(Object.values(N.日報).flatMap(D => Object.keys(D)))].sort();
+    DB = { od: true, 手人工: {}, ...N, me: N.日報[v.me] ? v.me : 新 ? 新[0] : Object.keys(N.日報)[0], sid: N.現場.some(s => s.id === v.sid) ? v.sid : N.現場[0].id, view: v.view || "f", jsum: v.jsum, mode: v.mode, jo: v.jo, fs: first ? "" : v.fs, q: first ? "" : v.q, day: first ? days.filter(k => k <= t).pop() || days[0] : v.day };
+    document.body.classList.add("od"); $("tag").textContent = "OneDrive の日報・見るだけ"; undo = []; redo = [];
+    $("lCo").innerHTML = ""; if (first && !dayMap()[DB.day]) nearDay(0, true); load(); render(); return true;
+  }
+  const say = t => { $("odMsg").textContent = t; };
+  async function read() {
+    if (busy) return; busy = true; $("odGo").disabled = true;
+    try {
+      say("OneDrive の日報をさがしています…");
+      const [a, b] = await Promise.all([list("日報", /^(?:個人_.+_(\d{4}-\d{2})|現場設定)\.json$/), list("常用日報", /^現場_[^-]+\.json$/)]), L = [...b, ...a], keep = new Set(L.map(f => f.key)); [...cache.keys()].forEach(k => { if (!keep.has(k)) cache.delete(k); });
+      const 月 = [...new Set(a.map(f => f.月).filter(Boolean))].sort().reverse(), now = new Date().toLocaleDateString("sv").slice(0, 7), top = DB.od ? DB.day.slice(0, 7) : 月.find(m => m <= now) || 月[0], F = L.filter(f => !f.月 || f.月 === top), G = L.filter(f => f.月 && f.月 !== top).sort((x, y) => y.月.localeCompare(x.月)); let n = 0;
+      const step = () => { n++; say(`日報を読んでいます　${n}／${L.length}`); };
+      const ng = await many(F, step); let on = !!DB.od; if (!on) on = show(true);
+      ng.push(...await many(G, step)); if (!show(!on)) say("日報が見つかりませんでした"); else { const D = Object.values(DB.日報).flatMap(o => Object.keys(o)).sort(); say(`${Object.keys(DB.日報).length}人・${DB.現場.length}現場　${D[0].slice(0, 7).replace("-", "年")}月〜${D[D.length - 1].slice(0, 7).replace("-", "年")}月${ng.length ? `　※${ng.length}個のファイルを読めませんでした。「読み直す」を押してください` : ""}`); }
+    } catch (e) { console.warn(e); say(e.status === 403 || e.status === 404 ? "日報のフォルダを開けません。会社のアカウントでサインインしているか確かめてください" : "読めませんでした。「読み直す」を押してください（" + e.message + "）"); }
+    busy = false; $("odGo").disabled = false; $("odGo").textContent = "読み直す";
+  }
+  async function start() {
+    const go = $("odGo"); if (!window.HX || !HX.signIn || !window.msal || !window.HX_CONFIG) { go.hidden = true; return; }
+    const s = await HX.signIn(); app = s.app; if (s.error) say("サインインできませんでした（" + (s.error.errorCode || s.error.message) + "）");
+    go.hidden = false; go.onclick = () => app.getActiveAccount() ? read() : HX.login(app); if (s.account) read();
+  }
+  return { start, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode })); } catch { } }, build, cache };
+})();
+OD.start();
