@@ -40,7 +40,7 @@ function createGrid(opt) {
   dd.addEventListener("mousedown", e => {
     e.preventDefault();
     e.stopPropagation();
-    if (cols[st.c].k === "time") { startEdit("edit"); return; }
+    if (cols[st.c].k === "time") { startEdit("edit", undefined, true); return; }
     if (st.list) hideList();
     else showList();
     ed.focus({ preventScroll: true });
@@ -192,11 +192,15 @@ function createGrid(opt) {
   }
 
   /* ---------- 直す ---------- */
-  function startEdit(mode, initial) {
+  // byBtn：▾（Alt+↓）から。時刻の窓はこのときだけ開く。打ち始め・F2・ダブルクリックは字のまま打つ（2026-12-25 ユーザー：2100 と打てるように）。
+  // 指で触ったとき（iPad・スマホ）は、今までどおり窓で選ぶ
+  function startEdit(mode, initial, byBtn) {
+    if (typeof loadHold === "function" && loadHold()) { opt.toast && opt.toast("日報を読み込んでいます。読み終わるまでお待ちください"); return false; }
     if (!editable(st.c)) { opt.toast && opt.toast("このセルは直せません"); return false; }
     if (opt.pick) {
-      const { r, c } = st;
-      if (opt.pick(c, opt.get(r, c), v => opt.apply([{ r, c, v }]))) return false;
+      const { r, c } = st, r0 = top(), r1 = bot(), byHand = initial === undefined && mode === "edit" && lastPtr !== "mouse";
+      // 何行も選んで窓で決めたら、選んだ行のこの列ぜんぶに入れる
+      if (opt.pick(c, opt.get(r, c), v => { const ch = []; for (let i = r0; i <= r1; i++) ch.push({ r: i, c, v }); opt.apply(ch); }, byBtn || byHand)) return false;
     }
     if (cols[st.c].k === "shift") { showList(); return false; }
     st.edit = { mode, r: st.r, c: st.c, orig: opt.get(st.r, st.c) };
@@ -210,10 +214,13 @@ function createGrid(opt) {
     if (opt.onMode) opt.onMode(mode);
     return true;
   }
-  function commit(all) {
+  // stay：形がちがうとき（時刻に 2570 など）、打ったまま残して直してもらう（戻り false）。ほかの所へ移るときは元の値に戻す
+  function commit(all, stay) {
     if (!st.edit) return;
     const v = opt.normalize ? opt.normalize(st.edit.c, ed.value) : ed.value;
     const e = st.edit;
+    const ng = opt.bad && opt.bad(e.c, ed.value, v);
+    if (ng) { opt.toast && opt.toast(ng); if (stay) { ed.select(); return false; } endEdit(); place(); return false; }
     endEdit();
     if (all && (top() !== bot() || lef() !== rig())) {
       const ch = [];
@@ -255,9 +262,9 @@ function createGrid(opt) {
   }
   function showList() {
     if (!opt.list || !editable(st.c)) return;
-    if (cols[st.c].k === "time") { startEdit("edit"); return; }
+    if (cols[st.c].k === "time") { startEdit("edit", undefined, true); return; }
     const items = opt.list(st.c);
-    if (!items.length) { opt.toast && opt.toast("この列にはまだ候補がありません"); return; }
+    if (!items.length) { opt.toast && opt.toast((opt.emptyNote && opt.emptyNote(st.c)) || "この列にはまだ候補がありません"); return; }
     const A = rectOf(st.r, st.c, st.r, st.c), wide = items.length >= 10;
     st.list = { items, i: Math.max(0, items.indexOf(opt.get(st.r, st.c))) };
     listBox.classList.toggle("wide", wide);
@@ -266,8 +273,11 @@ function createGrid(opt) {
       const qIn = listBox.querySelector(".xllist-q");
       qIn.addEventListener("input", () => renderListItems(qIn.value));
       qIn.addEventListener("keydown", e => {
-        if (e.key === "Enter") { e.preventDefault(); const first = listBox.querySelector("[data-i]"); if (first) pickList(+first.dataset.i); }
-        else if (e.key === "Escape") { e.preventDefault(); hideList(); ed.focus(); }
+        if (e.isComposing || e.keyCode === 229) return;
+        // 左右は絞り込みの字があるときは字の中を動く
+        if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && qIn.value) return;
+        if (e.key === "Escape") { e.preventDefault(); hideList(); ed.focus(); return; }
+        if (listKey(e)) ed.focus();
       });
     } else {
       listBox.innerHTML = "";
@@ -279,6 +289,55 @@ function createGrid(opt) {
     listBox.hidden = false;
     const cur = listBox.querySelector(`[data-i="${st.list.i}"]`);
     cur && cur.scrollIntoView({ block: "nearest" });
+    if (!st.edit && top() !== bot()) opt.toast && opt.toast(`Ctrl+Enter（Ctrl+クリック）で、選んだ ${bot() - top() + 1} 行すべてに入れます`);
+  }
+  // 2026-12-04 ユーザー：複数のセルを選んで Alt+↓ → Ctrl+Enter で、選んだ範囲すべてに同じ値（会社名など）を入れる。
+  // 入れるのは一覧を開いた列だけ（ほかの列は候補の種類がちがうので入れない）
+  function pickAll(i) {
+    const v = st.list.items[i]; hideList();
+    if (st.edit) endEdit();
+    const ch = [];
+    for (let r = top(); r <= bot(); r++) ch.push({ r, c: st.c, v: opt.normalize ? opt.normalize(st.c, v) : v });
+    opt.apply(ch);
+    place();
+  }
+  // 一覧が開いているときのキー（2026-12-04 ユーザー：矢印で候補を移る・Esc で何も選ばずに閉じる）。
+  // ボタンが縦横に並ぶ一覧（wide）は ↑↓←→ で上下左右へ、縦1列の一覧は ↑↓。Home/End で最初・最後、Enter・Tab で決める。
+  // 一覧が開いている間は、矢印でセルは動かない。扱ったら true
+  function listKey(e) {
+    const k = e.key;
+    if (k === "Escape") { e.preventDefault(); e.stopPropagation(); hideList(); return true; }
+    if (k === "Enter" || k === "Tab") {
+      e.preventDefault(); e.stopPropagation();
+      if (!listBox.querySelector(`[data-i="${st.list.i}"]`)) hideList();
+      else if (k === "Enter" && (e.ctrlKey || e.metaKey)) pickAll(st.list.i);
+      else pickList(st.list.i);
+      return true;
+    }
+    if (!/^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown)$/.test(k)) return false;
+    e.preventDefault(); e.stopPropagation();
+    const ds = [...listBox.querySelectorAll("[data-i]")];
+    if (!ds.length) return true;
+    const pos = Math.max(0, ds.findIndex(d => +d.dataset.i === st.list.i));
+    const wide = listBox.classList.contains("wide");
+    // 1行に並ぶ数（同じ高さにある候補の数）
+    const top0 = ds[0].offsetTop, per = wide ? Math.max(1, ds.filter(d => d.offsetTop === top0).length) : 1;
+    let to = pos;
+    if (k === "Home") to = 0;
+    else if (k === "End") to = ds.length - 1;
+    else if (k === "ArrowLeft") to = wide ? pos - 1 : pos;
+    else if (k === "ArrowRight") to = wide ? pos + 1 : pos;
+    else if (k === "ArrowUp") to = pos - per;
+    else if (k === "ArrowDown") to = pos + per;
+    else if (k === "PageUp") to = pos - per * 5;
+    else if (k === "PageDown") to = pos + per * 5;
+    if (to < 0) to = k === "ArrowUp" || k === "PageUp" ? (k === "ArrowUp" && pos < per ? pos : 0) : 0;
+    if (to > ds.length - 1) to = (k === "ArrowDown" || k === "PageDown") && Math.floor(pos / per) === Math.floor((ds.length - 1) / per) ? pos : ds.length - 1;
+    const next = ds[to];
+    st.list.i = +next.dataset.i;
+    ds.forEach(d => d.classList.toggle("on", d === next));
+    next.scrollIntoView({ block: "nearest" });
+    return true;
   }
   function hideList() { st.list = null; listBox.hidden = true; listBox.classList.remove("wide"); listBox.style.width = ""; }
   function pickList(i) {
@@ -288,7 +347,7 @@ function createGrid(opt) {
   }
   listBox.addEventListener("mousedown", e => {
     if (e.target.closest(".xllist-q")) return;
-    const d = e.target.closest("[data-i]"); if (d && e.button === 0) { e.preventDefault(); pickList(+d.dataset.i); }
+    const d = e.target.closest("[data-i]"); if (d && e.button === 0) { e.preventDefault(); if (e.ctrlKey || e.metaKey) pickAll(+d.dataset.i); else pickList(+d.dataset.i); }
   });
   listBox.addEventListener("contextmenu", e => {
     const item = e.target.closest("[data-i]");
@@ -312,7 +371,7 @@ function createGrid(opt) {
   }
   let clip = null;   // 自分でコピーした範囲（点線の枠）
   function markClip(cut) {
-    clip = { r0: top(), c0: lef(), r1: bot(), c1: rig(), cut };
+    clip = { r0: top(), c0: lef(), r1: bot(), c1: rig(), cut, key: opt.clipKey ? opt.clipKey() : "", off: opt.pageOff ? opt.pageOff() : 0, text: selText() };
     const R = rectOf(clip.r0, clip.c0, clip.r1, clip.c1);
     let ant = el.querySelector(".xlant");
     if (!ant) { ant = document.createElement("div"); ant.className = "xlant"; el.appendChild(ant); }
@@ -334,7 +393,25 @@ function createGrid(opt) {
     row.push(cur); rows.push(row);
     return rows;
   }
+  // 右クリックの 切り取り・コピー・貼り付け（2026-12-30 ユーザー：貼り付けられない）。ブラウザーがクリップボードを使わせないときも、この表の中なら効くようにする
+  const sameText = (a, b) => String(a).replace(/\r\n?/g, "\n").replace(/\n$/, "") === String(b).replace(/\r\n?/g, "\n").replace(/\n$/, "");
+  function clipNow() {   // 切り取った場所の、いまの中身
+    const d = clip.off - (opt.pageOff ? opt.pageOff() : 0), out = [];
+    for (let r = clip.r0; r <= clip.r1; r++) { const row = []; for (let c = clip.c0; c <= clip.c1; c++) row.push(opt.get(r + d, c)); out.push(row.join("\t")); }
+    return out.join("\r\n");
+  }
+  function menuCopy(cut) { const t = selText(); markClip(cut); try { navigator.clipboard.writeText(t).catch(() => { }); } catch (e) { } }
+  async function menuPaste() {
+    let t = null; try { t = await navigator.clipboard.readText(); } catch (e) { }
+    if (!t) t = clip ? clip.text : null;
+    if (t == null) { opt.toast && opt.toast("Ctrl+V で貼り付けてください"); return; }
+    pasteText(t);
+  }
   function pasteText(t) {
+    // 切り取ったあと、ほかの所（Excel など）でコピーした・別の日へ移った・元の場所の中身が変わった ときは、貼るだけ（元の場所は消さない）
+    if (clip && clip.cut && (!sameText(t, clip.text) || clip.key !== (opt.clipKey ? opt.clipKey() : "") || !sameText(clipNow(), clip.text))) unmarkClip();
+    if (clip && clip.cut && opt.cutPaste && opt.cutPaste(clip, top())) { unmarkClip(); return; }
+    if (clip && clip.cut && clip.off !== (opt.pageOff ? opt.pageOff() : 0)) unmarkClip();   // 別のページ：セルだけのときは貼るだけ
     const rows = parseTSV(t);
     const ch = [];
     const one = rows.length === 1 && rows[0].length === 1;
@@ -425,7 +502,7 @@ function createGrid(opt) {
     }
     e.preventDefault();
     if (st.edit) commit();
-    hideList(); unmarkClip();
+    hideList();   // 切り取りの印は消さない（2026-12-30：貼る所を押しただけで取り消され、コピーと同じ扱いになって移せなかった）。Esc で取り消し
     if (h.all) { st.ar = 0; st.ac = 0; st.r = nRows - 1; st.c = NC - 1; place(); }
     else if (h.col !== undefined) { st.ar = 0; st.r = nRows - 1; if (!e.shiftKey) st.ac = h.col; st.c = h.col; place(); st.drag = { col: true }; }
     else if (h.row !== undefined) { st.ac = 0; st.c = NC - 1; if (!e.shiftKey) st.ar = h.row; st.r = h.row; place(); st.drag = { row: true }; }
@@ -460,7 +537,18 @@ function createGrid(opt) {
     composing = true;
     if (!st.edit) { if (!startEdit("enter", "")) { ed.blur(); ed.focus(); } }
   });
-  ed.addEventListener("compositionend", () => { composing = false; setTimeout(autoComplete, 0); });
+  ed.addEventListener("compositionend", () => { composing = false; if (imeEnter) { setTimeout(imeDone, 0); return; } setTimeout(autoComplete, 0); });
+  // 数字の列（残・数量・時刻など）：日本語入力がオンのまま打つと数字も変換中になり、Enter が変換の確定だけに使われて下へ動かない。
+  // 数字は変換するものが無いので、1回の Enter（Ctrl+Enter）で確定と移動（範囲すべてに入れる）までする（2026-12-25 ユーザー）
+  const numCol = c => ["num", "hrs", "time", "nin"].includes(cols[c].k);
+  let imeEnter = null;
+  function enterKey(ctrl, sh) { if (commit(ctrl, true) === false) return; if (!ctrl) moveIn(sh ? -1 : 1, 0); else place(); }
+  function imeDone() {
+    const k = imeEnter; if (!k) return;
+    imeEnter = null; clearTimeout(k.t);
+    if (composing) { ed.blur(); composing = false; ed.focus({ preventScroll: true }); }   // Ctrl+Enter で変換が終わらない日本語入力のとき、ここで終わらせる
+    if (st.edit && st.edit.r === k.r && st.edit.c === k.c) enterKey(k.ctrl, k.sh);
+  }
   ed.addEventListener("input", e => {
     lastInputType = e.inputType || "";
     if (!st.edit) {
@@ -472,27 +560,19 @@ function createGrid(opt) {
     if (opt.onEditText) opt.onEditText(ed.value);
   });
   ed.addEventListener("keydown", e => {
-    if (composing || e.isComposing || e.keyCode === 229) return;
+    if (composing || e.isComposing || e.keyCode === 229) {
+      if (/^(Numpad)?Enter$/.test(e.code) && !e.altKey && !e.repeat && !imeEnter && st.edit && numCol(st.edit.c))
+        imeEnter = { ctrl: e.ctrlKey || e.metaKey, sh: e.shiftKey, r: st.edit.r, c: st.edit.c, t: setTimeout(imeDone, 80) };
+      return;
+    }
     const k = e.key, ctrl = e.ctrlKey || e.metaKey, sh = e.shiftKey;
     // 一覧が開いているとき
     if (st.list) {
-      if (k === "ArrowDown" || k === "ArrowUp") {
-        e.preventDefault();
-        const ds = [...listBox.querySelectorAll("[data-i]")];
-        if (!ds.length) return;
-        const pos = Math.max(0, ds.findIndex(d => +d.dataset.i === st.list.i));
-        const next = ds[Math.max(0, Math.min(ds.length - 1, pos + (k === "ArrowDown" ? 1 : -1)))];
-        st.list.i = +next.dataset.i;
-        ds.forEach(d => d.classList.toggle("on", d === next));
-        next.scrollIntoView({ block: "nearest" });
-        return;
-      }
-      if (k === "Enter" || k === "Tab") { e.preventDefault(); pickList(st.list.i); return; }
-      if (k === "Escape") { e.preventDefault(); hideList(); return; }
+      if (listKey(e)) return;
     }
     if (st.edit) {
-      if (k === "Enter") { e.preventDefault(); if (e.altKey) return; commit(ctrl); if (!ctrl) moveIn(sh ? -1 : 1, 0); else place(); return; }
-      if (k === "Tab") { e.preventDefault(); commit(); tabMove(sh ? -1 : 1); return; }
+      if (k === "Enter") { e.preventDefault(); if (e.altKey) return; enterKey(ctrl, sh); return; }
+      if (k === "Tab") { e.preventDefault(); if (commit(false, true) === false) return; tabMove(sh ? -1 : 1); return; }
       if (k === "Escape") { e.preventDefault(); cancel(); return; }
       if (k === "F2") { e.preventDefault(); st.edit.mode = st.edit.mode === "enter" ? "edit" : "enter"; if (opt.onMode) opt.onMode(st.edit.mode); return; }
       if (k === "ArrowDown" && e.altKey) { e.preventDefault(); showList(); return; }
@@ -602,7 +682,7 @@ function createGrid(opt) {
     editing: () => !!st.edit,
     commit: () => commit(),
     editText: () => ed.value,
-    paste: pasteText, copyText: selText,
+    paste: pasteText, copyText: selText, menuCopy, menuPaste,
     showList
   };
 }
