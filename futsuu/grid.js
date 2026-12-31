@@ -83,7 +83,8 @@ function createGrid(opt) {
   }
   const escH = s => String(s ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
   // セルからはみ出る字は横に縮めてセルの中に収める（2026-10-31 ユーザー：はみ出さない）
-  function overflowText() {
+  function overflowText() {   // 普通の日報だけの直し：先に全部測ってから書く（1マスごとに測り直すと、行の多い表で数秒かかる）
+    const W = [];
     for (let r = 0; r < nRows; r++) {
       const tr = table.rows[r + opt.headRows];
       for (let c = 0; c < NC; c++) {
@@ -91,9 +92,10 @@ function createGrid(opt) {
         if (!div || !div.textContent) continue;
         const room = div.clientWidth - 3, need = div.scrollWidth;
         if (room <= 0 || need <= room + 1) continue;
-        div.innerHTML = `<span class="sq" style="width:${need}px;margin-right:${room - need}px;transform:scaleX(${(room / need).toFixed(3)})">${escH(div.textContent)}</span>`;
+        W.push([div, room, need]);
       }
     }
+    W.forEach(([div, room, need]) => { div.innerHTML = `<span class="sq" style="width:${need}px;margin-right:${room - need}px;transform:scaleX(${(room / need).toFixed(3)})">${escH(div.textContent)}</span>`; });
   }
   // 選んだ範囲・選んだセル・入力欄の位置
   function rectOf(r0, c0, r1, c1) {

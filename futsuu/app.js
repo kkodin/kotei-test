@@ -200,7 +200,7 @@ function clashes() {   // 同じ人が同じ昼夜の2つの作業で時間が�
 const WD = "日月火水木金土", ROW = 26, LINES = 37;   // 37＝元の Excel の書く行（3〜39行）
 const jp = k => { const d = new Date(k + "T00:00"); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`; };
 const wa = k => { const d = new Date(k + "T00:00"); return `令和${d.getFullYear() - 2018}年${d.getMonth() + 1}月${d.getDate()}日(${WD[d.getDay()]})`; };
-const KOU = ["世話役", "特殊運転手", "特殊作業員", "運転手", "作業員", "誘導員", "とび工", "溶接工"];
+const KOU = ["世話役", "特殊運転手", "特殊作業員", "運転手", "作業員", "誘導員A", "誘導員B", "誘導員", "とび工", "溶接工"];
 const addDay = (k, n) => { const d = new Date(k + "T00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const blankK = () => K("", "", "", "");
 const findHito = n => Object.entries(MASTER).flatMap(([c, L]) => L.map(m => [c, ...m])).find(m => m[1].replace(/\s/g, "") === n.replace(/\s/g, ""));
@@ -350,11 +350,33 @@ addEventListener("afterprint", () => { MONTH = false; });
 
 /* 月の集計・さがす */
 const MODE = { 人: ["作業員ごと", "会社", "名前"], 業者: ["業者ごと", "会社", "現場"], 現場: ["現場ごと", "現場", "会社"] };
+/* 誘導員（2027-01-01 利用者の決まり）：A（有資格者）と B、昼・夜・休日で単価が違うので分けて数える。誘導員の業者は、職種が書いてなくても全員を誘導員とする。公開する場所に会社名を書かないよう番号で持つ（番号の作り方は README） */
+const 番号 = v => { let x = 2166136261; for (const c of String(v || "").normalize("NFKC").replace(/\s/g, "")) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0; return x.toString(16); };
+const 誘業 = new Set(["9cd374fa", "1b35c971"]), is誘業 = c => !!c && (/警備/.test(c) || 誘業.has(番号(String(c).replace(/株式会社|有限会社|[(（][株有][)）]|[㈱㈲]/g, ""))));
+const 誘区 = k => { const m = String(k || "").normalize("NFKC").replace(/\s/g, "").match(/誘導員[^AB]*([AB])/i); return m ? m[1].toUpperCase() : ""; }, is誘 = e => /誘導員/.test(e.工種) || is誘業(e.co);
+const 祝表 = {};   // 祝日（常用日報の link.js と同じ計算）
+function 祝日(k) {
+  const y = +k.slice(0, 4); if (祝表[y]) return 祝表[y][k] || ""; const h = {}, dw = x => new Date(x + "T00:00").getDay(), add = (m, d, n) => { h[`${y}-${pad(m)}-${pad(d)}`] = n; }, mon = (m, n) => 1 + ((8 - new Date(y, m - 1, 1).getDay()) % 7) + (n - 1) * 7, eq = b => Math.floor(b + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4));
+  [[1, 1, "元日"], [1, mon(1, 2), "成人の日"], [2, 11, "建国記念の日"], [2, 23, "天皇誕生日"], [3, eq(20.8431), "春分の日"], [4, 29, "昭和の日"], [5, 3, "憲法記念日"], [5, 4, "みどりの日"], [5, 5, "こどもの日"], [7, mon(7, 3), "海の日"], [8, 11, "山の日"], [9, mon(9, 3), "敬老の日"], [9, eq(23.2488), "秋分の日"], [10, mon(10, 2), "スポーツの日"], [11, 3, "文化の日"], [11, 23, "勤労感謝の日"]].forEach(a => add(...a));
+  Object.keys(h).forEach(x => { const n = addDay(x, 2), m = addDay(x, 1); if (h[n] && !h[m] && dw(m) !== 0) h[m] = "国民の休日"; });
+  Object.keys(h).sort().forEach(x => { if (dw(x) !== 0) return; let n = addDay(x, 1); while (h[n]) n = addDay(n, 1); if (+n.slice(0, 4) === y) h[n] = "振替休日"; });
+  return (祝表[y] = h)[k] || "";
+}
+const is休 = k => new Date(k + "T00:00").getDay() === 0 || !!祝日(k);
+const 誘列 = [["昼", "昼", false], ["夜", "夜", false], ["休昼", "昼", true], ["休夜", "夜", true]].flatMap(([t, sh, h]) => [["A", "A"], ["B", "B"], ["不明", ""]].map(([u, r]) => [t + u, e => e.sh === sh && is休(e.k) === h && 誘区(e.工種) === r]));
+function 誘表(E) {   // 業者・現場・日ごとに1行。業者ごとの小計と合計
+  const z = x => x ? r2(x) : "", L = E.filter(is誘), m = new Map(), 残 = (X, sh) => z(X.filter(e => e.sh === sh).reduce((a, e) => a + e.z, 0));
+  const nums = X => [...誘列.map(([, f]) => z(cnt(X.filter(f)))), z(cnt(X)), z(cnt(X.filter(e => e.sh === "昼" && e.half))), 残(X, "昼"), 残(X, "夜"), z(cnt(X.filter(e => e.無印)))];
+  L.forEach(e => { const q = [e.会社, e.現場, e.k].join("|"); if (!m.has(q)) m.set(q, []); m.get(q).push(e); });
+  const R = [...m.values()].sort((a, b) => a[0].会社.localeCompare(b[0].会社, "ja") || a[0].現場.localeCompare(b[0].現場, "ja") || a[0].k.localeCompare(b[0].k)), T = [{ t: "見", v: ["業者", "現場", "日", ...誘列.map(x => x[0]), "計", "うち半日", "残業", "夜残業", "昼夜の印なし"] }];
+  R.forEach((X, i) => { const e = X[0], h = 祝日(e.k); T.push({ t: "行", v: [e.会社, e.現場, `${+e.k.slice(8)}日(${WD[new Date(e.k + "T00:00").getDay()]}${h ? "・祝" : ""})`, ...nums(X)] }); if (R[i + 1]?.[0].会社 !== e.会社) T.push({ t: "計", v: [e.会社, "小計", "", ...nums(L.filter(x => x.会社 === e.会社))] }); });
+  T.push({ t: "計", v: ["合計", "", "", ...nums(L)] }); return T;
+}
 function entries(days = monthDays(DB.day.slice(0, 7))) {   // 全員の日報から。二重に数えないのは pick
   const E = []; let two = 0;
   days.forEach(k => { const S = new Map(); Object.entries(DB.日報).forEach(([w, D]) => { if (D[k]) unpack(D[k]).班.forEach(g => { if (!g.影 && (!DB.fs || g.現場 === DB.fs)) S.set(g.現場, [...(S.get(g.現場) || []), { ...抜く(g), 書: w }]); }); });
     S.forEach((gs, id) => { const r = pick(gs), m = new Map(); two += r.two; r.L.forEach(({ g, p, n }) => { const nin = isNin(p.名前), h = hours(p, g.昼夜), z = (Number(han(p.残)) || 0) * n, q = pkey(p, g.昼夜); if (!nin && m.has(q)) { m.get(q).z += z; return; }
-      const e = { k, sh: g.昼夜, sid: id, co: p.会社, 現場: siteOf(id).名前 || "（現場なし）", 会社: p.会社 || "（会社なし）", 工種: p.工種, 名: nin ? "" : p.名前, half: h != null && h <= 4, n, z }; E.push(e); if (!nin) m.set(q, e); }); }); });
+      const e = { k, sh: g.昼夜, sid: id, co: p.会社, 現場: siteOf(id).名前 || "（現場なし）", 会社: p.会社 || "（会社なし）", 工種: p.工種, 名: nin ? "" : p.名前, half: h != null && h <= 4, n, z, 無印: !!g.無印 }; E.push(e); if (!nin) m.set(q, e); }); }); });
   return { E, two };
 }
 const cnt = L => { const s = new Set(); let n = 0; L.forEach(e => { if (!e.名) { n += e.n; return; } const k = [e.k, e.sh, e.会社, e.名].join("|"); if (!s.has(k)) { s.add(k); n++; } }); return n; };
@@ -450,19 +472,48 @@ function sheet(key, rows, cols, more) {   // 表は列の数ごとに1つだけ�
   return SG[key];
 }
 function redoS() { if (!redo.length) return toast("やり直すものはありません"); const at = [DB.me, DB.day, DB.view], q = redo; undo.push(JSON.stringify(DB)); gRows = []; DB = JSON.parse(q.pop()); [DB.me, DB.day, DB.view] = at; load(); store(); render(); toast("やり直しました"); }
+/* 現場の用紙がある日は用紙の人数で数えるが、用紙に載っていない「本人の日報にだけある人」と「短い記録にだけある誘導員の業者」が漏れる。出面（4行の集計）と誘導員の表では、それを足す */
+function 漏れ(E, days) {
+  const o = [], g会 = new Map(); Object.entries(DB.日報).forEach(([w, D]) => days.forEach(k => { if (!D[k]?.班.some(g => g.影)) return; unpack(D[k]).班.forEach(g => { if (!g.影 || (DB.fs && g.現場 !== DB.fs)) return;
+    const e = (p, n, 名) => { const h = hours(p, g.昼夜); return { k, sh: g.昼夜, sid: g.現場, co: p.会社, 現場: siteOf(g.現場).名前 || "（現場なし）", 会社: p.会社 || "（会社なし）", 工種: p.工種, 名, half: h != null && h <= 4, n, z: (Number(han(p.残)) || 0) * n, 無印: !!g.無印 }; };
+    const me = g.人.find(p => p.会社 === SELF && p.名前 === w); if (me && ![...E, ...o].some(x => x.k === k && x.sid === g.現場 && x.名 === w)) o.push(e(me, 1, w));
+    g.人.filter(p => is誘業(p.会社) && isNin(p.名前)).forEach(p => { if (E.some(x => x.k === k && x.sid === g.現場 && x.co === p.会社)) return; const q = [k, g.現場, g.昼夜, p.会社, p.工種].join("|"), n = ninOf(p.名前), x = g会.get(q); if (!x || x.n < n) g会.set(q, e(p, n, "")); }); }); }));
+  return [...o, ...g会.values()];
+}
+/* 作業員1人につき 昼・昼残・夜・夜残 の4行（2027-01-01 利用者の指示）。昼・夜＝出た日を1、昼残・夜残＝残業の時間。名前のある人だけ。同じ日に2つの現場へ出ても1 */
+const 四 = [["昼", "昼", 0], ["昼残", "昼", 1], ["夜", "夜", 0], ["夜残", "夜", 1]];
+function 四表(E, D) {
+  const z = x => x ? r2(x) : "", L = E.filter(e => e.名 && e.現場 !== "休み"), key = e => e.会社 + "|" + e.名, m = new Map(), 値 = (X, sh, 残) => { const Y = X.filter(e => e.sh === sh); return 残 ? Y.reduce((a, e) => a + e.z, 0) : cnt(Y); };
+  L.forEach(e => { if (!m.has(key(e))) m.set(key(e), []); m.get(key(e)).push(e); });
+  const R = [...m.values()].sort((a, b) => (b[0].会社 === SELF) - (a[0].会社 === SELF) || a[0].会社.localeCompare(b[0].会社, "ja") || a[0].名.localeCompare(b[0].名, "ja")), T = [{ t: "見", v: ["会社", "名前", "区分", ...D.map(k => String(+k.slice(8))), "計"] }];
+  const put = (t, a, b, X) => 四.forEach(([n, sh, 残], i) => T.push({ t, 夜: i > 1, v: [i ? "" : a, i ? "" : b, n, ...D.map(k => z(値(X.filter(e => e.k === k), sh, 残))), z(値(X, sh, 残))] }));
+  R.forEach((X, i) => { const c = X[0].会社; put("行", c, X[0].名, X); if (R[i + 1]?.[0].会社 !== c && R.filter(x => x[0].会社 === c).length > 1) put("計", c, "小計", L.filter(e => e.会社 === c)); });
+  if (R.length) put("計", "合計", "", L); return T;
+}
+function 残文(D) {   // 作業内容に「残業」と書いてある所。だれの何時間かは決めつけず、表には入れない
+  const o = new Map(); Object.entries(DB.日報).forEach(([w, X]) => D.forEach(k => { if (X[k]) unpack(X[k]).班.forEach(g => { if (g.影 || (DB.fs && g.現場 !== DB.fs)) return; (g.予定 + "\n" + g.報告).split("\n").filter(t => /残業/.test(t)).forEach(t => { o.set([k, w, g.現場, t.trim()].join("|"), { k, w, sh: g.昼夜, s: siteOf(g.現場).名前, t: t.trim() }); }); }); })); return [...o.values()].sort((a, b) => a.k.localeCompare(b.k));
+}
+const 集帯 = ym => `<span class="big">${+ym.slice(5)}月の集計</span><span class="seg" role="group" aria-label="まとめ方">${[...Object.entries(MODE).map(([k, v]) => [k, v[0]]), ["四", "昼・昼残・夜・夜残"]].map(([k, t]) => `<button data-mode="${k}" aria-pressed="${k === (DB.mode === "四" ? "四" : sMode())}">${t}</button>`).join("")}</span><label>現場 <select id="fs"><option value="">全部の現場</option>${DB.現場.map(s => `<option value="${s.id}"${s.id === DB.fs ? " selected" : ""}>${esc(s.名前)}</option>`).join("")}</select></label><label>さがす <input id="q" type="search" lang="ja" autocomplete="off" placeholder="名前・機材・作業内容など" value="${esc(DB.q || "")}" style="width:220px"></label><button class="sub" id="bPrint">印刷</button>`;
+let QT = [];
+function render四() {
+  const ym = DB.day.slice(0, 7), D = monthDays(ym), left = $("yonP")?.scrollLeft || 0, W = 残文(D), E = entries().E; QT = 四表([...E, ...漏れ(E, D)], D); $("info").innerHTML = 集帯(ym);
+  $("body").innerHTML = `<div class="paper wide noprint" id="hits" hidden></div><div class="paper wide sm" id="yonP"><h3>作業員の 昼・昼残・夜・夜残（${DB.fs ? esc(siteOf(DB.fs).名前) : "全部の現場"}　${+ym.slice(0, 4)}年${+ym.slice(5)}月）${QT.length > 1 ? `<button class="sub noprint" data-all="yon">表を全部コピー</button><span class="note noprint" id="yonStat"></span>` : ""}</h3>${QT.length > 1 ? `<div id="yonT"></div><p class="note">昼・夜＝出た日を1と数えます（同じ日に2つの現場へ出ても1）。昼残・夜残＝日報の「残」の欄に書いた時間。名前のある人だけです。「休み」は数えません。現場の用紙に名前が無くても、本人の日報にあれば数えます。</p>` : `<p>この月の日報はまだありません。</p>`}${W.length ? `<p class="note"><b>作業内容に「残業」と書いてある所（この表には入っていません）</b><br>${W.map(x => `${+x.k.slice(8)}日 ${x.sh}　${esc(x.s)}　${esc(x.w)}：${esc(x.t)}`).join("<br>")}</p>` : ""}</div>`;
+  if (QT.length > 1) { const y = sheet("yon" + D.length, () => QT, [{ w: 90, ro: true }, { w: 110, ro: true }, { w: 44, cls: "c", ro: true }, ...D.map(() => ({ w: 27, cls: "c", ro: true })), { w: 44, cls: "r", ro: true }], { stat: "yonStat", apply: null, deco: (r, c) => ({ cls: [{ 見: "hd", 計: "st" }[QT[r]?.t], QT[r]?.夜 && QT[r].t === "行" ? "yr" : "", r === 0 && c > 2 && c < QT[0].v.length - 1 ? wdCls(D[c - 3]) : ""].filter(Boolean).join(" ") }) }); $("yonT").append(y.host); y.g.render(); $("yonP").scrollLeft = left; document.querySelector("[data-all]").onclick = () => copyAll(y.g); }
+  search();
+}
 function renderS() {
+  if (DB.mode === "四") return render四();
   const ym = DB.day.slice(0, 7), X = entries(), E = X.E, mo = sMode(), z = x => x ? r2(x) : "", D = sumTable(X), left = $("sumP")?.scrollLeft || 0, on = Object.values(SG).find(o => o.host.contains(document.activeElement));
-  const Y = {}; E.filter(e => /^誘導員/.test(e.工種)).forEach(e => { const y = Y[e.k] ||= [0, 0, 0, 0, 0, 0]; if (e.sh === "夜") { y[4] += e.n; y[5] += e.z; } else { y[new Date(e.k + "T00:00").getDay() === 0 ? 3 : e.half ? 1 : 0] += e.n; y[2] += e.z; } }); const yk = Object.keys(Y).sort();
-  YT = [{ t: "見", v: ["日", "日勤", "半日", "残業(H)", "休日", "夜間", "夜残業(H)"] }, ...yk.map(k => ({ t: "行", v: [`${+k.slice(8)}日(${WD[new Date(k + "T00:00").getDay()]})`, ...Y[k].map(z)] })), { t: "計", v: ["合計", ...[0, 1, 2, 3, 4, 5].map(i => z(yk.reduce((a, k) => a + Y[k][i], 0)))] }];
-  $("info").innerHTML = `<span class="big">${+ym.slice(5)}月の集計</span><span class="seg" role="group" aria-label="まとめ方">${Object.entries(MODE).map(([k, v]) => `<button data-mode="${k}" aria-pressed="${k === mo}">${v[0]}</button>`).join("")}</span><label>現場 <select id="fs"><option value="">全部の現場</option>${DB.現場.map(s => `<option value="${s.id}"${s.id === DB.fs ? " selected" : ""}>${esc(s.名前)}</option>`).join("")}</select></label><label>さがす <input id="q" type="search" lang="ja" autocomplete="off" placeholder="名前・機材・作業内容など" value="${esc(DB.q || "")}" style="width:220px"></label><button class="sub" id="bPrint">印刷</button>`;
+  YT = 誘表([...E, ...漏れ(E, D)]); const yk = YT.length > 2;
+  $("info").innerHTML = 集帯(ym);
   $("body").innerHTML = `<div class="paper wide noprint" id="hits" hidden></div><div class="paper wide sm" id="sumP"><h3>${MODE[mo][0]}の人数（${DB.fs ? esc(siteOf(DB.fs).名前) : "全部の現場"}　${+ym.slice(0, 4)}年${+ym.slice(5)}月）${E.length ? `<button class="sub noprint" data-all="sum">表を全部コピー</button><span class="note noprint" id="sumStat"></span>` : ""}</h3>${ST.length > 2 ? `<div id="sumT"></div><p class="note">全員の日報から集めています。数字＝昼の人数、「夜」の付いた数字＝夜の人数。同じ人が同じ日に2つの現場に出たときは、現場ごとには1人ずつ、小計・合計では1人と数えます。<span class="noprint noOd"><br>Excel と同じように、セルを選んで打つ・消す・コピー・貼り付けができます。直すと、書いた人の日報も変わります（Ctrl+Z で戻せます）。会社や人の名前を直すと、この月の分が全部変わります。</span>${X.two ? `<br><b>同じ現場・同じ会社を2人以上が書いた所が ${X.two}か所あり、会社の人数は多いほうで数えています。</b>` : ""}</p>` : `<p>この月の日報はまだありません。</p>`}</div>
-    <div class="paper sm"><h3>誘導員の人数${yk.length ? `<button class="sub noprint" data-all="yu">表を全部コピー</button><span class="note noprint" id="yuStat"></span>` : ""}</h3>${yk.length ? `<div id="yuT"></div><p class="note">職種が「誘導員」の人を数えます。昼で4時間以下は半日、日曜の昼は休日に入れます。直すときは上の表か日報で。</p>` : `<p>この月に誘導員はいません。</p>`}</div>`;
+    <div class="paper wide sm" id="yuP"><h3>誘導員の人数（${DB.fs ? esc(siteOf(DB.fs).名前) : "全部の現場"}　${+ym.slice(0, 4)}年${+ym.slice(5)}月）${yk ? `<button class="sub noprint" data-all="yu">表を全部コピー</button><span class="note noprint" id="yuStat"></span>` : ""}</h3>${yk ? `<div id="yuT"></div><p class="note">誘導員の業者の人と、職種が「誘導員」の人を数えます。A＝有資格者。不明＝日報に A・B が書いていない人数。休＝日曜と祝日（土曜は平日に入れています）。昼夜の印なし＝日報に昼・夜の印が無く、昼として数えた人数。うち半日＝昼で4時間以下。</p>` : `<p>この月に誘導員はいません。</p>`}</div>`;
   const deco = rows => (r, c) => ({ cls: ({ 見: "hd", 計: "st" }[rows()[r]?.t] || "") });
   let s = null, y = null;
   if (ST.length > 2) { s = sheet((DB.od ? "od" : "sum") + D.length, () => ST, [{ w: 100 }, { w: 140 }, ...D.map(() => ({ w: 27, cls: "c" })), { w: 40, cls: "r" }, { w: 40, cls: "r" }, { w: 44, cls: "r" }], { stat: "sumStat", apply: DB.od ? null : sumApply, normalize: (c, v) => c < 2 ? v.trim() : readN(v) ? String(showN(readN(v))) : v.trim(), bad: (c, raw, v) => c >= 2 && !readN(v) ? "数字か「夜1」「2夜3」の形で入れてください" : "",
       pick: () => { const q = Object.values(SG).find(o => o.host.contains(document.activeElement)).g.selection(), m = sumNo(q.r, q.c); if (m) toast(m); return !!m; },
       deco: (r, c) => ({ cls: (deco(() => ST)(r, c).cls + (r === 0 && c >= 2 && c < ST[0].v.length - 3 ? " " + wdCls(DB.day.slice(0, 7) + "-" + pad(c - 1)) : "")).trim() }) }); $("sumT").append(s.host); s.g.render(); $("sumP").scrollLeft = left; }
-  if (yk.length) { y = sheet("yu", () => YT, [{ w: 110, ro: true }, ...[0, 1, 2, 3, 4, 5].map(() => ({ w: 90, cls: "r", ro: true }))], { stat: "yuStat", deco: deco(() => YT), apply: null }); $("yuT").append(y.host); y.g.render(); }
+  if (yk) { y = sheet("yu", () => YT, [{ w: 110, ro: true }, { w: 140, ro: true }, { w: 84, ro: true }, ...YT[0].v.slice(3).map((t, i) => ({ w: [...Array(12).fill(0).map((_, j) => j % 3 === 2 ? j > 5 ? 62 : 50 : 40), 40, 64, 44, 56, 92][i], cls: "r", ro: true }))], { stat: "yuStat", deco: deco(() => YT), apply: null }); $("yuT").append(y.host); y.g.render(); }
   document.querySelectorAll("[data-all]").forEach(b => { b.onclick = () => copyAll((b.dataset.all === "sum" ? s : y).g); });
   if (on && on.host.isConnected) on.g.focus();
   search();
@@ -639,10 +690,16 @@ document.addEventListener("click", e => {
   if (d.pick !== undefined) return openHito(gi);
 });
 let W = null;
-function openWho(gi, p) { const g = V.班[gi], h = isHead(p); W = { g, p }; $("whoT").textContent = `作業${gi + 1} の${h ? "会社と人数" : "作業員"}`; $("whoL").textContent = h ? "人数" : "名前"; $("whoDel").textContent = h ? "この会社を消す" : "この人を消す"; $("whoC").value = p.会社; $("whoN").value = h ? comOf(g, p).計 : p.名前; $("whoK").value = p.工種; openDlg($("dWho")); }
+function openWho(gi, p) { const g = V.班[gi], h = isHead(p); W = { g, p }; $("whoT").textContent = `作業${gi + 1} の${h ? "会社と人数" : "作業員"}`; $("whoL").textContent = h ? "人数" : "名前"; $("whoDel").textContent = h ? "この会社を消す" : "この人を消す"; $("whoC").value = p.会社; $("whoN").value = h ? comOf(g, p).計 : p.名前; $("whoK").value = p.工種; const y = W.y = h && is誘業(p.会社); $("whoAB").hidden = !y; if (y) { const L = coms(g).filter(x => x.h.会社 === p.会社), un = r => L.filter(x => 誘区(x.h.工種) === r).reduce((a, x) => a + ninOf(x.h.名前), 0); $("whoN").value = L.reduce((a, x) => a + x.計, 0); $("whoA").value = un("A") || ""; $("whoB").value = un("B") || ""; if (誘区(p.工種)) $("whoK").value = "誘導員"; } openDlg($("dWho")); }
+function put誘(g, p, c, n, a, b, k) {   // 誘導員の会社：名前を書いていない人数を A・B・区分なしの行に分ける。戻り値＝できない理由
+  const L = coms(g).filter(x => x.h.会社 === p.会社), N = L.flatMap(x => x.n), un = n - N.length; if (un < 0) return `名前が ${N.length}人書いてあります。減らすときは名前を消してください`; if (a + b > un) return `A と B の合計が、${N.length ? "名前の無い" : ""}人数（${un}名）より多くなっています`;
+  const at = g.人.indexOf(L[0].h), t = L.map(x => x.h).find(x => x.名前) || p, mk = (q, m) => P(c, m ? m + "名" : "", q, t.始 || g.始, t.終 || g.終, m ? t.残 : ""), rest = un - a - b, H = [[k, rest], ["誘導員A", a], ["誘導員B", b]].filter(([, m], i) => m || (!i && (N.length || !un))).map(x => mk(...x)); N.forEach(q => { q.会社 = c; });
+  L.forEach(x => delCom(g, x.h)); g.人.splice(at, 0, H[0], ...N, ...H.slice(1)); return "";
+}
 $("dWho").addEventListener("click", e => { const b = e.target.closest("button"); if (!b || !W) return; const { g, p } = W, h = isHead(p), c = $("whoC").value.trim(), n = $("whoN").value.normalize("NFKC").replace(/\s+/g, " ").trim();
   if (b.id === "whoDel") { mark(); if (h) delCom(g, p); else delName(g, p); }
   else if (b.id === "whoOk") { const k = readC(n).数; if (h ? k == null : !n || k != null) return toast(h ? "人数は数字で入れてください" : "名前を入れてください（人数は会社の行に書きます）");
+    if (W.y && h && is誘業(c)) { const [a, b2] = ["whoA", "whoB"].map(i => { const v = $(i).value.trim(); return v ? readC(v).数 : 0; }); if (a == null || b2 == null) return toast("A・B の人数は数字で入れてください"); mark(); const m = put誘(g, p, c, k, a, b2, $("whoK").value.trim()); if (m) { undo.pop(); return toast(m); } $("dWho").close(); save(); render(); return; }
     mark(); if (h) { if (!setTotal(g, p, k)) { undo.pop(); return; } const x = comOf(g, p); [p, ...x.n].forEach(q => { q.会社 = c; }); }
     else { p.名前 = n; if (c !== p.会社) { const o = coms(g).find(x => x.n.includes(p)); g.人.splice(g.人.indexOf(p), 1); if (o.計 === 1) delCom(g, o.h); p.会社 = c; g.人 = norm([...g.人, p], g); } }
     p.工種 = $("whoK").value.trim(); } else return;
