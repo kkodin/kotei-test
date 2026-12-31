@@ -78,21 +78,41 @@ const OD = (() => {
     const addF = (w, k, f, id) => { const d = at(w, k); if (f.天気) d.天気 = f.天気; if (f.気温 !== "" && f.気温 != null) 温[id + "|" + k] = f.気温; d.班.push(...detail(f, id)); 詳.add(id + "|" + k); };
     /* 現場名のうしろに「雨天中止」などが付いた行先（コード無し）は、元の現場へまとめ、中止の文字は作業内容の頭に出す（2027-01-01 利用者の指示。元の日報は変えない）。元の現場が1つに決まらないときは、そのまま */
     const 行先 = 個.flatMap(o => Object.values(o.日 || {}).flatMap(d => (d.行 || []).filter(r => r.コード && r.行先).map(r => [nk(r.行先), r])));
-    const 別 = new Map(), 中止 = r => { const m = !r.コード && String(r.行先 || "").trim().match(/^(.+?)\s*[（(]?\s*((?:午前|午後)?(?:より|から)?(?:雨天|荒天|強風|降雪)(?:の?(?:為|ため))?(?:中止|休工|順延|延期))\s*[）)]?$/); if (!m || nk(m[1]).length < 2) return r;
+    /* 行先に作業の名前が書いてあるものを、正しい現場の日報にする（2027-01-01 利用者の指示。番号の無い行先だけ。会社名と同じく、名前の代わりに番号で持つ） */
+    const 現誤 = { "49f2cf77": "a9aedee" }, 現直 = r => { const q = !r.コード && 現誤[番(r.行先)], e = q && 行先.find(x => 番(x[0]) === q)?.[1]; return e ? { ...r, 行先: e.行先, コード: e.コード } : r; };
+    const 別 = new Map(), 中止 = r => { r = 現直(r); const m = !r.コード && String(r.行先 || "").trim().match(/^(.+?)\s*[（(]?\s*((?:午前|午後)?(?:より|から)?(?:雨天|荒天|強風|降雪)(?:の?(?:為|ため))?(?:中止|休工|順延|延期))\s*[）)]?$/); if (!m || nk(m[1]).length < 2) return r;
       const b = nk(m[1]), 同 = 行先.filter(x => x[0] === b), L = 同.length ? 同 : 行先.filter(x => x[0].startsWith(b)); if (new Set(L.map(x => x[1].コード)).size !== 1) return r; const e = L[0][1]; 別.set(m[1], "n" + nk(e.行先)); const o = { ...r, 行先: e.行先, コード: e.コード };
       if (has(r.書式)) o.書式 = { ...r.書式, 備考: [m[2], tx(r.書式.備考).trim()].filter(Boolean).join("\n") }; else o.作業行 = [{ 予定: "", 報告: m[2] }, ...((r.作業行 || []).length ? r.作業行 : [{ 予定: "", 報告: r.作業 }])]; return o; };
-    個.forEach(o => { const w = String(o.名前).trim(); Object.entries(o.日 || {}).forEach(([k, d]) => (d.行 || []).forEach(r => { r = 中止(r); const id = site(r.行先, r.コード); if (has(r.書式)) addF(w, k, r.書式, id); else at(w, k).班.push(simple(r, w, id)); })); });
+    /* 配置表の本社の欄（青枠）：「本社内勤」だけなら本社、「本社内勤（現場名」なら、その日の本社の行をその現場の日報にする（2027-01-01 利用者の決まり。元の日報は変えない）。
+       作業内容は日報に書いてあればそのまま、無ければ「内勤」。現場名でないもの（段取り・打合せ など）と、現場が1つに決まらないものは本社のまま。赤枠は休み */
+    const hk = v => nk(v).replace(/[ヶケが]/g, "ケ").replace(/[一二三四五六七八九](?=丁目)/g, c => "一二三四五六七八九".indexOf(c) + 1), 丸 = v => hk(v).replace(/[()]/g, ""), 配日 = {}, 配名 = new Map(), 日名 = new Map(), 内 = new Map(), 本行 = new Set(), 始日 = 個.flatMap(o => Object.keys(o.日 || {})).sort()[0] || "";
+    個.forEach(o => Object.values(o.日 || {}).forEach(d => (d.行 || []).forEach(r => { r = 中止(r); const q = 丸(r.行先); if (q && !/^(本社|機材センター|休み)$/.test(q) && !日名.get(q)?.コード) 日名.set(q, { 名: r.行先, コード: r.コード }); })));
+    files.filter(([k]) => k.startsWith("配置表/")).sort((a, b) => a[0].localeCompare(b[0])).forEach(([, o]) => Object.entries(o).forEach(([k, v]) => { if (v?.data && k >= 始日) 配日[k] = v.data; }));
+    Object.values(配日).forEach(d => [...(d.現場 || []), ...(d.外注 || [])].forEach(r => { const q = 丸(r.現場名); if (q && !配名.get(q)?.コード) 配名.set(q, { 名: String(r.現場名).trim(), コード: r.現場コード || "" }); }));
+    const 内先 = (t, k) => { const m = nk(t).match(/^本社(?:内勤)?(.*)$/), x = 丸(m ? m[1] : t); if (!x || (!m && !日名.has(x) && !配名.has(x))) return null; if (日名.has(x)) return { ...日名.get(x), 記: x };
+      let L = [...日名.keys()].filter(q => q.startsWith(x)); if (!L.length && x.length > 3) L = [...日名.keys()].filter(q => q.includes(x)); const 一 = L.length === 1; if (L.length > 1) { const 今 = new Set([...(配日[k].現場 || []), ...(配日[k].外注 || [])].map(r => 丸(r.現場名))); L = L.filter(q => 今.has(q)); }
+      if (L.length !== 1) return 配名.has(x) ? { ...配名.get(x), 記: x } : null; const s = 日名.get(L[0]); if (一) 別.set(x, "n" + nk(s.名)); return { ...s, 記: x }; };
+    Object.entries(配日).forEach(([k, d]) => (d.本社 || []).forEach(p => { const n = nk(person(p.氏名)), q = n + "|" + k; if (p.枠 === "赤" || !full.has(n) || 内.has(q)) return; const s = 内先(p.記載, k); if (s) 内.set(q, s); }));
+    個.forEach(o => Object.entries(o.日 || {}).forEach(([k, d]) => { if ((d.行 || []).some(r => nk(r.行先) === "本社" && r.本人 !== false)) 本行.add(nk(person(o.名前, true)) + "|" + k); }));
+    const 内行 = (r, w, k) => { const 本 = nk(r.行先) === "本社", form = has(r.書式), own = r.本人 === false ? "" : person(w, true), N = [...new Set((form ? rowsOf(r.書式).map(q => q[0]).filter(n => n && !isNin(n)) : [own, ...(r.人 || []), ...(r.同行 || [])]).map(n => person(n)).filter(Boolean))], 先 = N.map(n => 内.get(nk(n) + "|" + k)), s = 先[0];
+      const W = (r.作業行 || []).length ? r.作業行.flatMap(x => [x.予定, x.報告]) : [r.作業], 空 = !form && W.every(x => !nk(x) || (s && 丸(x) === s.記));
+      if (本 && s && 先.every(x => x && x.名 === s.名)) return { ...r, 行先: s.名, コード: s.コード, 内: true, ...(空 ? { 作業: "内勤", 作業行: [] } : {}) };
+      if (本) { const 抜 = N.filter((n, i) => 先[i] && n !== own && 本行.has(nk(n) + "|" + k)); return 抜.length ? { ...r, 抜 } : r; }   // 何人かをまとめた本社の用紙からは、現場へ移した人だけを外す
+      return s && N.length === 1 && 空 && 丸(r.行先) === 丸(s.名) ? { ...r, 内: true, 作業: "内勤", 作業行: [] } : r; };
+    個.forEach(o => { const w = String(o.名前).trim(); Object.entries(o.日 || {}).forEach(([k, d]) => (d.行 || []).forEach(r => { r = 内行(中止(r), w, k); const id = site(r.行先, r.コード), D = at(w, k), i = D.班.length; if (has(r.書式)) addF(w, k, r.書式, id); else D.班.push(simple(r, w, id)); D.班.slice(i).forEach(g => { if (r.内) g.内 = true; if (r.抜) g.抜 = r.抜; }); })); });
     const 個詳 = new Set(詳); 常.forEach(o => { const id = o.現場 && code.get(o.現場.id); Object.entries(o.現場?.日 || {}).forEach(([k, f]) => { if (has(f) && !個詳.has(id + "|" + k)) addF((f.担当者 && person(f.担当者)) || "（記入者なし）", k, f, id); }); });
     const 昼夜 = new Map(); B.forEach((D, w) => { const n = person(w, true); if (n) D.forEach((d, k) => d.班.forEach(g => { const q = n + "|" + k + "|" + g.現場; 昼夜.set(q, (昼夜.get(q) || "") + g.昼夜); })); });   // 本人の日報に書いてある昼夜
-    B.forEach((D, w) => D.forEach((d, k) => d.班.forEach(g => { if (g.詳) return; const L = g.人.filter(p => p.会社 === SELF && p.名前 !== person(w, true) && 昼夜.has(p.名前 + "|" + k + "|" + g.現場) && !昼夜.get(p.名前 + "|" + k + "|" + g.現場).includes(g.昼夜)).map(p => p.名前); if (L.length) g.抜 = L; })));   // 同行者に書いてあっても、本人の昼夜が違えば現場別・集計ではここに数えない
+    B.forEach((D, w) => D.forEach((d, k) => d.班.forEach(g => { if (g.詳) return; const L = g.人.filter(p => p.会社 === SELF && p.名前 !== person(w, true) && 昼夜.has(p.名前 + "|" + k + "|" + g.現場) && !昼夜.get(p.名前 + "|" + k + "|" + g.現場).includes(g.昼夜)).map(p => p.名前); if (L.length) g.抜 = [...(g.抜 || []), ...L]; })));   // 同行者に書いてあっても、本人の昼夜が違えば現場別・集計ではここに数えない
+    const 詳人 = new Set(); B.forEach(D => D.forEach((d, k) => d.班.forEach(g => { if (g.詳) g.人.forEach(p => 詳人.add([g.現場, k, p.名前].join("|"))); })));
     const 日報 = {}; [...B].sort((a, b) => full.has(nk(b[0])) - full.has(nk(a[0])) || a[0].localeCompare(b[0], "ja")).forEach(([w, D]) => { const o = {}; D.forEach((d, k) => {
       d.班 = d.班.filter(g => { if (g.詳) return true; const F = d.班.filter(x => x.詳 && x.現場 === g.現場); if (!F.length) return true;   // 自分が用紙でも書いた現場は、短い記録に用紙に無いことがあるときだけ「工事日報の記録」として並べる
         const T = nk(F.map(x => x.予定 + x.報告 + x.人.map(q => q.会社 + q.名前) + x.機.map(m => m.名)).join("")), more = [...(g.予定 + "\n" + g.報告).split("\n"), ...g.人.map(q => isNin(q.名前) ? "" : q.名前), ...g.機.map(m => m.名)].some(x => x && !T.includes(nk(x))); if (more) { if (F.some(x => x.昼夜 === g.昼夜)) g.添 = true; else g.場所 = "（工事日報の記録）" + g.場所; } return more; });
       d.班 = d.班.filter((g, i) => g.詳 || g.予定 || g.報告 || g.場所 || g.機.length || !d.班.some((x, j) => j !== i && !x.詳 && x.現場 === g.現場 && x.昼夜 === g.昼夜 && (x.予定 || x.報告) && g.人.every(p => x.人.some(q => q.会社 === p.会社 && q.名前 === p.名前))));   // 中身の無い、同じ現場の行は出さない
-      d.班.forEach((g, i) => { g.id = i + 1; if (!g.詳 && 詳.has(g.現場 + "|" + k)) g.影 = true; }); if (d.班.length) o[k] = pack(d); }); if (Object.keys(o).length) 日報[w] = o; });
+      d.班.forEach((g, i) => { g.id = i + 1; if (!g.詳 && 詳.has(g.現場 + "|" + k) && !(g.内 && g.人.some(p => p.会社 === SELF && !詳人.has([g.現場, k, p.名前].join("|"))))) g.影 = true; });   // 内勤の人は、用紙に名前が無ければ用紙と並べて出す
+      if (d.班.length) o[k] = pack(d); }); if (Object.keys(o).length) 日報[w] = o; });
     const last = {}; Object.values(日報).forEach(D => Object.entries(D).forEach(([k, d]) => d.班.forEach(g => { if (!last[g.現場] || last[g.現場] < k) last[g.現場] = k; })));
     /* 配置表 → 日ごとの {場: 現場の行, 他: 本社・機材センター・休み} */
-    const hk = v => nk(v).replace(/[ヶケが]/g, "ケ").replace(/[一二三四五六七八九](?=丁目)/g, c => "一二三四五六七八九".indexOf(c) + 1), K1 = new Map(), K2 = new Map(), 入 = (m, k, id) => m.set(k, m.has(k) && m.get(k) !== id ? "" : id);
+    const K1 = new Map(), K2 = new Map(), 入 = (m, k, id) => m.set(k, m.has(k) && m.get(k) !== id ? "" : id);
     S.forEach(s => { 入(K1, hk(s.名前).replace(/[()]/g, ""), s.id); 入(K2, hk(s.名前).replace(/\(.*?\)/g, ""), s.id); });
     別.forEach((id, n) => { if (!K1.has(hk(n))) K1.set(hk(n), id); });   // 中止の付いた名前をまとめたときの短い名前。配置表に同じ短い名前があれば、同じ現場にする
     const 場id = n => K1.get(hk(n).replace(/[()]/g, "")) || K2.get(hk(n).replace(/\(.*?\)/g, "")) || "h:" + String(n).trim(), 配 = {}, 初 = Object.values(日報).flatMap(D => Object.keys(D)).sort()[0] || "", 黄 = new Map(), 候 = new Map();
@@ -105,8 +125,10 @@ const OD = (() => {
       (d.外注 || []).forEach(r => { if (!nk(r.現場名) || (r.取りやめ && !r.担当が行った)) return; const x = at(r, 夜(r.昼夜)); if (r.取りやめ) return; const c = 社名(tx(r.業者)); if (!c) return; const y = x.外.find(z => z[0] === c), n = Number(r.員数) || 0; if (y) y[1] = Math.max(y[1], n); else x.外.push([c, n]); });
       const L = [...m.values()].filter(x => { const y = [...m.values()].filter(z => z !== x && z.id === x.id && z.担 === x.担); return x.人.length || x.外.length || x.内容 || !y.some(z => z.人.length || z.外.length || z.内容); });   // 昼夜の両方にあって片方が空なら、空のほうは出さない
       m.forEach(x => { if (x.行) L.filter(z => z.id === x.id && z.担 === x.担).slice(0, L.includes(x) ? 0 : 1).forEach(z => { z.行 = true; }); });
-      const 休 = (d.休み || []).flat().map(n => person(n)).filter(n => full.has(nk(n))), 機 = d.機材センター || {};
-      配[k] = { 場: L, 他: [{ id: 場id("本社"), 人: (d.本社 || []).map(p => person(p.氏名)) }, { id: 場id("機材センター"), 人: (機.人 || []).map(p => person(p.氏名)), 内容: tx(機.作業内容).trim(), 全: true }, { id: 場id("休み"), 人: 休 }] }; });
+      const 休 = (d.休み || []).flat().map(n => person(n)).filter(n => full.has(nk(n))), 機 = d.機材センター || {}, 本 = [];
+      (d.本社 || []).forEach(p => { const n = person(p.氏名); if (!full.has(nk(n))) return; if (p.枠 === "赤") { if (!休.includes(n)) 休.push(n); return; } const s = 内.get(nk(n) + "|" + k); if (!s) { 本.push(n); return; }
+        if (日報[n]?.[k]) return; const id = 場id(s.名), x = L.find(z => z.id === id && z.昼夜 === "昼"); if (!x) L.push({ id, 担: "", 行: false, 昼夜: "昼", 人: [n], 外: [], 内容: "内勤" }); else if (!x.人.includes(n)) x.人.push(n); });   // 日報がまだ無い人は、配置表の行先として現場に出す
+      配[k] = { 場: L, 他: [{ id: 場id("本社"), 人: 本 }, { id: 場id("機材センター"), 人: (機.人 || []).map(p => person(p.氏名)), 内容: tx(機.作業内容).trim(), 全: true }, { id: 場id("休み"), 人: 休 }] }; });
     return { 日報, 配, 現場: [...S.values()].filter(s => last[s.id]).sort((a, b) => last[b.id].localeCompare(last[a.id]) || a.名前.localeCompare(b.名前, "ja")), 気温: 温 };
   }
   function show(first) {

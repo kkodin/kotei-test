@@ -233,6 +233,7 @@ function render() {
   document.querySelectorAll("[name=mi]").forEach(r => { r.checked = r.value === DB.view; }); $("lMe").hidden = DB.view !== "f"; $("lSid").hidden = DB.view !== "j";
   document.querySelectorAll("header [data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === DB.view));
   renderDays();
+  if (V?.本 && DB.view === "f") load();
   if (DB.view === "j") renderJ(); else if (DB.view === "s") renderS(); else renderF();
   if (DB.od) { $("body").querySelectorAll("input,textarea").forEach(x => { x.readOnly = true; }); $("body").querySelectorAll("select").forEach(x => { x.disabled = true; }); }   // 見るだけ
   $("body").scrollTop = top; $("body").scrollLeft = left;
@@ -254,7 +255,7 @@ function renderF() {
   document.querySelectorAll("tbody.han").forEach(el => { keep(el); fit(el); }); filler(); derive();
 }
 /* 日報が無い日も用紙は空のまま出し（2027-01-01 利用者の指示）、上の帯で知らせる */
-const 記入 = v => v.配 ? "（配置表）" : !v.名 ? DB.me : v.名[0] + (v.名.length > 1 ? ` ほか${v.名.length - 1}名` : "");   // 用紙の記入者。ほかの人の日報を出しているときは、書いた人
+const 記入 = v => v.配 ? "（配置表）" : !v.名 ? v.本 ? "" : DB.me : v.名[0] + (v.名.length > 1 ? ` ほか${v.名.length - 1}名` : "");   // 用紙の記入者。ほかの人の日報を出しているときは、書いた人
 const none = t => `<b class="nai0">${t}はありません</b>${DB.od ? `<button class="sub" data-near="-1">◀ 前の日報へ</button><button class="sub" data-near="1">次の日報へ ▶</button>` : ""}`;
 function block(g, gi) {
   const n = needRows(g);
@@ -341,7 +342,7 @@ function sheets(k, d) {
 }
 let MONTH = false;
 function buildPrint() {
-  document.body.classList.toggle("pd", DB.view === "f"); if (DB.view !== "f") return 0;
+  const 本 = is本(); document.body.classList.toggle("pd", DB.view === "f" || 本); if (本) { $("print").innerHTML = sheets(DB.day, pack(honV(DB.day))); return 1; } if (DB.view !== "f") return 0;
   const D = DB.od ? { ...named(), ...mine() } : mine(), days = MONTH ? monthDays(DB.day.slice(0, 7)).filter(k => D[k]) : [DB.day];
   $("print").innerHTML = days.map(k => sheets(k, DB.od ? pack(dayV(k)) : D[k] || pack(V))).join(""); return days.length;
 }
@@ -592,8 +593,18 @@ function renderZen() {
     <p class="zn"><span class="iku">担当</span>＝現場に行った　<span class="inai">担当</span>＝行っていない（人数に入れない）${L.some(r => r.配) ? "　※＝日報が無く、配置表から" : ""}</p></div>`;
 }
 const zenSeg = () => `<span class="seg" role="group" aria-label="現場の数">${[["", "1つの現場"], ["1", "この日の全現場"]].map(([v, t]) => `<button data-zen="${v}" aria-pressed="${!!DB.zen === !!v}">${t}</button>`).join("")}</span>`;
+/* 本社だけは、現場別でも記入者別と同じ「工事日誌」の形で出す（2027-01-01 利用者の決まり。OneDrive の日報だけ）。現場＝本社、1人の日報ごとに1つの作業 */
+const is本 = () => !!DB.od && DB.view === "j" && !DB.zen && siteOf(DB.sid).名前 === "本社";
+function honV(k) {
+  const 班 = onSite(DB.sid, k).map((g, i) => ({ ...g, id: i + 1 })), 天気 = Object.values(DB.日報).map(D => D[k]).filter(d => d && d.班.some(g => g.現場 === DB.sid && !g.影)).map(d => d.天気).find(Boolean) || "";
+  return { 天気, 班, 本: true, ...(班.length ? { 名: [...new Set(班.flatMap(書いた))] } : {}) };
+}
+function renderHon() {
+  V = honV(DB.day); renderF(); const n = new Set(V.班.flatMap(g => g.人.filter(p => p.名前 && !isNin(p.名前)).map(p => p.名前))).size;
+  $("info").innerHTML = `<span class="big">${dayBtn(jp(DB.day))}</span><button class="sub" data-step="-1" title="Alt+PageUp">◀ 前の日</button><button class="sub" data-step="1" title="Alt+PageDown">次の日 ▶</button>${zenSeg()}${V.班.length ? `<b>本社 ${n}名</b>` : none("この日の本社の日報")}<span class="note">配置表で「本社内勤（現場名）」の人は、その現場の日報に出ます</span><button class="sub" id="bPrint">印刷</button>`;
+}
 function renderJ() {
-  if (DB.zen) return renderZen();
+  if (DB.zen) return renderZen(); if (is本()) return renderHon();
   const all = onSite(DB.sid, DB.day), gs = DB.jo ? all.filter(g => isJou(g)) : all, R = jouRows(gs, DB.手人工[jKey()] || {}), sum = R.reduce((a, r) => a + +r.人工, 0), z = R.reduce((a, r) => a + r.残計 * ninOf(r.名前), 0), 影 = [...new Set(Object.entries(DB.日報).flatMap(([w, D]) => D[DB.day] ? unpack(D[DB.day]).班.filter(g => g.影 && g.現場 === DB.sid).flatMap(g => g.人.map(p => p.名前 && !isNin(p.名前) ? p.名前 : "")) : []))].filter(n => n && !gs.some(g => g.人.some(p => p.名前 === n))), 影外 = (() => { const now = c => R.filter(r => r.会社 === c).reduce((a, r) => a + ninOf(r.名前), 0), m = new Map(); Object.values(DB.日報).forEach(D => D[DB.day] && unpack(D[DB.day]).班.filter(g => g.影 && g.現場 === DB.sid).forEach(g => coms(g).forEach(x => { const c = x.h.会社; if (c && c !== SELF) m.set(c, Math.max(m.get(c) || 0, x.計)); }))); return [...m].filter(([c, n]) => n > now(c)).map(([c, n]) => `${c} ${n}名（この用紙では${now(c)}名）`); })(), 天 = Object.values(DB.日報).map(D => D[DB.day]).filter(d => d && d.班.some(g => g.現場 === DB.sid && !g.影)).map(d => d.天気).find(Boolean) || "";
   $("info").innerHTML = `<span class="big">${dayBtn(jp(DB.day))}</span><button class="sub" data-step="-1" title="Alt+PageUp">◀ 前の日</button><button class="sub" data-step="1" title="Alt+PageDown">次の日 ▶</button>${zenSeg()}<label><input type="checkbox" id="jo" ${DB.jo ? "checked" : ""}> 常用の作業だけ</label><span class="note">全員の日報から、この現場の分を集めています。${DB.od ? "" : "内容は書いた人の日報で直します（元請業者・気温はここで書けます）"}</span>${gs.length ? "" : none(DB.jo ? "この日の常用の作業" : "この日の日報")}<button class="sub" id="bPrint">印刷</button>`;
   $("body").innerHTML = `${joyoHTML(gs, R, 天)}
