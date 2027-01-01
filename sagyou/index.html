@@ -52,6 +52,10 @@ main { flex:1; min-height:0; overflow:auto; padding:12px; }
 /* 工事日誌の用紙。左のページと右のページを横に並べる */
 .nis { border-collapse:separate; border-spacing:0; table-layout:fixed; width:100%; min-width:1240px; max-width:1560px; margin:0 auto 24px; font-size:13px; }
 .nis td,.nis th { height:var(--row); padding:0; border:0 solid var(--hair); border-width:0 1px 1px 0; background:#fff; font-weight:normal; }
+#hWx { display:flex; align-items:center; flex:1; min-width:0; min-height:24px; margin-left:4px; padding:0 3px; background:transparent; color:#111; border:0; font:inherit; cursor:pointer; } #hWx span { flex:1; min-width:0; text-align:center; white-space:nowrap; } #hWx i { flex:none; font-style:normal; font-size:10px; color:#555; } #hWx:hover { background:#eef6f0; } .wxT { margin-left:6px; }
+#dWx { width:min(440px,94vw); } .wxPick { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; } .wxPick button { position:relative; min-height:48px; font-size:17px; padding:0; } .wxPick button[aria-pressed=true] { background:#1f5f99; color:#fff; border-color:#1f5f99; } .wxPick small { position:absolute; top:2px; right:5px; font-size:11px; }
+.wxOrder { display:flex; flex-wrap:wrap; gap:6px; min-height:44px; align-items:center; } .wxc { display:inline-flex; align-items:center; border:1px solid #9bb3cc; border-radius:6px; background:#eef4fa; touch-action:none; user-select:none; -webkit-user-select:none; } .wxc b { padding:8px 4px; cursor:grab; } .wxc button { padding:8px 7px; background:transparent; color:#1f5f99; border:0; font-size:12px; } .wxc button:disabled { opacity:.25; } .wxc.drag { background:#ffe9b8; border-color:#d59a1c; } .wxNow { margin:8px 0 0; }
+.kiS { position:relative; display:inline-flex; align-items:center; gap:2px; min-height:24px; margin-left:4px; padding:0 1px; border-radius:4px; } .kiS:hover { background:#eef6f0; } .kiS:focus-within { outline:2px solid var(--ink); } .kiS i { font-style:normal; font-size:10px; color:#555; } .kiS select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; pointer-events:auto; font-size:16px; } @media print { .kiS i { display:none; } }
 .nis .tool { background:transparent; border:0; vertical-align:top; padding:0 6px 4px 0; }
 .nis .l1 { border-left:1px solid var(--ink); }
 .nis .r1 { border-right:1px solid var(--ink); }
@@ -214,7 +218,7 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 </head>
 <body>
 <header>
-  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/01 20:52</span>
+  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/01 21:12</span>
   <span class="mi" role="radiogroup" aria-label="日報の見かた"><label><input type="radio" name="mi" value="f"> 記入者別</label><label><input type="radio" name="mi" value="j"> 現場別</label></span>
   <label id="lMe">記入者 <select id="me"></select></label><label id="lSid">現場 <select id="sid"></select></label>
   <span class="tabs"><button data-view="s">月の集計・さがす</button></span>
@@ -244,21 +248,22 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
   <div class="yj"><span id="yotMoto" role="group" aria-label="どの表から取り込むか"></span><select id="yotG" aria-label="取り込む現場"></select></div>
   <div class="y2"><div class="yl1"><div class="yn"><button class="sub" data-nen="-1" aria-label="前の年">◀</button><b id="yotY"></b><button class="sub" data-nen="1" aria-label="次の年">▶</button><button class="sub" data-zd="未">まだの日を全部</button><button class="sub" data-zd="無">選んだ日を外す</button></div><div id="yotC"></div><p class="note"><span class="lgd aru">1</span> まだ <span class="lgd aru han0">1</span> 一部だけ <span class="lgd zumi">1</span> 入っている　なぞる・Shift＋押すで続けて選べます</p></div>
   <div class="yr"><div class="seg" id="yotTab" role="group" aria-label="見かた"></div><div id="yotZ"><button class="sub" data-zen2="1" title="橙（重なっているかもしれないもの）には付けません">全部に印を付ける</button><button class="sub" data-zen2="0">全部外す</button><small><span class="nitac">橙</span>は重なっているかもしれないもの</small></div><div id="yotL"></div></div></div></div></dialog>
+<dialog id="dWx" aria-labelledby="wxT"><div class="dh"><span aria-hidden="true">⠿</span><b id="wxT">天気</b><button class="sub" id="wxClr">空にする</button><button id="wxOk">決める</button><button class="sub" data-close>やめる</button></div><div class="db"><p class="note">いくつでも選べます。押した順に並びます。</p><div class="wxPick" id="wxPick"></div><p class="note">順番（つまんで動かすか、◀▶）</p><div class="wxOrder" id="wxOrder"></div><p class="wxNow">日報に入る字：<b id="wxNow"></b></p></div></dialog>
 <dialog id="dYas" aria-labelledby="yasT"><div class="dh"><span aria-hidden="true">⠿</span><b id="yasT">休みにする</b><button class="sub" data-close>やめる</button></div><div class="db"><div class="chips"><button data-yasu="有給">有給</button><button data-yasu="明け休み">明け休み</button></div><label class="f"><span>その他</span><input id="yasuT" lang="ja" autocomplete="off" placeholder="代休・忌引 など"></label><button class="sub" data-yasu="">その他で決める</button></div></dialog>
 <div id="toast" role="status"></div>
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202701012052"></script>
-<script src="../common/auth.js?v=202701012052"></script>
-<script src="../common/apps.js?v=202701012052"></script>
-<script src="../common/master.js?v=202701012052"></script>
-<script src="../common/appmenu.js?v=202701012052"></script>
-<script src="grid.js?v=202701012052"></script>
-<script src="yotei.js?v=202701012052"></script>
-<script src="naosu.js?v=202701012052"></script>
-<script src="app.js?v=202701012052"></script>
-<script src="kouho.js?v=202701012052"></script>
-<script src="torikomi.js?v=202701012052"></script>
-<script src="kaku.js?v=202701012052"></script>
-<script src="onedrive.js?v=202701012052"></script>
+<script src="../common/config.js?v=202701012112"></script>
+<script src="../common/auth.js?v=202701012112"></script>
+<script src="../common/apps.js?v=202701012112"></script>
+<script src="../common/master.js?v=202701012112"></script>
+<script src="../common/appmenu.js?v=202701012112"></script>
+<script src="grid.js?v=202701012112"></script>
+<script src="yotei.js?v=202701012112"></script>
+<script src="naosu.js?v=202701012112"></script>
+<script src="app.js?v=202701012112"></script>
+<script src="kouho.js?v=202701012112"></script>
+<script src="torikomi.js?v=202701012112"></script>
+<script src="kaku.js?v=202701012112"></script>
+<script src="onedrive.js?v=202701012112"></script>
 </body>
 </html>

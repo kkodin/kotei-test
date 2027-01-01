@@ -14,7 +14,7 @@ const TORI = (() => {
     const id = "n" + n.normalize("NFKC").replace(/\s/g, ""); DB.他現場.push({ id, 名前: n, コード: o.コード, 期間: [], 元請: "" }); return id;
   }
   /* 配置表にまだ無い日は、前の45日に行った・担当した現場を「自分の現場」とみる */
-  function 私の現場(k) { const a = addDay(k, -45), out = new Set(), me = DB.me; Object.entries(DB.配 || {}).forEach(([d, H]) => { if (d >= a && d <= k) H.場.forEach(r => { if (r.担 === me || r.人.includes(me)) out.add(r.id); }); }); Object.entries(mine()).forEach(([d, v]) => { if (d >= a && d <= k) v.班.forEach(g => out.add(g.現場)); }); return out; }
+  function 私の現場(k) { const a = addDay(k, -45), out = new Set(), me = DB.me; Object.entries(DB.配 || {}).forEach(([d, H]) => { if (d >= a && d <= k) H.場.forEach(r => { if (r.担 === me || r.人.includes(me)) out.add(r.id); }); }); Object.entries(自日()).forEach(([d, v]) => { if (d >= a && d <= k) v.班.forEach(g => out.add(g.現場)); }); return out; }
   function 日予定(k, 私現) {
     const me = DB.me, out = new Map(), 班 = KAKU.班の(k), at = (id, 昼夜) => { const q = id + "|" + 昼夜; if (!out.has(q)) out.set(q, { no: ++番, k, id, 昼夜, 品: [], 私: false }); return out.get(q); };
     const 足 = (x, 元, 種, 値, more = {}) => { if (種 === "外注") 値 = 替("業者", 値); if (種 === "人") 値 = 替("作業員", 値); const o = x.品.find(a => a.種 === 種 && z(a.値 + (a.規格 || "")) === z(値 + (more.規格 || ""))); if (o) { if (!o.元.includes(元)) o.元.push(元); if (more.数) o.数 = Math.max(o.数 || 0, more.数); if (種 === "外注") o.工 = o.工 && more.工 ? [...o.工, ...more.工] : null; } else x.品.push({ no: ++番, 元: [元], 種, 値, 工: 種 === "作業" ? [工種(値)] : null, ...more }); };

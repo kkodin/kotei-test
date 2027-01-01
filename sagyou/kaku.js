@@ -52,8 +52,10 @@ const KAKU = (() => {
   /* ---- 開く ---- */
   const can = () => !!DB.ready && DB.view === "f" && !!me() && z(DB.me) === z(me()) && OD.読済(DB.day);
   function open(k) {
-    const d = OD.myFile(k).日?.[k] || {}, R = d.行 || [], V = { 天気: d.天気 || R.map(r => r.書式?.天気).find(Boolean) || "", 班: R.flatMap(r => toG(r, k)), 書: true, 取: d.取りやめ || [] };
-    V.班.forEach((g, i) => { g.id = i + 1; g.人 = norm(g.人, g); }); B = { k, w: DB.me, 天気: V.天気, 班: J(V.班), 行: J(R), 触: new Map(), 足: new Set() }; 番 = uid(); return V;
+    const d = OD.myFile(k).日?.[k] || {}, 他 = new Set(), 組 = (d.行 || []).filter(r => !OD.取込済(r, d.行)).map(r => [r, toG(r, k)]).filter(([r, L]) => { if (r.作成 || !L.every(g => 他人の(g, DB.me, k))) return true; L.forEach(g => 他.add(g.現場)); return false; });   // ほかの人の現場は出さない。B にも入れないので、保存しても元の行はそのまま
+    const R = 組.map(x => x[0]), V = { 天気: d.天気 || R.map(r => r.書式?.天気).find(Boolean) || "", 班: 組.flatMap(x => x[1]), 書: true, 取: d.取りやめ || [], 他: [...他] };
+    組.forEach(([, L]) => { const g = L[0], 元 = { 人: J(g.人), 予定: g.予定, 報告: g.報告 }; if (OD.整(g, L.length > 1 ? L.flatMap(x => x.人) : g.人, true)) g.元 = 元; });   // 元＝ファイルにある形。この作業を直したときに、業者の行と作業内容をいっしょに書く
+    V.班.forEach((g, i) => { g.id = i + 1; g.人 = norm(g.人, g); }); B = { k, w: DB.me, 天気: V.天気, 班: J(V.班), 行: J(R), 触: new Map(), 足: new Set(), 隠: new Set((d.行 || []).filter(r => !R.includes(r)).map(r => r.id)) }; V.班.forEach(g => { delete g.元; }); 番 = uid(); return V;
   }
 
   /* ---- 班 → 行。b＝開いたときの班（無ければ新しい作業） ---- */
@@ -117,18 +119,18 @@ const KAKU = (() => {
   /* ---- ファイルの中身に入れる（同じものを何度入れても同じになる） ---- */
   function apply(doc, q) {
     const { k, V, b, 札 } = q, d = (doc.日 ||= {})[k] ||= { 行: [], 報告: null }; d.行 ||= [];
-    if (V.天気 !== b.天気) { d.天気 = V.天気; d.行.forEach(r => { if (r.書式) { r.書式.天気 = V.天気; r.書式.更新 = now(); } }); }
+    if (V.天気 !== b.天気) { d.天気 = V.天気; d.行.forEach(r => { if (r.書式 && !b.隠?.has(r.id)) { r.書式.天気 = V.天気; r.書式.更新 = now(); } }); }
     new Set([...b.班.map(g => g.rid), ...b.足]).forEach(rid => { if (V.班.some(g => g.rid === rid)) return; const i = d.行.findIndex(r => r.id === rid); if (i < 0) return; const [r] = d.行.splice(i, 1), g = b.班.find(x => x.rid === rid);
       if (g && k >= today() && (g.予定 || g.報告) && !(r.作成 && Date.now() - new Date(r.作成.replace(" ", "T")).getTime() < 30 * 60000)) (d.取りやめ ||= []).push({ rid, いつ: now().slice(0, 16), だれ: me(), 現場: siteOf(g.現場).名前, 予定: g.予定 || g.報告 }); });
     V.班.forEach(g => { const old = b.班.find(x => x.rid === g.rid && (x.部 || 0) === (g.部 || 0)); let r = d.行.find(x => x.id === g.rid);
       if (!r) { const o = b.行.find(x => x.id === g.rid); if (!gEdit(g) || !g.現場) return; if (!o) b.足.add(g.rid); r = o ? J(o) : { id: g.rid, 行先: "", コード: "", 始め: "", 終わり: "", 終日: false, 区分: g.昼夜, 作業: "", 作業行: [], 予定: { 人: [], 外注: [], 機械: [] }, 人: [], 外注: [], 機械: [], 作成: g.作成 || (g.作成 = now()) }; d.行.push(r); if (d.取りやめ) d.取りやめ = d.取りやめ.filter(x => x.rid !== g.rid); }
       if (old && same(中身(old), 中身(g)) && !b.触.has(g.rid + "|" + (g.部 || 0))) return;
-      書行(r, g, old, k, doc, b.触); if (!g.部) 記録(r, g, old, k, 札); g.変更 = r.予定の変更 || []; r.記入者 ||= me(); r.更新 = now(); });
+      書行(r, g, old?.元 ? { ...old, ...old.元 } : old, k, doc, b.触); if (!g.部) 記録(r, g, old, k, 札); g.変更 = r.予定の変更 || []; r.記入者 ||= me(); r.更新 = now(); });
     const 順 = V.班.map(g => g.rid), 前順 = b.班.map(g => g.rid); if (!same(順.filter(x => 前順.includes(x)), 前順.filter(x => 順.includes(x)))) d.行.sort((x, y) => (順.indexOf(x.id) + 1 || 99) - (順.indexOf(y.id) + 1 || 99));
     if (k <= today() && V.班.some(g => g.報告) && !d.報告) d.報告 = { だれ: me(), いつ: "作業日報" };
     d.更新 = now(); doc.更新 = now(); V.取 = d.取りやめ || [];
   }
-  const 中身 = ({ id, 変更, 書, 札, 詳, 用紙, 作成, ...g }) => ({ ...g, 人: 人列(g), 機: 機列(g) });
+  const 中身 = ({ 元, id, 変更, 書, 札, 詳, 用紙, 作成, ...g }) => ({ ...g, 人: 人列(g), 機: 機列(g) });
 
   /* ---- 保存 ---- */
   function save() {

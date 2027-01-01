@@ -9,6 +9,7 @@
    ・同じ作業は一緒に行った人の全員のファイルに入っている。現場別では中身が同じものを1つにまとめる（odMerge）。
    ・同じ日・同じ現場に作業日報の用紙で書いた分があれば、ほかの人のファイルの短い記録は現場別・集計では使わない（班.影） */
 const OD = (() => {
+  let 整 = () => false;   // 下の 文を整える（日報を読んだあとに入る）
   /* テスト版でも、予定（配置表・工程・機械）と名簿は本番の表を読むだけで使う（テスト用の写しは 12/2 で止まっていて、その後の夜勤などが出なかった。2027-01-01）。日報の読み書きはテスト用の場所だけ＝HON */
   const 予 = HX_CONFIG.test ? { kotei: "01NJOWDERZ6F2LIAJIHZEI7OHUJ44H2GUD", kikai: "01NJOWDESCMVESZPAWFJCK3KKPBSCGAJKG", haichi: "社内共有フォルダ/06_配置表/配置表データ" } : { kotei: HX_CONFIG.kotei.itemId, kikai: HX_CONFIG.kikai.itemId, haichi: HX_CONFIG.haichi.path };
   const HON = HX_CONFIG.kotei.itemId, GRAPH = "https://graph.microsoft.com/v1.0", VIEW = "sagyou_view";
@@ -63,20 +64,25 @@ const OD = (() => {
     const 社名 = v => { const n = 正式(v.replace(/\([^)]*\)/g, "").trim()); return 知.has(n) ? n : [...知].find(k => n.startsWith(k) && /^(?:工業|建設|興業|組|株式会社)$/.test(n.slice(k.length))) || n; };
     function 文の外注(...T) { const m = new Map(); T.forEach(t => { for (const x of String(t || "").normalize("NFKC").matchAll(/([^\s\d、,・()→~:]+(?:\([^)]*\))?) ?(\d+) ?[名人](?!孔)(?: ?→ ?(\d+) ?[名人])?/g)) { const c = 社名(x[1]); if (!c || (!知.has(c) && (JOBW.test(c) || [...full.keys()].some(k => k.startsWith(nk(c)))))) continue; m.set(c, Math.max(m.get(c) || 0, +x[2], +x[3] || 0)); } }); return m; }
     const 足す = (人, 全, m, 始, 終) => { m.forEach((n, c) => { const u = n - 全.filter(p => p.会社 === c).reduce((a, p) => a + ninOf(p.名前), 0); if (u > 0) { const q = 人.find(p => p.会社 === c && !p.名前); if (q) q.名前 = u + "名"; else 人.push({ 会社: c, 名前: u + "名", 工種: "", 始, 終, 残: "" }); } }); return 人; };
+    /* 作業内容の「会社名 N名」だけの行は、業者の行に同じ人数で出ていれば、作業内容からは外す（2027-01-01 利用者「業者が作業内容にもダブって出ています」）。ほかの言葉もある行は残す。
+       加＝書く画面：業者の行がまだ無ければ足す。元の日報は、その作業を直して保存したときに初めて変わる（kaku.js の 元） */
+    整 = (g, 全, 加) => { let 変 = false; const 計 = c => 全.filter(p => 正式(p.会社) === c).reduce((a, p) => a + ninOf(p.名前), 0), 行 = t => { const m = String(t).normalize("NFKC").trim().match(/^・?\s*([^\s\d、,・()→~:]+) ?(\d+) ?[名人]$/), c = m && 社名(m[1]); return c && 知.has(c) ? [c, +m[2]] : null; };
+      if (加) { const m = new Map(); [g.予定, g.報告].join("\n").split("\n").map(行).filter(Boolean).forEach(([c, n]) => { if (n && !計(c)) m.set(c, Math.max(m.get(c) || 0, n)); }); m.forEach((n, c) => { 変 = true; const q = 全.find(p => 正式(p.会社) === c && !p.名前); if (q) { q.名前 = n + "名"; return; } const p = { 会社: c, 名前: n + "名", 工種: "", 始: g.始, 終: g.終, 残: "" }; g.人.push(p); if (全 !== g.人) 全.push(p); }); }
+      ["予定", "報告"].forEach(f => { const A = String(g[f] || "").split("\n"), L = A.filter(t => { const x = 行(t); return !x || !x[1] || 計(x[0]) !== x[1]; }); if (L.length === A.length) return; g[f] = L.join("\n").replace(/\n[ 　]*\n(?:[ 　]*\n)+/g, "\n\n").trim(); 変 = true; }); return 変; };
     function detail(f, id) {   // 作業日報の用紙 → 班（昼と夜で分ける）
       const R = rowsOf(f), sh = r => r[14] === "夜" ? "夜" : "昼", 人数 = s => R.filter(r => r[0] && sh(r) === s).length, L = ["昼", "夜"].filter(人数).sort((a, b) => 人数(b) - 人数(a)); if (!L.length) L.push("昼");
       const G = L.map((s, i) => { const Q = R.filter(r => (L.includes(sh(r)) ? sh(r) : L[0]) === s), m = Q.filter(r => r[0] || r[12]), t = m.find(r => r[1]) || [];
         return { 現場: id, 場所: "", 昼夜: s, 工種: "", 始: tx(t[1]), 終: tx(t[2]), 予定: i ? "" : (f.上 || []).map(r => tx(r?.[1]).trim()).filter(Boolean).join("\n"), 報告: i ? "" : [...(f.上 || []).map(r => tx(r?.[4]).trim()), tx(f.備考).trim()].filter(Boolean).join("\n"), 手: f.形態 ? f.形態 === "常用" : jou(id), 詳: true, 無印: !Q.some(r => r[14]),
           人: m.map(r => ({ 会社: owners.has(nk(r[0])) && !r[12] ? SELF : co(r[12]), 名前: isNin(r[0]) ? ninOf(r[0]) + "名" : person(r[0]), 工種: tx(r[3]), 始: tx(r[1]), 終: tx(r[2]), 残: tx(r[4]) })),
           機: Q.filter(r => r[5]).map(r => ({ 名: tx(r[5]), 規格: tx(r[6]), 数: tx(r[7]), 所有: co(r[13]), リース: "" })), 材: Q.filter(r => r[9] || r[10] || r[15]).map(r => [r[9], r[10], r[15]].map(tx)), 車: i ? [] : (f.車 || []).filter(r => r && r.some(v => v !== "" && v != null)) }; });
-      足す(G[0].人, G.flatMap(g => g.人), 文の外注(G[0].予定, G[0].報告), G[0].始, G[0].終); return G;
+      足す(G[0].人, G.flatMap(g => g.人), 文の外注(G[0].予定, G[0].報告), G[0].始, G[0].終); 整(G[0], G.flatMap(g => g.人)); return G;
     }
     function simple(r, own, id) {   // 工事日報の1行 → 班
       const sh = r.区分 === "夜" ? "夜" : "昼", W = (r.作業行 || []).length ? r.作業行 : [{ 予定: "", 報告: r.作業 }], t = f => W.map(x => tx(x[f]).trim()).filter(Boolean).join("\n"), P1 = (c, n, k = "") => ({ 会社: c, 名前: n, 工種: k, 始: tx(r.始め), 終: tx(r.終わり), 残: "" });
       const me = r.本人 === false ? "" : person(own, true), N = [...new Set([me, ...[...(r.人 || []), ...(r.同行 || [])].map(n => person(n))].filter(Boolean))];
       const o = { 現場: id, 場所: tx(r.関連現場?.名前), 昼夜: sh, 工種: "", 始: tx(r.始め), 終: tx(r.終わり), 予定: t("予定"), 報告: t("報告"), 手: jou(id), 無印: !/^[昼夜]$/.test(r.区分 || ""), 人: [...N.map(n => P1(SELF, n)), ...(r.外注 || []).filter(x => x.業者 || x.人数).flatMap(x => { const L = (Array.isArray(x.名前) ? x.名前 : tx(x.名前).split(/[、,\n]/)).map(n => n && typeof n === "object" ? [tx(n.名前).trim(), tx(n.役)] : [tx(n).trim()]).filter(n => n[0]), n = Math.max(0, (parseInt(han(x.人数)) || 0) - L.length); return [...L.map(q => P1(co(x.業者), ...q)), ...(n || !L.length ? [P1(co(x.業者), n ? n + "名" : "")] : [])]; })],
         機: (r.機械 || []).map(m => ({ 名: typeof m === "string" ? m : tx(m.名前), 規格: "", 数: "", 所有: "", リース: "" })) };
-      KAKU.飾る(o, r); 足す(o.人, o.人, 文の外注(o.予定, o.報告), o.始, o.終); return o;
+      KAKU.飾る(o, r); 足す(o.人, o.人, 文の外注(o.予定, o.報告), o.始, o.終); 整(o, o.人); return o;
     }
     const B = new Map(), at = (w, k) => { const D = B.get(w) || new Map(); B.set(w, D); const d = D.get(k) || { 天気: "", 班: [] }; D.set(k, d); return d; }, 詳 = new Set(), 温 = {};
     const addF = (w, k, f, id) => { const d = at(w, k); if (f.天気) d.天気 = f.天気; if (f.気温 !== "" && f.気温 != null) 温[id + "|" + k] = f.気温; d.班.push(...detail(f, id)); 詳.add(id + "|" + k); };
@@ -98,12 +104,14 @@ const OD = (() => {
       if (L.length !== 1) return 配名.has(x) ? { ...配名.get(x), 記: x } : null; const s = 日名.get(L[0]); if (一) 別.set(x, "n" + nk(s.名)); return { ...s, 記: x }; };
     Object.entries(配日).forEach(([k, d]) => (d.本社 || []).forEach(p => { const n = nk(person(p.氏名)), q = n + "|" + k; if (p.枠 === "赤" || !full.has(n) || 内.has(q)) return; const s = 内先(p.記載, k); if (s) 内.set(q, s); }));
     個.forEach(o => Object.entries(o.日 || {}).forEach(([k, d]) => { if ((d.行 || []).some(r => nk(r.行先) === "本社" && r.本人 !== false)) 本行.add(nk(person(o.名前, true)) + "|" + k); }));
+    /* ファイルの名前が、名字だけならその人の分に入れる（同じ名字が2人いるときは、そのまま）。人でないもの（配置表の見出しや現場名を、人の名前として取り込んだもの）は、人の書いていない取り込みの行を使わない（2027-01-01 利用者の指示。元のファイルは変えない） */
+    const 持主 = o => person(o.名前, true) || String(o.名前).trim(), 人外 = o => !person(o.名前, true), 空取 = r => /^haichi:/.test(String(r.取込 || "")) && !has(r.書式) && !(r.人 || []).length && !(r.外注 || []).length;
     const 内行 = (r, w, k) => { const 本 = nk(r.行先) === "本社", form = has(r.書式), own = r.本人 === false ? "" : person(w, true), N = [...new Set((form ? rowsOf(r.書式).map(q => q[0]).filter(n => n && !isNin(n)) : [own, ...(r.人 || []), ...(r.同行 || [])]).map(n => person(n)).filter(Boolean))], 先 = N.map(n => 内.get(nk(n) + "|" + k)), s = 先[0];
       const W = (r.作業行 || []).length ? r.作業行.flatMap(x => [x.予定, x.報告]) : [r.作業], 空 = !form && W.every(x => !nk(x) || (s && 丸(x) === s.記));
       if (本 && s && 先.every(x => x && x.名 === s.名)) return { ...r, 行先: s.名, コード: s.コード, 内: true, ...(空 ? { 作業: "内勤", 作業行: [] } : {}) };
       if (本) { const 抜 = N.filter((n, i) => 先[i] && n !== own && 本行.has(nk(n) + "|" + k)); return 抜.length ? { ...r, 抜 } : r; }   // 何人かをまとめた本社の用紙からは、現場へ移した人だけを外す
       return s && N.length === 1 && 空 && 丸(r.行先) === 丸(s.名) ? { ...r, 内: true, 作業: "内勤", 作業行: [] } : r; };
-    個.forEach(o => { const w = String(o.名前).trim(); Object.entries(o.日 || {}).forEach(([k, d]) => (d.行 || []).forEach(r => { r = 内行(中止(r), w, k); const id = site(r.行先, r.コード), D = at(w, k), i = D.班.length; if (has(r.書式)) addF(w, k, r.書式, id); else D.班.push(simple(r, w, id)); D.班.slice(i).forEach(g => { if (r.内) g.内 = true; if (r.抜) g.抜 = r.抜; if (r.予定の変更) g.変更 = r.予定の変更; }); if (d.天気 && !D.天気) D.天気 = d.天気; })); });
+    個.forEach(o => { const w = 持主(o), 外 = 人外(o); Object.entries(o.日 || {}).forEach(([k, d]) => (d.行 || []).forEach(r => { if ((外 && 空取(r)) || 取込済(r, d.行)) return; r = 内行(中止(r), w, k); const id = site(r.行先, r.コード), D = at(w, k), i = D.班.length; if (has(r.書式)) addF(w, k, r.書式, id); else D.班.push(simple(r, w, id)); D.班.slice(i).forEach(g => { if (r.内) g.内 = true; if (r.作成) g.自作 = true; if (nk(w) !== nk(o.名前)) g.別名 = String(o.名前).trim(); if (r.抜) g.抜 = r.抜; if (r.予定の変更) g.変更 = r.予定の変更; }); if (d.天気 && !D.天気) D.天気 = d.天気; })); });
     const 個詳 = new Set(詳); 常.forEach(o => { const id = o.現場 && code.get(o.現場.id); Object.entries(o.現場?.日 || {}).forEach(([k, f]) => { if (has(f) && !個詳.has(id + "|" + k)) addF((f.担当者 && person(f.担当者)) || "（記入者なし）", k, f, id); }); });
     const 昼夜 = new Map(); B.forEach((D, w) => { const n = person(w, true); if (n) D.forEach((d, k) => d.班.forEach(g => { const q = n + "|" + k + "|" + g.現場; 昼夜.set(q, (昼夜.get(q) || "") + g.昼夜); })); });   // 本人の日報に書いてある昼夜
     B.forEach((D, w) => D.forEach((d, k) => d.班.forEach(g => { if (g.詳) return; const L = g.人.filter(p => p.会社 === SELF && p.名前 !== person(w, true) && 昼夜.has(p.名前 + "|" + k + "|" + g.現場) && !昼夜.get(p.名前 + "|" + k + "|" + g.現場).includes(g.昼夜)).map(p => p.名前); if (L.length) g.抜 = [...(g.抜 || []), ...L]; })));   // 同行者に書いてあっても、本人の昼夜が違えば現場別・集計ではここに数えない
@@ -164,10 +172,15 @@ const OD = (() => {
     const L = []; let url = `/drives/${HX_CONFIG.driveId}/items/${HON}/children?$top=200`; while (url) { const j = await get(url); j.value.forEach(x => { if (x.file && /^現場_[^-]+\.json$/.test(x.name.normalize("NFC"))) L.push(x.name); }); url = j["@odata.nextLink"] || null; }
     YOTEI.S.K.sites = (await Promise.all(L.map(n => item(HON, n)))).filter(x => x && !x.消した); await そろえ;
     MST.正 = P.map(名);
+    MST.退 = new Map(((t || {}).人 || []).filter(x => x.最後の月).map(x => [nk(x.名前), x.最後の月])); P.forEach(p => { if (p.最後の月) MST.退.set(nk(名(p)), p.最後の月); else if (p.外す && !MST.退.has(nk(名(p)))) MST.退.set(nk(名(p)), ""); });
   }
+  /* 退社した人は、最後の月の次の月から、記入者にも候補にも出さない。過去の月の記録はそのまま（全アプリ共通の決まり。退職者.json と名簿の画面）。最後の月が無く「外す」だけの人は、いつでも出さない */
+  const 受持 = (id, w) => { const s = siteOf(id), x = MST.現場.find(x => (s.コード && String(x.コード) === String(s.コード)) || [x.名前, x.略称, x.正式名].some(n => n && "n" + nk(n) === id)); return !!x?.担当 && nk(w).startsWith(nk(x.担当)); };   // 現場一覧の担当
+  const 去 = (n, 月) => { const v = MST.退?.get(nk(n)); return v != null && 月 > v; };
   function 候補() {
+    const 今 = new Date().toLocaleDateString("sv").slice(0, 7);
     if (!MST.人) return; Object.keys(MASTER).forEach(c => { delete MASTER[c]; }); MASTER[SELF] = MST.人.filter(x => NAOSU.替("作業員", x[0]) === x[0]); MST.外.forEach((L, c) => { const t = MASTER[NAOSU.替("業者", c)] ||= []; L.forEach(x => { if (NAOSU.替("作業員", x[0]) === x[0] && !t.some(y => nk(y[0]) === nk(x[0]))) t.push(x); }); });
-    Object.values(DB.日報).forEach(D => Object.values(D).forEach(d => d.下.forEach(r => { if (r[12] && r[12] !== SELF) { MASTER[r[12]] ||= []; if (r[0] && !isNin(r[0]) && !MASTER[r[12]].some(x => nk(x[0]) === nk(r[0]))) MASTER[r[12]].push([r[0], r[3] || ""]); } }))); fillLists();
+    Object.values(DB.日報).forEach(D => Object.values(D).forEach(d => d.下.forEach(r => { if (r[12] && r[12] !== SELF) { MASTER[r[12]] ||= []; if (r[0] && !isNin(r[0]) && !去(r[0], 今) && !MASTER[r[12]].some(x => nk(x[0]) === nk(r[0]))) MASTER[r[12]].push([r[0], r[3] || ""]); } }))); fillLists();
   }
   const 書き中 = () => KAKU.待ち || document.querySelector("dialog[open]") || document.activeElement?.closest("#body .nis");
   const 出す = first => { if (!first && DB.ready && 書き中()) { 待表 = true; return true; } 待表 = false; return show(first); };
@@ -205,7 +218,9 @@ const OD = (() => {
     const s = await HX.signIn(); app = s.app; if (s.error) say("サインインできませんでした（" + (s.error.errorCode || s.error.message) + "）");
     go.hidden = false; go.onclick = () => app.getActiveAccount() ? read() : HX.login(app); if (s.account) read(); else $("body").innerHTML = `<p class="machi">右上の「サインイン」を押してください（会社のアカウント）。日報はサインインすると出ます。</p>`;
   }
-  const api = { old: false, myFile, write, siteFor, formId, 読済: k => 全 || k.slice(0, 7) === 頭月 || (!!有月 && !有月.has(k.slice(0, 7))), 直す: () => { if (api.old) { const at = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = at; } }, read: () => read(), start, 作り直す: () => { const d = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = d; }, get 読中() { return busy || (待表 && !document.querySelector("dialog[open]")); }, get 名簿() { return MST.正; }, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode, zen: DB.zen, zk: DB.zk })); } catch { } }, build, cache };
+  /* クロジカから取り込んだ行の報告と人が、同じ人・同じ日・同じ現場の用紙にもう入っているか（用紙の 連携 に印がある）。入っていれば、用紙のほうだけを使う */
+  const 取込済 = (r, L) => /^kuro:/.test(String(r.取込 || "")) && !r.書式 && !(r.外注 || []).length && (() => { const t = nk((r.作業行 || []).map(x => x.報告 || "").join("\n") || r.作業); return !!t && (L || []).some(q => q !== r && q.書式?.連携?.["報|" + t] && nk(q.行先) === nk(r.行先) && (r.人 || []).every(n => Object.keys(q.書式.連携).some(x => x.startsWith("人|" + nk(n) + "|")))); })();
+  const api = { old: false, 整: (...a) => 整(...a), 取込済, 去, 受持, myFile, write, siteFor, formId, 読済: k => 全 || k.slice(0, 7) === 頭月 || (!!有月 && !有月.has(k.slice(0, 7))), 直す: () => { if (api.old) { const at = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = at; } }, read: () => read(), start, 作り直す: () => { const d = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = d; }, get 読中() { return busy || (待表 && !document.querySelector("dialog[open]")); }, get 名簿() { return MST.正; }, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode, zen: DB.zen, zk: DB.zk })); } catch { } }, build, cache };
   return api;
 })();
 画面を待つ(); OD.start();
