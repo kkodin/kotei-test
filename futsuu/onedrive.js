@@ -46,14 +46,17 @@ const OD = (() => {
     const jou = id => { const s = S.get(id), x = 設["c:" + s.コード] || 設["n:" + s.名前]; return x ? x.形態 === "常用" : false; };
     const owners = new Set(個.map(o => nk(o.名前)));
     const rowsOf = f => [...(f.下 || []), ...(f.外注 || [])].filter(Boolean), has = f => !!f && [...(f.上 || []), ...rowsOf(f)].some(r => r && r.some(v => v !== "" && v != null));
-    const scan = f => rowsOf(f).forEach(r => { if (r[12] && owners.has(nk(r[0]))) SELFCO.add(nk(r[12])); });
+    const 番 = v => { let x = 2166136261; for (const c of nk(v)) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0; return x.toString(16); };
+    /* 用紙で社員の名前に付いている会社は自社とみなす。ただし次の番号の会社は、社員名簿にある人でも用紙に書いてあるとおりの会社で出す（2027-01-01 利用者の指示） */
+    const 他社 = new Set(["8a838573"]);
+    const scan = f => rowsOf(f).forEach(r => { if (r[12] && owners.has(nk(r[0])) && !他社.has(番(r[12]))) SELFCO.add(nk(r[12])); });
     個.forEach(o => Object.values(o.日 || {}).forEach(d => (d.行 || []).forEach(r => r.書式 && scan(r.書式)))); 常.forEach(o => Object.values(o.現場?.日 || {}).forEach(scan));
     const co = v => SELFCO.has(nk(v)) ? SELF : 正式(String(v || "").trim()), tx = v => String(v ?? "");
     /* 作業内容の文にある「外注名＋人数」（例：○○工業 5名）も外注の人数に入れる（2027-01-01 利用者の指示）。
        会社の名前が無いもの（測量士 3名・オペ1名 など）と自社の人は入れない。予定と報告・外注の欄と文に同じ会社があれば、足さずに多いほう。「2名→3名」も多いほう */
     const 知 = new Set(); 個.forEach(o => Object.values(o.日 || {}).forEach(d => (d.行 || []).forEach(r => { (r.外注 || []).forEach(x => 知.add(String(x.業者 || "").trim())); rowsOf(r.書式 || {}).forEach(q => { if (q[12] && !SELFCO.has(nk(q[12]))) 知.add(String(q[12]).trim()); }); }))); 知.delete("");
     /* 誤って書かれた会社名を正式な名前で数える（2027-01-01 利用者の指示。元の日報と、作業内容の文は変えない）。公開する場所に会社名を書かないよう、名前の代わりに番号（誤り: 正式）で持つ。正式な名前は読んだ日報の中から探し、無ければ直さない。番号の作り方は README */
-    const 番 = v => { let x = 2166136261; for (const c of nk(v)) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0; return x.toString(16); }, 誤 = { "a2d47095": "9cd374fa", "99893b99": "435fc637" }, 直 = new Map(); [...知].forEach(n => { Object.keys(誤).forEach(k => { if (誤[k] === 番(n)) 直.set(k, n); }); });
+    const 誤 = { "a2d47095": "9cd374fa", "99893b99": "435fc637" }, 直 = new Map(); [...知].forEach(n => { Object.keys(誤).forEach(k => { if (誤[k] === 番(n)) 直.set(k, n); }); });
     [...知].forEach(n => { if (直.has(番(n))) 知.delete(n); }); function 正式(v) { return 直.get(番(v)) || v; }
     const JOBW = /(?:士|員|オペ|OP|オペレーター|手|役|者|長|計|自社|他|ほか|(?<!鉄|加)工)$/i;
     const 社名 = v => { const n = 正式(v.replace(/\([^)]*\)/g, "").trim()); return 知.has(n) ? n : [...知].find(k => n.startsWith(k) && /^(?:工業|建設|興業|組|株式会社)$/.test(n.slice(k.length))) || n; };
