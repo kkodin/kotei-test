@@ -29,7 +29,7 @@ const KAKU = (() => {
   }
 
   /* ---- 行 → 班（直せる形。文の中の外注を足すなどの読み替えはしない） ---- */
-  const toG = (r, k) => toG0(r, k).map(g => { g.人.forEach(p => { if (p.会社 && p.会社 !== SELF) p.会社 = NAOSU.替("業者", p.会社); if (p.名前 && !isNin(p.名前)) p.名前 = NAOSU.替("作業員", p.名前); }); return g; });   // 名前をそろえる（naosu.js）
+  const toG = (r, k) => toG0(r, k).map(g => { g.人.forEach(p => { if (p.会社 && p.会社 !== SELF) p.会社 = NAOSU.替("業者", p.会社); if (p.名前 && !isNin(p.名前)) p.名前 = NAOSU.替("作業員", p.名前); }); const q = r.詳しく?.区?.[g.昼夜]; if (q) g.区 = Object.fromEntries(Object.entries(q).map(([c, v]) => [NAOSU.替("業者", c), { ...v }])); return g; });   // 名前をそろえる（naosu.js）
   function toG0(r, k) {
     const s = OD.siteFor(r), base = { rid: r.id, 現場: s.id, 変更: r.予定の変更 || [], ...(r.用事 ? { 用事: true } : {}), ...(r.直 ? { 直: r.直 } : {}) };
     if (has(r.書式)) {
@@ -64,6 +64,7 @@ const KAKU = (() => {
     const ch = (f, n = f.name || String(f)) => { const c = 新 || !b || !same(f(g), f(b)); if (c) T.add(n); return c || T.has(n); };   // 一度変えた項目は、元の値に戻したときも書く
     if (g.用事) r.用事 = true; if (ch(x => x.現場)) { r.行先 = s.名前; r.コード = s.コード || ""; if (b) delete r.関連現場; }
     if (主 && ch(x => x.場所)) (r.詳しく ||= {}).場所 = g.場所; if (主 && (ch(x => x.工種))) (r.詳しく ||= {}).工種 = g.工種;
+    if (ch(x => [x.昼夜, x.区 || 0], "区")) { const o = has(r.書式) || g.用紙 ? { ...(r.詳しく?.区 || {}) } : {}; delete o[g.昼夜]; if (g.区) o[g.昼夜] = J(g.区); if (Object.keys(o).length) (r.詳しく ||= {}).区 = o; else if (r.詳しく) delete r.詳しく.区; }   // 誘導員の A・B の内訳（昼夜 → 会社 → 人数）
     if (has(r.書式) || g.用紙) return 書用紙(r, g, b, k, doc, ch);
     if (ch(x => x.昼夜)) r.区分 = g.昼夜; if (ch(x => x.始)) r.始め = g.始; if (ch(x => x.終)) r.終わり = g.終;
     if (ch(x => [x.予定, x.報告])) { const P = g.予定 ? g.予定.split("\n") : [], T = g.報告 ? g.報告.split("\n") : []; r.作業行 = Array.from({ length: Math.max(1, P.length, T.length) }, (_, i) => ({ ...((r.作業行 || [])[i] || {}), 予定: P[i] || "", 報告: T[i] || "" })); r.作業 = r.作業行.map(x => x.報告 || x.予定).filter(Boolean).join("\n"); }

@@ -12,9 +12,9 @@ const XL = (() => {
   const 受 = document.createElement("input"); 受.id = "xlp"; 受.setAttribute("aria-label", "選んでいるマス"); 受.autocomplete = "off";
   const 枠 = document.createElement("div"), 範 = document.createElement("div"), 切 = document.createElement("div"), 鏡 = document.createElement("div"), 品 = document.createElement("div");
   枠.id = "xlc"; 範.id = "xlr"; 切.id = "xlk"; 鏡.id = "xlm"; 品.id = "xlmenu"; 品.hidden = true; 品.setAttribute("role", "menu"); document.body.append(鏡, 品);
-  const on = () => !!$("fill") && !!V, H = () => [...document.querySelectorAll("#body tbody.han")], el = g => H()[g], 組 = g => V.班[g], D = g => el(g)._d || desc(組(g));
-  const rn = g => el(g).rows.length, abs = (g, r) => H().slice(0, g).reduce((a, e) => a + e.rows.length, 0) + r;
-  const rel = n => { const L = H(); let g = 0; while (g < L.length - 1 && n >= L[g].rows.length) n -= L[g++].rows.length; return { g, r: Math.max(0, Math.min(n, L[g].rows.length - 1)) }; };
+  const on = () => !!$("fill") && !!V && !!document.querySelector("#body tbody.han:not([hidden])"), H = () => [...document.querySelectorAll("#body tbody.han")], el = g => H()[g], 組 = g => V.班[g], D = g => el(g)._d || desc(組(g));
+  const 行数 = e => e.hidden ? 0 : e.rows.length, rn = g => 行数(el(g)), abs = (g, r) => H().slice(0, g).reduce((a, e) => a + 行数(e), 0) + r;   // 見せていない作業（現場ごと・たたむ）は0行とみて飛ばす
+  const rel = n => { const L = H(); let z = L.length - 1, g = 0; while (z > 0 && L[z].hidden) z--; while (g < z && n >= 行数(L[g])) n -= 行数(L[g++]); return { g, r: Math.max(0, Math.min(n, 行数(L[g]) - 1)) }; };
   const 人数欄 = (g, r) => ["会", "新"].includes(D(g)[r]?.t), 一 = () => S.g === S.ag && S.r === S.ar && S.c === S.ac;
 
   /* ---- 文の行（長い文は折り返して2行以上になる） ---- */
@@ -25,7 +25,7 @@ const XL = (() => {
     const h = 高(t, L); let a = 0; for (let i = 0; i < L.length; i++) { if (v < a + h[i]) return { f, t, i, 頭: r - (v - a), n: h[i], L }; a += h[i]; } return { f, t, i: L.length + (v - a), 頭: r, n: 1, L };
   }
   const 文か = (r, c) => c === 6 || (c === 0 && r >= 2);
-  function 正(p) { const g = Math.max(0, Math.min(p.g, H().length - 1)), r = Math.max(0, Math.min(p.r, rn(g) - 1)); let c = p.c; if (c === 2 && !人数欄(g, r)) c = 1; return { g, r: 文か(r, c) ? 文(g, r, c).頭 : r, c }; }
+  function 正(p) { let g = Math.max(0, Math.min(p.g, H().length - 1)); if (el(g).hidden) { const L = H().map((e, i) => e.hidden ? -1 : i).filter(i => i >= 0); g = L.find(i => i > g) ?? L[L.length - 1]; } const r = Math.max(0, Math.min(p.r, rn(g) - 1)); let c = p.c; if (c === 2 && !人数欄(g, r)) c = 1; return { g, r: 文か(r, c) ? 文(g, r, c).頭 : r, c }; }
   function 欄(g, r, c) {
     const q = s => el(g).rows[r]?.querySelector(s) || null; if (c === 0) return r === 0 ? q("select.gen") : r === 1 ? null : ta(g, "場所"); if (c === 6) return 文(g, r, 6).t;
     return c === 1 ? q('[data-x="b"] input:not([data-ld=数])') : c === 2 ? q("[data-ld=数]") : c < 6 ? q(`[data-ld=${TF[c]}],[data-gf=${TF[c]}]`) : q(`[data-kf=${KF[c - 7]}]`);
@@ -33,7 +33,7 @@ const XL = (() => {
   function 値(g, r, c) {
     const G0 = 組(g), d = D(g)[r]; if (c === 0) { if (r === 0) return G0.現場 ? siteOf(G0.現場).名前 : ""; if (r === 1) return G0.昼夜; } if (文か(r, c)) { const t = 文(g, r, c); return t.頭 === r ? t.L[t.i] || "" : ""; }
     if (c >= 7) return String(G0.機[r]?.[KF[c - 7]] ?? ""); if (!d) return ""; if (c === 1) return d.t === "工" ? G0.工種 : d.t === "会" ? d.p.会社 : d.t === "名" ? d.p.名前 : "";
-    if (c === 2) return d.t === "会" ? String(comOf(G0, d.p).計 || "") : ""; if (d.t === "工") return c < 5 ? G0[TF[c]] || "" : ""; return d.t === "名" || (d.t === "会" && ninOf(d.p.名前)) ? String(d.p[TF[c]] ?? "") : "";
+    if (c === 2) return d.t === "会" ? 人数文(G0, comOf(G0, d.p)) : ""; if (d.t === "工") return c < 5 ? G0[TF[c]] || "" : ""; return d.t === "名" || (d.t === "会" && ninOf(d.p.名前)) ? String(d.p[TF[c]] ?? "") : "";
   }
 
   /* ---- 位置 ---- */
@@ -50,7 +50,7 @@ const XL = (() => {
   function 描く() {
     if (!S || !on()) { 枠.hidden = 範.hidden = 切.hidden = true; return; }
     敷(枠, 箱(S.g, S.r, S.c)); 枠.classList.toggle("ed", mode === "enter" || mode === "edit"); if (一()) 範.hidden = true; else { const e = 端(); 敷(範, 囲(e.t, e.u, e.l, e.m)); }
-    if (CL?.枠 && CL.源 === V && CL.枠.u < abs(H().length - 1, rn(H().length - 1))) { const k = CL.枠; 敷(切, 囲(k.t, k.u, k.l, k.m)); } else 切.hidden = true;
+    if (CL?.枠 && CL.源 === V && CL.面 === 面印() && CL.枠.u < abs(H().length - 1, rn(H().length - 1))) { const k = CL.枠; 敷(切, 囲(k.t, k.u, k.l, k.m)); } else 切.hidden = true;
   }
   function 見せる() { const B = $("body"), b = B.getBoundingClientRect(), p = 箱(S.g, S.r, S.c), 頭 = (B.querySelector(".nis tr.col")?.getBoundingClientRect().height || 26) + 2; if (p.y0 < b.top + 頭) B.scrollTop -= b.top + 頭 - p.y0; else if (p.y1 > b.top + B.clientHeight - 4) B.scrollTop += p.y1 - b.top - B.clientHeight + 4; if (p.x0 < b.left + 4) B.scrollLeft -= b.left + 4 - p.x0; else if (p.x1 > b.left + B.clientWidth - 4) B.scrollLeft += p.x1 - b.left - B.clientWidth + 4; }
 
@@ -96,7 +96,7 @@ const XL = (() => {
   }
   const 平 = s => String(s || "").replace(/\r\n?/g, "\n").replace(/\n$/, "");
   function 写す(cut) {
-    const k = 集める(), e = 端(); CL = { ...k, 枠: e, 源: V, 切: null }; if (cut) { if (見()) { 見札(); return k.字; } CL.切 = 源(e); } 描く(); return k.字;
+    const k = 集める(), e = 端(); CL = { ...k, 枠: e, 源: V, 面: 面印(), 切: null }; if (cut) { if (見()) { 見札(); return k.字; } CL.切 = 源(e); } 描く(); return k.字;
   }
   function 源(e, 消) {   // 切り取る物を、物そのもので覚える（貼ったあとに行がずれても間違えない）
     const 人 = new Map(), 機 = new Map(), 文々 = [], 時 = []; for (let n = e.t; n <= e.u; n++) { const { g, r } = rel(n), G0 = 組(g), d = D(g)[r];
@@ -123,12 +123,12 @@ const XL = (() => {
     const e = 端(), k = 印付 ? CL : null, c0 = k && k.l === 0 && k.m === NC - 1 ? 0 : e.l, 頭 = rel(e.t), w = Math.max(...T.map(x => x.length)); let 重 = 0, 外 = 0;
     if (T.length === 1 && w === 1 && !一() && !挿) T = Array.from({ length: e.u - e.t + 1 }, () => Array(e.m - e.l + 1).fill(T[0][0])), 印付 = false;
     const 段 = []; T.forEach((v, i) => { const t = 印付 ? k.行[i].t : null; if (!段.length || (t && t.g !== 段[段.length - 1].g)) 段.push({ g: t?.g, L: [] }); 段[段.length - 1].L.push({ v, t }); });
-    const 計画 = 段.map((x, i) => { const g = 頭.g + i, 有 = g < V.班.length, r0 = i ? 0 : 頭.r; return { ...x, r0, G0: 有 ? 組(g) : null, D: 有 ? D(g).slice() : [], y: 有 ? 予行(組(g)) : 1, 行: r => 有 && r < rn(g) ? [0, 6].map(c => 文か(r, c) ? 文(g, r, c) : null) : null, 機: 有 ? 組(g).機.slice() : [] }; });
+    const 見え = H().map((e, i) => e.hidden ? -1 : i).filter(i => i >= 頭.g), 計画 = 段.map((x, i) => { const g = 見え[i] ?? V.班.length, 有 = g < V.班.length, r0 = i ? 0 : 頭.r; return { ...x, r0, G0: 有 ? 組(g) : null, D: 有 ? D(g).slice() : [], y: 有 ? 予行(組(g)) : 1, 行: r => 有 && r < rn(g) ? [0, 6].map(c => 文か(r, c) ? 文(g, r, c) : null) : null, 機: 有 ? 組(g).機.slice() : [] }; });
     計画.forEach(p => { if (p.G0) p.文 = p.L.map((_, i) => p.行(p.r0 + i)); });
     return 変える(() => {
       if (k?.切 && k.源 === V) 消す源(k.切, 挿);
       計画.forEach(p => {
-        if (!p.G0) { const t = p.L[0].t, G1 = newG(t?.昼夜 || "昼"); if (c0 === 0) G1.現場 = ""; if (c0 <= 1) G1.人 = []; G1.工種 = ""; V.班.push(G1); p.G0 = G1; p.D = [{ t: "工" }]; p.文 = []; }
+        if (!p.G0) { const t = p.L[0].t, G1 = newG(t?.昼夜 || "昼"); if (c0 === 0) G1.現場 = ""; if (c0 <= 1) G1.人 = []; G1.工種 = ""; V.班.push(G1); 見せ班(G1); p.G0 = G1; p.D = [{ t: "工" }]; p.文 = []; }
         const G0 = p.G0, n = p.L.length, at = (i, c) => p.L[i].v[c - c0], 有列 = c => c >= c0 && c < c0 + w;
         if (有列(0) && !挿) { if (p.r0 === 0 && at(0, 0)) { const v = at(0, 0).trim(), s = [...DB.現場, ...(DB.他現場 || [])].find(x => z名(x.名前) === z名(v)); if (!s) 外++; else if (s.id !== G0.現場) { if (G0.詳 || G0.用紙) 外++; else { G0.現場 = s.id; G0.手 = null; } } } const q = 1 - p.r0, v = q >= 0 && q < n ? String(at(q, 0) || "").trim() : ""; if ((v === "昼" || v === "夜") && v !== G0.昼夜) { const N = NIGHT[v]; G0.人.forEach(x => { [x.始, x.終] = N; }); [G0.始, G0.終] = N; G0.昼夜 = v; } }
         /* 文 */
@@ -137,19 +137,19 @@ const XL = (() => {
           Object.entries(A).forEach(([f, L]) => { while (L.length && !L[L.length - 1] && !挿) { const j = 始[f] + L.length - 1, B = (G0[f] || "").split("\n"); if (B[j]) break; L.pop(); } if (L.length) 文入れ(G0, f, 始[f], L, 挿); }); });
         /* 会社と名前 */
         const 実 = [], 後 = []; let 頭数 = 0; if (有列(1)) { let ctx = null; const 在 = x => x && G0.人.includes(x), 社 = d => 在(d?.h) ? d.h : d?.t === "会" && 在(d.p) ? d.p : d?.t === "名" ? coms(G0).find(x => x.h.会社 === d.p.会社)?.h : null, 基 = p.D[p.r0];
-          p.L.forEach((x, i) => { const v = 文字(at(i, 1)).trim(), m = 有列(2) ? readC(String(at(i, 2) || "")).数 : null, d = 挿 ? 基 : p.D[p.r0 + i], t = x.t; if (t && ["空", "新"].includes(t.t)) return;
+          p.L.forEach((x, i) => { const v = 文字(at(i, 1)).trim(), ab = 有列(2) ? 読AB(at(i, 2) || "") : null, m = ab ? readC(ab.残).数 ?? ab.A + ab.B : 有列(2) ? readC(String(at(i, 2) || "")).数 : null, d = 挿 ? 基 : p.D[p.r0 + i], t = x.t; if (t && ["空", "新"].includes(t.t)) return;
             const 工 = t && c0 <= 1 ? t.t === "工" : p.r0 + i === 0 && !挿; if (工) { if (!挿 || !G0.工種) G0.工種 = v; 実[i] = "工"; return; } if (!v && m == null) return;
             const c = readC(v), 会 = t?.t ? t.t === "会" : m != null || c.数 != null || !!MASTER[c.会社] || (!findHito(v) && (d?.t === "会" || ((!d || d.t === "新") && !ctx)));
             if (会) { const 名 = c.会社, 数 = m ?? c.数; let h;
               if (!挿 && d?.t === "会" && 在(d.p)) { h = d.p; if (名) { const X = comOf(G0, h); [X.h, ...X.n].forEach(q => { q.会社 = 名; }); } }
               else { h = coms(G0).find(q => q.h.会社 === 名)?.h; if (!h) { h = P(名, "", "", G0.始, G0.終); const b = d?.t === "新" ? null : ctx || 社(d); let j = b ? G0.人.indexOf(b) + (挿 && !ctx && d.t === "会" ? 0 : comOf(G0, b).n.length + 1) : G0.人.length; G0.人.splice(j, 0, h); } }
-              const 名数 = comOf(G0, h).n.length; if (数 != null) setUn(G0, h, Math.max(0, Math.max(数, ninOf(h.名前) + (d?.p === h ? 0 : 名数)) - 名数)); if (t?.工種 || c.工種) h.工種 = t?.工種 || c.工種; ctx = h; 実[i] = h;
+              const 名数 = comOf(G0, h).n.length; if (数 != null) setUn(G0, h, Math.max(0, Math.max(数, ninOf(h.名前) + (d?.p === h ? 0 : 名数)) - 名数)); if (ab && 誘会(G0, h.会社)) 区入れ(G0, h.会社, ab.A, ab.B); else if (m != null) 区入れ(G0, h.会社, 0, 0); if (t?.工種 || c.工種) h.工種 = t?.工種 || c.工種; ctx = h; 実[i] = h;
               (t?.名 || []).forEach(q => 後.push([h, q])); return; }
             if (G0.人.some(y => y.名前 === v && y !== d?.p)) { 重++; return; }
             if (!挿 && d?.t === "名" && 在(d.p)) { const q = d.p; q.名前 = v; if (t) q.工種 = t.工種; else { const f = findHito(v); if (f) q.工種 = f[2] || ""; } if (ctx) q.会社 = ctx.会社; 実[i] = q; return; }
             const f = findHito(v), h = ctx || 社(d) || (f ? comFor(G0, f[0]) : comFor(G0, SELF)), a = addName(G0, h, v); if (t?.工種) a.工種 = t.工種; if (挿 && d?.t === "名" && 在(d.p) && d.p.会社 === h.会社) { G0.人.splice(G0.人.indexOf(a), 1); G0.人.splice(G0.人.indexOf(d.p), 0, a); } else if (挿 && d?.t === "会" && d.p === h) { G0.人.splice(G0.人.indexOf(a), 1); G0.人.splice(G0.人.indexOf(h) + 1 + 頭数++, 0, a); } 実[i] = a; });
           後.forEach(([h, q]) => { if (!G0.人.includes(h) || G0.人.some(y => y.名前 === q.名前)) return; Object.assign(addName(G0, h, q.名前), { 工種: q.工種, 始: q.始, 終: q.終, 残: q.残 }); }); }
-        else if (c0 === 2) p.L.forEach((x, i) => { const d = p.D[p.r0 + i], m = readC(String(at(i, 2) || "")).数; if (d?.t === "会" && m != null) setTotal(G0, d.p, m); });
+        else if (c0 === 2) p.L.forEach((x, i) => { const d = p.D[p.r0 + i], v = String(at(i, 2) || ""), q = 読AB(v), m = readC(v).数; if (d?.t !== "会") return; if (q && 誘会(G0, d.p.会社)) 人数入れ(G0, d.p, q, readC(q.残).数); else if (!q && m != null && setTotal(G0, d.p, m)) 区入れ(G0, d.p.会社, 0, 0); });
         if ([3, 4, 5].some(有列)) p.L.forEach((x, i) => { const d = p.D[p.r0 + i], q = 有列(1) ? 実[i] : d?.t === "工" ? "工" : d?.p; if (!q) return; const 読 = c => c === 5 ? han(at(i, 5)) : normTime(at(i, c) || "");
           if (q === "工") { if (!挿) { const a = 有列(3) && 読(3) ? 読(3) : G0.始, b = 有列(4) && 読(4) ? 読(4) : G0.終; setTimes(G0, a, b); } } else if (q.名前) [3, 4, 5].forEach(c => { if (有列(c) && (at(i, c) || !有列(1))) q[TF[c]] = 読(c); }); });
         /* 機械 */
@@ -162,7 +162,7 @@ const XL = (() => {
   }
   function 貼付(s, 挿) { if (見()) return 見札(); if (!平(s) && !CL) return; 貼る(読む(s), !!CL && 平(s) === 平(CL.字), 挿); }
   const 手元 = async () => { try { return await navigator.clipboard.readText(); } catch { return CL?.字 ?? null; } };
-  async function 挿入() { const s = await 手元(); if (s == null || !平(s)) return toast("先に、行を切り取るか、コピーしてください"); if (CL && 平(s) === 平(CL.字) && CL.切 && CL.源 === V) { const e = 端(), k = CL.枠; if (e.t > k.t && e.t <= k.u) return toast("切り取った行の中へは入れられません。ほかの行を選んでください"); } 貼付(s, true); }
+  async function 挿入() { const s = await 手元(); if (s == null || !平(s)) return toast("先に、行を切り取るか、コピーしてください"); if (CL && 平(s) === 平(CL.字) && CL.切 && CL.源 === V && CL.面 === 面印()) { const e = 端(), k = CL.枠; if (e.t > k.t && e.t <= k.u) return toast("切り取った行の中へは入れられません。ほかの行を選んでください"); } 貼付(s, true); }
   function 消す() {   // Delete：選んだマスの中身を消す
     const e = 端(); if (見()) return 見札(); const 単 = 一();
     変える(() => { const k0 = CL; CL = 集める(); const k = 源(e, true); CL = k0;
@@ -210,11 +210,11 @@ const XL = (() => {
   document.addEventListener("input", e => { if (e.target === 受) { 受.value = ""; return; } if (S && e.target.closest?.(".nis tbody.han")) { if (!直中() && !自 && e.target.tagName !== "SELECT") 打てる(); 描く(); } });   // キーを通らない入力（音声・絵文字・クリップボードの履歴）も、打ち始めとみる
   /* 右クリック */
   document.addEventListener("contextmenu", e => { if (ptr !== "mouse" || !S || !on() || 直中() || !e.target.closest?.(".nis tbody.han,#xlp") || e.target.closest(".tool")) return; e.preventDefault(); const 書 = !見();
-    const 社 = 会社の所(); 品.innerHTML = [...(社 ? [["kai", `${社.c} の作業員を表で直す`, "", 書], 0] : []), ["x", "切り取り", "Ctrl+X", 書], ["c", "コピー", "Ctrl+C", 1], ["v", "貼り付け", "Ctrl+V", 書], 0, ["rx", "行を切り取る", "", 書], ["rc", "行をコピー", "", 1], ["ins", CL?.切 ? "切り取った物をここへ挿入" : "コピーした物をここへ挿入", "", 書], ["blank", "空いた行を入れる", "Ctrl+＋", 書], ["del", "行を消して詰める", "Ctrl+－", 書], 0, ["kou", "職種をまとめて入れる", 人々().length ? 人々().length + "人" : "", 書 && 人々().length], ["clear", "中身を消す", "Delete", 書]].map(x => x ? `<button role="menuitem" data-xl="${x[0]}"${x[3] ? "" : " disabled"}><span>${x[1]}</span><small>${x[2]}</small></button>` : "<hr>").join("");
+    const 社 = 会社の所(); 品.innerHTML = [...(社 ? [["kai", `${社.c} の作業員を表で直す`, "", 書], ...(社.c && 社.c !== SELF ? [["kei", `${社.c} を警備業者${is誘業(社.c) ? "から外す" : "にする"}`, "", 1]] : []), 0] : []), ["x", "切り取り", "Ctrl+X", 書], ["c", "コピー", "Ctrl+C", 1], ["v", "貼り付け", "Ctrl+V", 書], 0, ["rx", "行を切り取る", "", 書], ["rc", "行をコピー", "", 1], ["ins", CL?.切 ? "切り取った物をここへ挿入" : "コピーした物をここへ挿入", "", 書], ["blank", "空いた行を入れる", "Ctrl+＋", 書], ["del", "行を消して詰める", "Ctrl+－", 書], 0, ["kou", "職種をまとめて入れる", 人々().length ? 人々().length + "人" : "", 書 && 人々().length], ["clear", "中身を消す", "Delete", 書]].map(x => x ? `<button role="menuitem" data-xl="${x[0]}"${x[3] ? "" : " disabled"}><span>${x[1]}</span><small>${x[2]}</small></button>` : "<hr>").join("");
     品.hidden = false; 品.style.left = Math.min(e.clientX, innerWidth - 品.offsetWidth - 6) + "px"; 品.style.top = Math.min(e.clientY, innerHeight - 品.offsetHeight - 6) + "px"; });
   品.addEventListener("mousedown", e => e.preventDefault());
   品.addEventListener("click", async e => { const b = e.target.closest("[data-xl]"); if (!b) return; e.stopPropagation(); 品.hidden = true; const k = b.dataset.xl; if (k === "rx" || k === "rc") 全行(); else 焦();
-    if (/^r?[xc]$/.test(k)) { const s = 写す(k.endsWith("x")); try { await navigator.clipboard.writeText(s); } catch { document.execCommand("copy"); } } else if (k === "v") { const s = await 手元(); s == null ? toast("Ctrl+V で貼り付けてください") : 貼付(s); } else if (k === "ins") 挿入(); else if (k === "blank") 空行(); else if (k === "del") 行消し(); else if (k === "clear") 消す(); else if (k === "kou") openKou(人々()); else if (k === "kai") { const 社 = 会社の所(); 社 && KAI.開く(社.g, 社.c); } });
+    if (/^r?[xc]$/.test(k)) { const s = 写す(k.endsWith("x")); try { await navigator.clipboard.writeText(s); } catch { document.execCommand("copy"); } } else if (k === "v") { const s = await 手元(); s == null ? toast("Ctrl+V で貼り付けてください") : 貼付(s); } else if (k === "ins") 挿入(); else if (k === "blank") 空行(); else if (k === "del") 行消し(); else if (k === "clear") 消す(); else if (k === "kou") openKou(人々()); else if (k === "kai") { const 社 = 会社の所(); 社 && KAI.開く(社.g, 社.c); } else if (k === "kei") { const 社 = 会社の所(); 社 && KEI.決め(社.c, !is誘業(社.c)); } });
   const 焦 = () => 一() ? 置く() : 置く範();
   /* ---- 写す・切る・貼る ---- */
   const 私 = () => on() && S && !直中() && !document.querySelector("dialog[open]") && (document.activeElement === 受 || document.activeElement?.closest?.(".nis tbody.han"));
@@ -249,5 +249,5 @@ const XL = (() => {
     if (k.length === 1 && !e.altKey) { if (t === 受) { if (見()) { 止(); 見札(); } return; } if (t.tagName === "SELECT") { if (!見()) { 止(); 直す(t); } return; } if (!打てる()) { 止(); 見札(); } }
   }, true);
   addEventListener("resize", () => 描く()); new ResizeObserver(() => { if (S) 描く(); }).observe($("body"));
-  return { get 静() { return 静 && mode === "sel" || 自; }, 選択中: () => mode === "sel", get 鼠() { return ptr === "mouse"; }, 描く: () => { if (S && on()) { const L = H(); if (S.g >= L.length || S.ag >= L.length) S = null; else { S.r = Math.min(S.r, rn(S.g) - 1); S.ar = Math.min(S.ar, rn(S.ag) - 1); } } 描く(); }, 置く: () => { if (S && on()) { Object.assign(S, 正(S), {}); S.ag = S.g; S.ar = S.r; S.ac = S.c; 置く(); } }, get S() { return S; }, get mode() { return mode; }, 選ぶ: (g, r, c) => { S = { g, r, c, ag: g, ar: r, ac: c }; 置く(); }, 写す, 貼付, 人々, 戻る: () => { if (S && on()) 焦(); }, やめる: () => { S = null; CL = null; mode = ""; 描く(); } };
+  return { get 静() { return 静 && mode === "sel" || 自; }, 選択中: () => mode === "sel", get 鼠() { return ptr === "mouse"; }, 描く: () => { if (S && on()) { const L = H(); if (S.g >= L.length || S.ag >= L.length || L[S.g].hidden || L[S.ag].hidden) S = null; else { S.r = Math.min(S.r, rn(S.g) - 1); S.ar = Math.min(S.ar, rn(S.ag) - 1); } } 描く(); }, 置く: () => { if (S && on()) { Object.assign(S, 正(S), {}); S.ag = S.g; S.ar = S.r; S.ac = S.c; 置く(); } }, get S() { return S; }, get mode() { return mode; }, 選ぶ: (g, r, c) => { S = { g, r, c, ag: g, ar: r, ac: c }; 置く(); }, 写す, 貼付, 人々, 戻る: () => { if (S && on()) 焦(); }, やめる: () => { S = null; CL = null; mode = ""; 描く(); } };
 })();

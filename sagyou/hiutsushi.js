@@ -30,7 +30,7 @@ const HI = (() => {
     $("utS").innerHTML = `<p class="ht">貼り付け先　${先.length ? 先.length + "日" : "右のカレンダーで選んでください（何日でも）"}</p><div class="chips">${先.map(k => `<button data-uk="${k}" title="押すと外します">${短(k)}${M[k] ? " <small>日報あり</small>" : ""}　×</button>`).join("")}</div>${在.length ? `<div class="hz" role="radiogroup" aria-label="もう日報がある日"><b>もう日報がある日（${在.length}日）は</b>${[["足す", "下に足す"], ["替える", "置き換える"], ["飛ばす", "写さない"]].map(([v, t]) => `<label><input type="radio" name="utZ" value="${v}"${C.在 === v ? " checked" : ""}> ${t}</label>`).join("")}</div>` : ""}`;
     $("utH").checked = C.報; const b = $("utOk"); b.disabled = !先.length || !n; b.textContent = 先.length && n ? `${先.length}日へコピーする` : "コピーする";
   }
-  function 写した(g) { const h = { id: 0, rid: KAKU.uid(), 現場: g.現場, 場所: g.場所, 昼夜: g.昼夜, 工種: g.工種, 始: g.始, 終: g.終, 予定: g.予定, 報告: C.報 ? g.報告 : "", 手: null, 人: 写(g.人), 機: 写(g.機) }; if (g.用事) h.用事 = true; return h; }
+  function 写した(g) { const h = { id: 0, rid: KAKU.uid(), 現場: g.現場, 場所: g.場所, 昼夜: g.昼夜, 工種: g.工種, 始: g.始, 終: g.終, 予定: g.予定, 報告: C.報 ? g.報告 : "", 手: null, 人: 写(g.人), 機: 写(g.機) }; if (g.用事) h.用事 = true; if (g.区) h.区 = 写(g.区); return h; }
   const 固 = g => g.詳 || g.用紙;
   function 実行(f, 日, 文, 戻文) {   // 日ごとに開いて直し、保存する。戻す分は TORI と同じ帯に出す
     const at = DB.day, 戻 = []; 日.forEach(k => { DB.day = k; V = KAKU.open(k); const b = JSON.stringify(V.班), 天 = V.天気, 行 = KAKU.元行(k); if (f(k) === false) return; 戻.push([k, b, 天, 行]); V.班.forEach((g, i) => { g.id = i + 1; g.人 = norm(g.人, g); }); save(); });
@@ -73,7 +73,7 @@ const HI = (() => {
   $("piA").addEventListener("change", e => { e.target.value = normTime(e.target.value); if (toMin(e.target.value) != null && !$("piB").value) $("piB").value = 後(e.target.value, 60); }); $("piB").addEventListener("change", e => { e.target.value = normTime(e.target.value); });
   function 足した() {
     const a = normTime($("piA").value), b = normTime($("piB").value) || (toMin(a) != null ? 後(a, 60) : ""), t = $("piN").value.trim(), id = $("piG").value, 正 = x => toMin(x) != null && toMin(x) < 1440 && +x.split(":")[1] < 60; if (!正(a) || !正(b)) return toast("時刻を入れてください（例：15:00 か 15）"); if (!id) return toast("現場を選んでください"); if (!t) return toast("内容を書いてください");
-    $("dPin").close(); mark(); if (V.班.length === 1 && !gEdit(V.班[0]) && !V.班[0].現場) V.班 = []; const g = { ...newG("昼"), 現場: id, 始: a, 終: b, 予定: t, 用事: true }; g.人 = [P(SELF, "", "", a, b), P(SELF, DB.me, "", a, b)]; V.班.push(g); save(); render(); [...document.querySelectorAll("tbody.han")].pop()?.scrollIntoView({ block: "nearest" }); toast(`${a}〜${b} の予定を足しました`);
+    $("dPin").close(); mark(); if (V.班.length === 1 && !gEdit(V.班[0]) && !V.班[0].現場) V.班 = []; const g = { ...newG("昼"), 現場: id, 始: a, 終: b, 予定: t, 用事: true }; g.人 = [P(SELF, "", "", a, b), P(SELF, DB.me, "", a, b)]; V.班.push(g); 見せ班(g); save(); render(); [...document.querySelectorAll("tbody.han")].pop()?.scrollIntoView({ block: "nearest" }); toast(`${a}〜${b} の予定を足しました`);
   }
   $("piOk").addEventListener("click", 足した); $("dPin").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && e.target.id === "piN") { e.preventDefault(); 足した(); } });
   document.addEventListener("click", e => { const b = e.target.closest("[data-hi1]"); if (b) ({ 写: コピー, 消: 削除, 時: 時刻 })[b.dataset.hi1](); });

@@ -15,6 +15,9 @@ const NAOSU = (() => {
   const やめる = (種, 元) => 書く(d => { d.読替 = d.読替.filter(x => !(x.種 === 種 && n(x.元) === n(元))); });
   const 別もの = (種, a, b) => 書く(d => { const q = 組鍵(種, a, b); if (!d.別.includes(q)) d.別.push(q); });
   const 除く = (L, on) => 書く(d => { const s = new Set(d.取り込まない[KAKU.me()] || []); L.forEach(x => on ? s.add(x) : s.delete(x)); d.取り込まない[KAKU.me()] = [...s]; });
+  /* 警備業者の印と単価（keibi.js）。印＝{ 名, 印 }。印が無い業者は null */
+  const 警備 = c => (D.警備 || {})[n(替("業者", c))]?.印 ?? null, 警備々 = () => Object.values(D.警備 || {}).filter(x => x.印);
+  const 警備書く = (印, 変 = [], 新 = []) => 書く(d => { d.警備 ||= {}; 印.forEach(([c, on]) => { d.警備[n(c)] = { 名: c, 印: on, だれ: KAKU.me(), いつ: new Date().toLocaleDateString("sv") }; }); if (変.length) d.単価 = [...(d.単価 || []).filter(x => !変.includes(n(x.業者))), ...新]; });
   /* 作業員の表（kaisha.js）で直したふりがな。名簿の元のファイルは書き換えず、ここに覚えて重ねる */
   const かな = v => (D.ふりがな || {})[n(v)], かな書く = L => 書く(d => { d.ふりがな ||= {}; L.forEach(([名, か]) => { d.ふりがな[n(名)] = か; }); });
   const かな入れ = () => Object.keys(MASTER).forEach(c => { MASTER[c] = MASTER[c].map(m => { const k = かな(m[0]); return k == null || k === m[2] ? m : [m[0], m[1], k]; }); });
@@ -28,5 +31,5 @@ const NAOSU = (() => {
       const 同 = a.s === b.s, 近 = 長い && 違い1(a.s, b.s), 含 = 種 !== "作業員" && 長.s !== 短.s && 長.s.startsWith(短.s) && !/[、,・･]/.test(長.v);
       if (同 || 含 || (近 && (種 !== "作業員" || 正.has(a.s) !== 正.has(b.s)))) out.push({ a: a.v, b: b.v, 強: 同 ? 2 : 近 ? 1 : 0 }); })); return out.sort((x, y) => y.強 - x.強 || (数.get(y.a) + 数.get(y.b)) - (数.get(x.a) + 数.get(x.b)));
   }
-  return { F, 種類, 置く, 替, そろえる, やめる, 別もの, 除く, かな, かな書く, かな入れ, 似た, 素, get 読替() { return D.読替; }, get 除外() { return new Set(D.取り込まない[KAKU.me()] || []); } };
+  return { F, 種類, 置く, 替, そろえる, やめる, 別もの, 除く, かな, かな書く, かな入れ, 警備, 警備々, 警備書く, 似た, 素, get 単価() { return D.単価 || []; }, get 読替() { return D.読替; }, get 除外() { return new Set(D.取り込まない[KAKU.me()] || []); } };
 })();

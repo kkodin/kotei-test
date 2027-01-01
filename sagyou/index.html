@@ -35,6 +35,7 @@ header [hidden] { display:none !important; } #odMsg { font-size:12px; }
 #months .m[aria-pressed=true] { background:var(--head); color:#fff; border-color:var(--head); }
 /* 下の日付のタブ（Excel のシートのタブ） */
 #tabs { flex:none; display:flex; overflow-x:auto; background:#d5dae1; border-top:1px solid #9aa1ab; padding:0 8px 4px; position:relative; }
+#tabs[hidden] { display:none; }
 #tabs .d { flex:none; background:#eceff3; color:#5b6470; border:1px solid #aab1bb; border-top:0; border-radius:0 0 5px 5px; padding:5px 9px; font-size:13px; box-shadow:inset 0 -3px 0 transparent; }
 #tabs .d.w { background:#fff; color:#111; font-weight:bold; }
 #tabs .d.na { background:#fff; border-style:dashed; border-top:0; }
@@ -97,7 +98,7 @@ main { flex:1; min-height:0; overflow:auto; padding:12px; }
 .who button { flex:none; max-width:52%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:#eef2f7; color:#44505e; border:0; border-radius:3px; font-size:11px; padding:1px 5px; margin-right:3px; }
 .nis .who .tata { background:none; color:#1d4e79; font-size:10px; padding:4px 3px 4px 6px; margin:0 -3px 0 0; } .nis .who.new .co::placeholder { color:#1a7f45; } .od .nis td:focus-within { box-shadow:none; }
 .nis .who .co { font-weight:bold; } .nis .who.new .co { font-weight:normal; } .nis .who.na input { padding-left:22px; }
-.who .nn { flex:none; display:flex; align-items:center; font-weight:bold; } .nis .who .nn input { width:30px; flex:none; padding:0; text-align:center; font-weight:bold; }
+.who .nn { flex:none; display:flex; align-items:center; font-weight:bold; } .nis .who .nn input.ab { width:56px; } .nis .who .nn input:not(.ab) { width:30px; } .nis .who .nn input { flex:none; padding:0; text-align:center; font-weight:bold; }
 .who input::placeholder { color:#b3bac4; font-weight:normal; font-size:12px; } .who.new .nn { color:#b3bac4; font-weight:normal; }
 .tm { display:flex; align-items:center; }
 .nis .tm input { width:43px; padding:0; text-align:center; } .nis .tm input.z { width:30px; font-size:12px; margin-left:auto; color:#9a3412; }
@@ -171,6 +172,12 @@ table.pt td input { width:100%; border:0; padding:0; margin:0; font:inherit; tex
 dialog { border:1px solid #8b939e; border-radius:6px; padding:0; width:min(560px,96vw); box-shadow:0 8px 30px rgba(0,0,0,.25); margin:0; position:fixed; }
 .xllist { position:absolute; z-index:20; background:#fff; border:1px solid #9ab0c4; border-radius:6px; max-height:240px; overflow:auto; box-shadow:0 6px 20px rgba(0,0,0,.22); font-size:13px; } .xllist div[data-i] { padding:4px 8px; cursor:pointer; } .xllist.wide { display:flex; flex-direction:column; max-height:270px; overflow:hidden; } .xllist-head { padding:6px; background:#f3f6f9; border-bottom:1px solid #d8dee4; } .xllist-q { width:100%; box-sizing:border-box; } .xllist-items { overflow:auto; } .xllist.wide .xllist-items { display:grid; grid-template-columns:repeat(auto-fill,minmax(124px,1fr)); gap:5px; padding:6px; } .xllist.wide [data-i] { border:1px solid #c4d1dd; border-radius:5px; text-align:center; } .xllist [data-i]:hover,.xllist [data-i].on { background:#cce8d6; }
 .xldd { position:absolute; z-index:13; width:16px; display:flex; align-items:center; justify-content:center; font-size:11px; color:#555; background:#eef3f8; border-left:1px solid #c6cdd6; cursor:pointer; }
+.gyoT { flex-basis:100%; display:flex; flex-wrap:wrap; gap:4px; } .gyoT [aria-pressed=true] { background:#1a7f45; border-color:#1a7f45; color:#fff; } .nis .mini .no { display:block; }
+#men { display:inline-flex; flex-wrap:wrap; gap:6px 10px; align-items:center; } #men[hidden] { display:none; } .menP { display:inline-flex; flex-wrap:wrap; gap:4px; } .menP button { font-weight:normal; } .menP [aria-pressed=true] { background:#1a7f45; border-color:#1a7f45; color:#fff; }
+.nis tbody[hidden] { display:none; } .nis .mini tr { cursor:pointer; } .nis .mini td { height:calc(var(--row) * var(--n,2)); vertical-align:top; border-bottom-color:var(--ink); } .nis .mini td:not(.tool) > div { display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; line-height:calc(var(--row) - 1px); padding:0 5px; } .nis .mini.yoru td:not(.tool):not(.gap) { background:#f0f4fd; } .nis .mini tr:hover td:not(.tool):not(.gap) { background:#e6f1ea; } .nis .mini .tool,.nis .mini .gap { border:0; cursor:default; }
+#dKei { width:min(1180px,97vw); } #keiG { overflow:auto; max-height:min(44vh,380px); min-height:250px; } #keiG .xl { margin-bottom:0; } #keiG .xlt td { height:24px; font-size:13px; }
+#keiL { display:flex; flex-wrap:wrap; gap:4px 6px; max-height:112px; overflow:auto; margin:6px 0; } #keiL label { border:1px solid #c5ccd6; border-radius:6px; padding:3px 8px; font-size:13px; cursor:pointer; } #keiL .on { background:#e1f0e7; border-color:#1a7f45; font-weight:bold; } #keiL .gi { background:#fff6d6; }
+.keiQ p { margin:4px 0; }
 #dKai { width:min(760px,96vw); } #kaiG { overflow:auto; max-height:min(60vh,520px); min-height:330px; } #kaiG .xl { margin-bottom:0; } #kaiG .xlt td { height:24px; font-size:13px; } #kaiN { margin-right:8px; }
 #erabu { position:fixed; z-index:30; overflow:auto; overscroll-behavior:contain; background:#fff; border:1px solid #7c8794; border-radius:6px; box-shadow:0 6px 20px #0003; font-size:14px; } #erabu[hidden] { display:none; } #erabu div { display:flex; justify-content:space-between; gap:16px; padding:6px 10px; cursor:pointer; } #erabu small { color:#5b6470; } #erabu div:hover { background:#f0f5fa; } #erabu [aria-selected=true] { background:#1d4e79; color:#fff; } #erabu [aria-selected=true] small { color:#fff; } input[data-list] { background-image:linear-gradient(45deg,transparent 50%,#333 50%),linear-gradient(135deg,#333 50%,transparent 50%); background-position:calc(100% - 15px) 55%,calc(100% - 10px) 55%; background-size:5px 5px; background-repeat:no-repeat; padding-right:26px !important; }
 dialog::backdrop { background:rgba(0,0,0,.18); }
@@ -183,7 +190,7 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 .calgrid button { height:56px; padding:3px 0 0; background:#fff; color:#222; border-radius:0; display:flex; flex-direction:column; align-items:center; line-height:1.15; } .calgrid button:hover { background:#eef5fb; } .calgrid .pp { font-size:11px; color:#555; white-space:nowrap; }
 .cdn { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:36px; height:36px; border-radius:50%; border:2px solid transparent; font-size:15px; } .calgrid .has .cdn,.cdn.has { border-color:#2e7d32; background:#e8f5e9; color:#1b5e20; font-weight:bold; } .calgrid .na .cdn,.cdn.na { border:2px dashed #66a86a; color:#1b5e20; } .calgrid .today .cdn,.cdn.today { outline:2px dashed #888; outline-offset:1px; } .calgrid .on .cdn,.cdn.on { border-color:#0072b2; background:#0072b2; color:#fff; font-weight:bold; box-shadow:0 0 0 3px #ffd54f; }
 .callg .cdn { width:22px; height:22px; font-size:11px; vertical-align:middle; margin:0 2px 0 4px; } .calb { display:flex; gap:8px; }
-#info .tan { font-weight:normal; color:#1558b0; margin-left:10px; } #info .nai0 { color:#9a5b00; margin:0 6px; } #nin button { margin-left:6px; } .paper .xlt td.yr { background:#eef2fc; }
+#info .tan { font-weight:normal; color:#1558b0; margin-left:10px; } #info .nai0 { color:#9a5b00; margin:0 6px; } #nin button { margin-left:6px; } :is(.paper,.xlh) .xlt td.ygyo { background:#eef2fc; }
 .paper.zen { max-width:1400px; padding:14px; } .zt { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 20px; margin-bottom:6px; } .zt b { font-size:16px; }
 .zh { width:100%; min-width:860px; border-collapse:collapse; table-layout:fixed; } .zen { overflow-x:auto; } .paper .zh th,.paper .zh td { border:1px solid #8b939e; padding:3px 5px; font-size:13px; line-height:1.35; vertical-align:top; overflow-wrap:anywhere; } .paper .zh th { background:#e3e8ef; text-align:center; } .paper .zh .c { text-align:center; } .paper .zh .r { text-align:right; } .zh .yo td,.zb .yo h4 { background:#e9eefb; }
 .zs { font:inherit; font-weight:bold; color:inherit; background:none; border:0; padding:0; text-align:left; } .zs:hover { text-decoration:underline; } .ko { white-space:nowrap; } .iku { background:#ffe94d; padding:0 3px; font-weight:bold; white-space:nowrap; } .inai { color:#5b6470; white-space:nowrap; }
@@ -227,7 +234,7 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 </head>
 <body>
 <header>
-  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/02 04:24</span>
+  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/02 04:40</span>
   <span class="mi" role="radiogroup" aria-label="日報の見かた"><label><input type="radio" name="mi" value="f"> 記入者別</label><label><input type="radio" name="mi" value="j"> 現場別</label></span>
   <label id="lMe">記入者 <select id="me"></select></label><label id="lSid">現場 <select id="sid"></select></label>
   <span class="tabs"><button data-view="s">月の集計・さがす</button></span>
@@ -250,6 +257,11 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
   <div class="db"><div id="kaiG" class="xlh"></div><p class="note">範囲を選んで打ち、Ctrl+Enter で選んだ所すべてに入ります。空いた行に名前を書くと足し、名前を消すとその人を消します。「決める」を押すまで日報は変わりません。</p></div></dialog>
 <dialog id="dKou" aria-labelledby="kouT"><div class="dh"><span aria-hidden="true">⠿</span><b id="kouT"></b><button class="sub" id="kouOk">決める</button><button class="sub" data-close>やめる</button></div>
   <div class="db"><p class="note" id="kouL"></p><label class="f"><span>職種</span><input id="kouK" data-list="lKo" lang="ja" autocomplete="off"></label></div></dialog>
+<dialog id="dKei" aria-labelledby="keiT"><div class="dh"><span aria-hidden="true">⠿</span><b id="keiT">警備業者と単価</b><button class="sub" id="keiOk">決める</button><button class="sub" data-close>やめる</button></div>
+  <div class="db"><p class="note">警備業者に印を付けてください。印のある業者は、誘導員の集計・A・B の人数入力・EXCEL の書き出しに入ります。</p><input id="keiQ" type="search" lang="ja" autocomplete="off" placeholder="業者名でさがす" aria-label="業者名でさがす"><div id="keiL"></div>
+  <p class="note">単価は、見積のとおりに1人1日・税抜の円で入れます（EXCEL から貼り付けできます）。見積が変わったら、同じ業者の行を足して「いつから」を書きます。空けておくと、はじめから使います。休日＝日曜と祝日。</p><div id="keiG" class="xlh"></div></div></dialog>
+<dialog id="dKaki" aria-labelledby="kaT"><div class="dh"><span aria-hidden="true">⠿</span><b id="kaT">誘導員の集計をEXCELに書き出す</b><button class="sub" id="kaOk">書き出す</button><button class="sub" data-close>やめる</button></div>
+  <div class="db"><label class="f"><span>はじめの月</span><select id="kaA"></select></label><label class="f"><span>おわりの月</span><select id="kaB"></select></label><p class="note">1か月を1シートにして、先頭に総括表を付けます。月のシートの数字を直すと、総括表も計算式で変わります。「警備業者と単価」で入れた単価は単価表のシートに入り、金額も出ます。全部の現場の分です。日報は変わりません。</p></div></dialog>
 <datalist id="lCo"></datalist><datalist id="lKo"></datalist>
 <dialog id="dCal" aria-labelledby="calT"><div class="dh"><span aria-hidden="true">⠿</span><b id="calT">日を選ぶ</b><button class="sub" data-close>とじる</button></div>
   <div class="db"><div class="calys" id="calY" role="group" aria-label="年を選ぶ"></div><div class="calys" id="calM" role="group" aria-label="月を選ぶ"></div><div class="calnav"><button class="sub" data-cm="-1" aria-label="前の月">◀</button><b id="calTtl"></b><button class="sub" data-cm="1" aria-label="次の月">▶</button></div><p class="note" id="calInfo"></p><div class="calgrid" id="calGrid"></div>
@@ -272,21 +284,23 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 <dialog id="dYas" aria-labelledby="yasT"><div class="dh"><span aria-hidden="true">⠿</span><b id="yasT">休みにする</b><button class="sub" data-close>やめる</button></div><div class="db"><div class="chips"><button data-yasu="有給">有給</button><button data-yasu="明け休み">明け休み</button></div><label class="f"><span>その他</span><input id="yasuT" lang="ja" autocomplete="off" placeholder="代休・忌引 など"></label><button class="sub" data-yasu="">その他で決める</button></div></dialog>
 <div id="toast" role="status"></div>
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202701020424"></script>
-<script src="../common/auth.js?v=202701020424"></script>
-<script src="../common/apps.js?v=202701020424"></script>
-<script src="../common/master.js?v=202701020424"></script>
-<script src="../common/appmenu.js?v=202701020424"></script>
-<script src="grid.js?v=202701020424"></script>
-<script src="yotei.js?v=202701020424"></script>
-<script src="naosu.js?v=202701020424"></script>
-<script src="app.js?v=202701020424"></script>
-<script src="kouho.js?v=202701020424"></script>
-<script src="torikomi.js?v=202701020424"></script>
-<script src="kaku.js?v=202701020424"></script>
-<script src="hyou.js?v=202701020424"></script>
-<script src="kaisha.js?v=202701020424"></script>
-<script src="hiutsushi.js?v=202701020424"></script>
-<script src="onedrive.js?v=202701020424"></script>
+<script src="../common/config.js?v=202701020440"></script>
+<script src="../common/auth.js?v=202701020440"></script>
+<script src="../common/apps.js?v=202701020440"></script>
+<script src="../common/master.js?v=202701020440"></script>
+<script src="../common/appmenu.js?v=202701020440"></script>
+<script src="grid.js?v=202701020440"></script>
+<script src="yotei.js?v=202701020440"></script>
+<script src="naosu.js?v=202701020440"></script>
+<script src="app.js?v=202701020440"></script>
+<script src="kouho.js?v=202701020440"></script>
+<script src="torikomi.js?v=202701020440"></script>
+<script src="kaku.js?v=202701020440"></script>
+<script src="hyou.js?v=202701020440"></script>
+<script src="kaisha.js?v=202701020440"></script>
+<script src="hiutsushi.js?v=202701020440"></script>
+<script src="keibi.js?v=202701020440"></script>
+<script src="yuudou.js?v=202701020440"></script>
+<script src="onedrive.js?v=202701020440"></script>
 </body>
 </html>
