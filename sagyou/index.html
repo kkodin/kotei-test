@@ -98,7 +98,7 @@ main { flex:1; min-height:0; overflow:auto; padding:12px; }
 .who button { flex:none; max-width:52%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:#eef2f7; color:#44505e; border:0; border-radius:3px; font-size:11px; padding:1px 5px; margin-right:3px; }
 .nis .who .tata { background:none; color:#1d4e79; font-size:10px; padding:4px 3px 4px 6px; margin:0 -3px 0 0; } .nis .who.new .co::placeholder { color:#1a7f45; } .od .nis td:focus-within { box-shadow:none; }
 .nis .who .co { font-weight:bold; } .nis .who.new .co { font-weight:normal; } .nis .who.na input { padding-left:22px; }
-.who .nn { flex:none; display:flex; align-items:center; font-weight:bold; } .nis .who .nn input.ab { width:56px; } .nis .who .nn input:not(.ab) { width:30px; } .nis .who .nn input { flex:none; padding:0; text-align:center; font-weight:bold; }
+.who .nn { flex:none; display:flex; align-items:center; font-weight:bold; } .nis .who .nn input.ab { width:56px; } .nis .who .nn input:not(.ab) { width:30px; } .nis .who .nn input { flex:none; padding:0; text-align:right; font-weight:bold; } .who .nn { padding-right:5px; } .who .nn i { font-style:normal; margin-left:1px; } .who .nn input:placeholder-shown + i { display:none; } .mig { float:right; }
 .who input::placeholder { color:#b3bac4; font-weight:normal; font-size:12px; } .who.new .nn { color:#b3bac4; font-weight:normal; }
 .tm { display:flex; align-items:center; }
 .nis .tm input { width:43px; padding:0; text-align:center; } .nis .tm input.z { width:30px; font-size:12px; margin-left:auto; color:#9a3412; }
@@ -234,7 +234,7 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 </head>
 <body>
 <header>
-  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/02 04:40</span>
+  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/02 06:11</span>
   <span class="mi" role="radiogroup" aria-label="日報の見かた"><label><input type="radio" name="mi" value="f"> 記入者別</label><label><input type="radio" name="mi" value="j"> 現場別</label></span>
   <label id="lMe">記入者 <select id="me"></select></label><label id="lSid">現場 <select id="sid"></select></label>
   <span class="tabs"><button data-view="s">月の集計・さがす</button></span>
@@ -284,23 +284,23 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 <dialog id="dYas" aria-labelledby="yasT"><div class="dh"><span aria-hidden="true">⠿</span><b id="yasT">休みにする</b><button class="sub" data-close>やめる</button></div><div class="db"><div class="chips"><button data-yasu="有給">有給</button><button data-yasu="明け休み">明け休み</button></div><label class="f"><span>その他</span><input id="yasuT" lang="ja" autocomplete="off" placeholder="代休・忌引 など"></label><button class="sub" data-yasu="">その他で決める</button></div></dialog>
 <div id="toast" role="status"></div>
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202701020440"></script>
-<script src="../common/auth.js?v=202701020440"></script>
-<script src="../common/apps.js?v=202701020440"></script>
-<script src="../common/master.js?v=202701020440"></script>
-<script src="../common/appmenu.js?v=202701020440"></script>
-<script src="grid.js?v=202701020440"></script>
-<script src="yotei.js?v=202701020440"></script>
-<script src="naosu.js?v=202701020440"></script>
-<script src="app.js?v=202701020440"></script>
-<script src="kouho.js?v=202701020440"></script>
-<script src="torikomi.js?v=202701020440"></script>
-<script src="kaku.js?v=202701020440"></script>
-<script src="hyou.js?v=202701020440"></script>
-<script src="kaisha.js?v=202701020440"></script>
-<script src="hiutsushi.js?v=202701020440"></script>
-<script src="keibi.js?v=202701020440"></script>
-<script src="yuudou.js?v=202701020440"></script>
-<script src="onedrive.js?v=202701020440"></script>
+<script src="../common/config.js?v=202701020611"></script>
+<script src="../common/auth.js?v=202701020611"></script>
+<script src="../common/apps.js?v=202701020611"></script>
+<script src="../common/master.js?v=202701020611"></script>
+<script src="../common/appmenu.js?v=202701020611"></script>
+<script src="grid.js?v=202701020611"></script>
+<script src="yotei.js?v=202701020611"></script>
+<script src="naosu.js?v=202701020611"></script>
+<script src="app.js?v=202701020611"></script>
+<script src="kouho.js?v=202701020611"></script>
+<script src="torikomi.js?v=202701020611"></script>
+<script src="kaku.js?v=202701020611"></script>
+<script src="hyou.js?v=202701020611"></script>
+<script src="kaisha.js?v=202701020611"></script>
+<script src="hiutsushi.js?v=202701020611"></script>
+<script src="keibi.js?v=202701020611"></script>
+<script src="yuudou.js?v=202701020611"></script>
+<script src="onedrive.js?v=202701020611"></script>
 </body>
 </html>

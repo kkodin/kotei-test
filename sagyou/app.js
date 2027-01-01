@@ -67,7 +67,7 @@ function 人数入れ(g, h, q, 数) {   // q＝読AB の結果。数＝いっし
   const L = coms(g).filter(x => x.h.会社 === h.会社), ab = q.A + q.B; if (L.length === 1) { const k = L[0].n.length; setUn(g, h, Math.max(k, 数 ?? ab, ab) - k); } else if (ab > L.reduce((a, x) => a + x.計, 0)) { toast("A と B の合計が、この会社の人数より多くなっています"); return false; }
   区入れ(g, h.会社, q.A, q.B); return true;
 }
-const listP = g => coms(g).filter(x => x.h.会社 || x.計).flatMap((x, i, L) => [[(x.h.会社 ? x.h.会社 + (x.h.工種 && L.filter(y => y.h.会社 === x.h.会社).length > 1 ? " " + x.h.工種 : "") : x.h.工種 || "（会社なし）") + (x.計 ? `（${x.計}名${区の(g, x) ? "　" + 区字(区の(g, x)) : ""}）` : ""), x.h.名前 ? x.h : null], ...x.n.map(p => ["　" + p.名前, p])]);   // 印刷・ほかの人の分に出す並び
+const listP = g => coms(g).filter(x => x.h.会社 || x.計).flatMap((x, i, L) => [[(x.h.会社 ? x.h.会社 + (x.h.工種 && L.filter(y => y.h.会社 === x.h.会社).length > 1 ? " " + x.h.工種 : "") : x.h.工種 || "（会社なし）") + "", x.h.名前 ? x.h : null, x.計 ? `${区の(g, x) ? 区字(区の(g, x)) + "　" : ""}${x.計}人` : ""], ...x.n.map(p => ["　" + p.名前, p])]);   // 印刷・ほかの人の分に出す並び ＝ [名前, 時間を出す人, 会社の人数]
 
 /* 班ごとの形 ⇔ 保存の形（人と機材を同じ行に詰める） */
 function pack(v) {
@@ -243,13 +243,13 @@ function 畳める(g, c, v) { const k = 畳鍵(g, c); if (v === 畳.全) 畳.別
 function leftCells(g, r, D = desc(g)) {
   const d = D[r], same = p => p.始 === g.始 && p.終 === g.終 ? "same" : ""; if (!d) return ["", "", ""];
   if (d.t === "工") return [inp("data-gf=工種", g.工種, "人", "工種", 'class="kou" lang="ja" placeholder="工種"'), tmCell(g, "data-gf", "作業時間"), ""];
-  const co = (v, n) => `${inp("data-ld=会", v, "人", "会社名", `class="co" lang="ja" placeholder="${d.t === "新" ? "＋ 次の業者名" : "会社名"}"`)}<span class="nn">（${inp("data-ld=数", n || "", "数", (v || "会社") + "の人数", `${誘会(g, v) ? `class="ab" title="A・B の人数だけ分かるときは「A1 B5」「B5」のように書けます"` : `inputmode="numeric"`} placeholder="人数"`)}）</span>`;
+  const co = (v, n, 職 = "") => `${inp("data-ld=会", v, "人", "会社名", `class="co" lang="ja" placeholder="${d.t === "新" ? "＋ 次の業者名" : "会社名"}"`)}${職}<span class="nn">${inp("data-ld=数", n || "", "数", (v || "会社") + "の人数", `${誘会(g, v) ? `class="ab" title="A・B の人数だけ分かるときは「A1 B5」「B5」のように書けます"` : `inputmode="numeric"`} placeholder="人数"`)}${/[AB]/.test(n) ? "" : "<i>人</i>"}</span>`;
   if (d.t === "新") return [`<div class="who new">${co("", "")}</div>`, "", ""];
   if (d.t === "空") return [`<div class="who na">${inp("data-ld=名", "", "人", d.h.会社 + "の作業員名", 'lang="ja" placeholder="作業員名"')}</div>`, "", ""];
   const p = d.p; if (d.t === "名") return [`<div class="who na">${inp("data-ld=名", p.名前, "人", "作業員名", 'lang="ja"')}<button data-who title="会社・職種を直す">${esc(p.工種 || (見() ? "" : "職種"))}</button></div>`, tmCell(p, "data-ld", p.名前, true), same(p)];
   const x = comOf(g, p), un = ninOf(p.名前);
   const 閉 = 畳む(g, x), 矢 = 外名(x) ? `<button class="tata" data-tata tabindex="-1" aria-expanded="${!閉}" title="${閉 ? "押すと名前を出します：" + esc(x.n.map(q => q.名前).join("、")) : "押すと名前をたたみます"}">${閉 ? "▶" : "▼"}</button>` : "";
-  return [`<div class="who">${矢}${co(p.会社, 人数文(g, x))}${un ? `<button data-who title="名前を書いていない ${un}名の職種を直す">${x.n.length ? `ほか${un}名 ` : ""}${esc(p.工種 || (見() ? "" : "職種"))}</button>` : ""}</div>`, un ? tmCell(p, "data-ld", `${p.会社}の${x.n.length ? "ほか" : ""}${un}名`, true) : "", un ? same(p) : ""];
+  return [`<div class="who">${矢}${co(p.会社, 人数文(g, x), un ? `<button data-who title="名前を書いていない ${un}名の職種を直す">${x.n.length ? `ほか${un}名 ` : ""}${esc(p.工種 || (見() ? "" : "職種"))}</button>` : "")}</div>`, un ? tmCell(p, "data-ld", `${p.会社}の${x.n.length ? "ほか" : ""}${un}名`, true) : "", un ? same(p) : ""];
 }
 function rightCells(g, r) {
   if (r > g.機.length) return ["", "", "", "", ""]; const k = g.機[r] || blankK(), n = !g.機[r];
@@ -394,7 +394,7 @@ function derive() {   // 打っている欄を作り直さずに、人数・印�
 function たた札() { const b = $("bTata"), L = V.班.flatMap(g => coms(g).filter(外名).map(x => 畳む(g, x))); if (!b) return; b.hidden = !L.length; b.dataset.to = L.some(x => !x) ? "1" : ""; b.textContent = b.dataset.to ? "▼ 外注をたたむ" : "▶ 外注をひらく"; }
 function renderOthers() {   // 同じ日・同じ現場を、ほかの人が書いた分（見るだけ。直すのは書いた人の日報）
   const ids = [...new Set(V.班.filter(g => !g.担 && !g.参).map(g => g.現場).filter(Boolean))], L = ids.map(id => [siteOf(id), onSite(id, DB.day).filter(g => !書いた(g).includes(DB.me))]).filter(x => x[1].length);
-  $("others").innerHTML = 取札() + (L.length ? `<h3>同じ現場を、ほかの人が書いた分 <span class="note">自動で出ます。直すときは書いた人の日報で</span></h3>` + L.map(([s, gs]) => `<table class="oth"><tr><th colspan="6">${esc(s.名前)}</th></tr>${gs.map(g => `<tr><td class="w"><b>${esc(書いた(g).join("、"))}</b><br>${g.昼夜}　${esc(g.始)}～${esc(g.終)}</td><td>${esc(g.場所)}</td><td>${esc(g.工種)}</td><td class="n">${esc(g.報告 || g.予定)}</td><td>${esc(listP(g).map(x => x[0]).join("\n"))}</td><td>${esc(g.機.filter(m => m.名).map(m => [m.名, m.規格, +m.数 > 1 ? m.数 + "台" : ""].filter(Boolean).join(" ")).join("\n"))}</td></tr>`).join("")}</table>`).join("") : "");
+  $("others").innerHTML = 取札() + (L.length ? `<h3>同じ現場を、ほかの人が書いた分 <span class="note">自動で出ます。直すときは書いた人の日報で</span></h3>` + L.map(([s, gs]) => `<table class="oth"><tr><th colspan="6">${esc(s.名前)}</th></tr>${gs.map(g => `<tr><td class="w"><b>${esc(書いた(g).join("、"))}</b><br>${g.昼夜}　${esc(g.始)}～${esc(g.終)}</td><td>${esc(g.場所)}</td><td>${esc(g.工種)}</td><td class="n">${esc(g.報告 || g.予定)}</td><td>${esc(listP(g).map(x => x[0] + (x[2] ? "　" + x[2] : "")).join("\n"))}</td><td>${esc(g.機.filter(m => m.名).map(m => [m.名, m.規格, +m.数 > 1 ? m.数 + "台" : ""].filter(Boolean).join(" ")).join("\n"))}</td></tr>`).join("")}</table>`).join("") : "");
 }
 function fillLists() { $("lCo").innerHTML = Object.keys(MASTER).map(c => `<option value="${esc(c)}">`).join(""); $("lKo").innerHTML = KOU.map(c => `<option value="${c}">`).join(""); }
 
@@ -403,16 +403,16 @@ const cv = document.createElement("canvas").getContext("2d"), MM = 96 / 25.4;
 const wid = (t, pt) => { cv.font = `${pt * 96 / 72}px "MS PGothic","Yu Gothic UI",Meiryo,sans-serif`; return cv.measureText(t).width; };
 function wrap(t, mm, pt) { const out = [], W = mm * MM; String(t || "").split("\n").forEach(l => { let c = ""; for (const x of l) { if (c && wid(c + x, pt) > W) { out.push(c); c = ""; } c += x; } out.push(c); }); return out; }
 const CW = [20, 38, 31, 73], CR = [44, 31, 12, 26, 49];   // 列の幅（mm。足すと 162）
-function pcell(t, mm, pt = 9, cls = "") { t = String(t ?? ""); const w = wid(t, pt), W = (mm - 2.6) * MM; return `<td class="${cls}"${w > W ? ` style="font-size:${Math.max(4, Math.floor(pt * W / w * 10) / 10)}pt"` : ""}>${esc(t)}</td>`; }
+function pcell(t, mm, pt = 9, cls = "", 右 = "") { t = String(t ?? ""); const w = wid(t + (右 ? "　" + 右 : ""), pt), W = (mm - 2.6) * MM; return `<td class="${cls}"${w > W ? ` style="font-size:${Math.max(4, Math.floor(pt * W / w * 10) / 10)}pt"` : ""}>${右 ? `<span class="mig">${esc(右)}</span>` : ""}${esc(t)}</td>`; }
 function sheets(k, d) {
   const v = unpack(d), R = [];
   v.班.filter(gHas).forEach((g, gi) => { if (gi) R.push([]);
-    const A = [...wrap(siteOf(g.現場).名前, CW[0] - 3, 8), ...(g.場所 ? wrap(g.場所, CW[0] - 3, 8) : [])], F = wrap(g.報告, CW[3] - 3, 9), B = [[g.工種, `${g.始}～${g.終}`], ...listP(g).map(([s, p]) => [s, p ? `${p.始}～${p.終}${+han(p.残) ? " 残" + r2(+han(p.残)) + "H" : ""}` : ""])], M = g.機.filter(m => m.名);
+    const A = [...wrap(siteOf(g.現場).名前, CW[0] - 3, 8), ...(g.場所 ? wrap(g.場所, CW[0] - 3, 8) : [])], F = wrap(g.報告, CW[3] - 3, 9), B = [[g.工種, `${g.始}～${g.終}`], ...listP(g).map(([s, p, n]) => [s, p ? `${p.始}～${p.終}${+han(p.残) ? " 残" + r2(+han(p.残)) + "H" : ""}` : "", n])], M = g.機.filter(m => m.名);
     if (isJou(g, k)) A.push("【常用】"); if (g.担) A.push("【担当の現場】");
-    for (let i = 0; i < Math.max(A.length, F.length, B.length, M.length); i++) R.push([A[i], B[i]?.[0], B[i]?.[1], F[i], M[i]]); });
+    for (let i = 0; i < Math.max(A.length, F.length, B.length, M.length); i++) R.push([A[i], B[i]?.[0], B[i]?.[1], F[i], M[i], B[i]?.[2]]); });
   const out = [];
   for (let p = 0; p === 0 || p < R.length; p += LINES) { const L = Array.from({ length: LINES }, (_, i) => R[p + i] || []), more = R.length > LINES ? `（${p / LINES + 1}/${Math.ceil(R.length / LINES)}）` : "", tb = (w, h, f) => `<table><colgroup>${w.map(x => `<col style="width:${x}mm">`).join("")}</colgroup><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr>${L.map(r => `<tr>${f(r)}</tr>`).join("")}</table>`;
-    out.push(`<section class="pg"><div class="t"><b>${wa(k)}</b><span>天候　${esc(v.天気)}</span><span>${esc("記入者　" + 記入(v))}${more}</span></div>${tb(CW, ["施工箇所", "工種・会社・作業員名", "作業時間", "作業内容"], r => pcell(r[0], CW[0], 8) + pcell(r[1], CW[1]) + pcell(r[2], CW[2], 9, "c") + pcell(r[3], CW[3]))}</section>`,
+    out.push(`<section class="pg"><div class="t"><b>${wa(k)}</b><span>天候　${esc(v.天気)}</span><span>${esc("記入者　" + 記入(v))}${more}</span></div>${tb(CW, ["施工箇所", "工種・会社・作業員名", "作業時間", "作業内容"], r => pcell(r[0], CW[0], 8) + pcell(r[1], CW[1], 9, "", r[5]) + pcell(r[2], CW[2], 9, "c") + pcell(r[3], CW[3]))}</section>`,
       `<section class="pg"><div class="t"><span></span><span>${wa(k)}${more}</span></div>${tb(CR, ["使用機材", "型式番号", "台数", "リース№", "備考　リース会社等"], r => { const m = r[4] || {}; return pcell(m.名, CR[0]) + pcell(m.規格, CR[1], 8) + pcell(m.数, CR[2], 9, "c") + pcell(m.リース, CR[3], 8) + pcell(m.所有, CR[4], 8); })}</section>`); }
   return out.join("");
 }
