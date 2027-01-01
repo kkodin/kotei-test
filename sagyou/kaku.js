@@ -31,7 +31,7 @@ const KAKU = (() => {
   /* ---- 行 → 班（直せる形。文の中の外注を足すなどの読み替えはしない） ---- */
   const toG = (r, k) => toG0(r, k).map(g => { g.人.forEach(p => { if (p.会社 && p.会社 !== SELF) p.会社 = NAOSU.替("業者", p.会社); if (p.名前 && !isNin(p.名前)) p.名前 = NAOSU.替("作業員", p.名前); }); return g; });   // 名前をそろえる（naosu.js）
   function toG0(r, k) {
-    const s = OD.siteFor(r), base = { rid: r.id, 現場: s.id, 変更: r.予定の変更 || [] };
+    const s = OD.siteFor(r), base = { rid: r.id, 現場: s.id, 変更: r.予定の変更 || [], ...(r.直 ? { 直: r.直 } : {}) };
     if (has(r.書式)) {
       const f = r.書式, R = [...(f.下 || []), ...(f.外注 || [])].filter(Boolean), sh = x => x[14] === "夜" ? "夜" : "昼", 昼夜 = ["昼", "夜"].filter(v => R.some(x => x[0] && sh(x) === v)); if (!昼夜.length) 昼夜.push(r.区分 === "夜" ? "夜" : "昼");
       return 昼夜.map((v, i) => { const P0 = R.filter(x => (x[0] || x[12]) && (昼夜.includes(sh(x)) ? sh(x) : 昼夜[0]) === v), t = P0.find(x => x[1]) || [], g = { ...base, 部: i, 詳: true, 昼夜: v, 場所: "", 工種: "", 始: tx(t[1]) || tx(r.始め), 終: tx(t[2]) || tx(r.終わり), 予定: i ? "" : 文(f, 1), 報告: i ? "" : 文(f, 4), 手: f.形態 ? f.形態 === "常用" : !!s.常,
@@ -52,7 +52,7 @@ const KAKU = (() => {
   /* ---- 開く ---- */
   const can = () => !!DB.ready && DB.view === "f" && !!me() && z(DB.me) === z(me()) && OD.読済(DB.day);
   function open(k) {
-    const d = OD.myFile(k).日?.[k] || {}, 他 = new Set(), 組 = (d.行 || []).filter(r => !OD.取込済(r, d.行)).map(r => [r, toG(r, k)]).filter(([r, L]) => { if (r.作成 || !L.every(g => 他人の(g, DB.me, k))) return true; L.forEach(g => 他.add(g.現場)); return false; });   // ほかの人の現場は出さない。B にも入れないので、保存しても元の行はそのまま
+    const d = OD.myFile(k).日?.[k] || {}, 他 = new Set(), 組 = (d.行 || []).filter(r => !OD.取込済(r, d.行)).map(r => [r, toG(r, k)]).filter(([r, L]) => { if (OD.自作(r) || !L.every(g => 他人の(g, DB.me, k))) return true; L.forEach(g => 他.add(g.現場)); return false; });   // ほかの人の現場は出さない。B にも入れないので、保存しても元の行はそのまま
     const R = 組.map(x => x[0]), V = { 天気: d.天気 || R.map(r => r.書式?.天気).find(Boolean) || "", 班: 組.flatMap(x => x[1]), 書: true, 取: d.取りやめ || [], 他: [...他] };
     組.forEach(([, L]) => { const g = L[0], 元 = { 人: J(g.人), 予定: g.予定, 報告: g.報告 }; if (OD.整(g, L.length > 1 ? L.flatMap(x => x.人) : g.人, true)) g.元 = 元; });   // 元＝ファイルにある形。この作業を直したときに、業者の行と作業内容をいっしょに書く
     V.班.forEach((g, i) => { g.id = i + 1; g.人 = norm(g.人, g); }); B = { k, w: DB.me, 天気: V.天気, 班: J(V.班), 行: J(R), 触: new Map(), 足: new Set(), 隠: new Set((d.行 || []).filter(r => !R.includes(r)).map(r => r.id)) }; V.班.forEach(g => { delete g.元; }); 番 = uid(); return V;
@@ -148,7 +148,7 @@ const KAKU = (() => {
     busy = (async () => { let ng = null;
       while (Q.length && !ng) { const q = Q[0], L = Q.filter(x => x.f === q.f); L.forEach(x => { x.送 = true; });   // 同じ月のファイルの分は、1回でまとめて書く（何か月分も取り込んだとき）
        
-        for (let n = 0; ; n++) try { await OD.write(q.f, () => ({ 形式: "私の日報", 版: 1, 名前: q.b.w, アカウント: "", 月: q.k.slice(0, 7), 日: {} }), doc => L.forEach(x => apply(doc, { ...x, V: J(x.V) }))); Q = Q.filter(x => !L.includes(x)); break; }
+        for (let n = 0; ; n++) try { await OD.保存(q.f, () => ({ 形式: "私の日報", 版: 1, 名前: q.b.w, アカウント: "", 月: q.k.slice(0, 7), 日: {} }), doc => L.forEach(x => apply(doc, { ...x, V: J(x.V) }))); Q = Q.filter(x => !L.includes(x)); break; }
         catch (e) { if ((e.status === 412 || e.status === 409) && n < 4) continue; console.warn(e); L.forEach(x => { x.送 = false; }); ng = e; break; } }
       Q.forEach(q => apply(OD.myFile(q.k), { ...q, V: J(q.V) }));   // 送っている間に書いた分も、手元の中身に残す
       say(ng ? "ng" : Q.length ? "保存中…" : "保存しました " + now().slice(11, 16)); if (ng) timer = setTimeout(flush, 15000); })();

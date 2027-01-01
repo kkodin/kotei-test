@@ -38,7 +38,7 @@ const OD = (() => {
 
   /* 読んだファイル → この画面の形 */
   function build() {
-    const files = [...cache].map(([k, v]) => [k, v.data]), 個 = files.filter(([k]) => /^日報\/個人_/.test(k)).map(x => x[1]), 常 = files.filter(([k]) => k.startsWith("常用日報/")).map(x => x[1]), 設 = (files.find(([k]) => k === "日報/現場設定.json") || [])[1]?.現場 || {};
+    const files = [...cache].map(([k, v]) => [k, v.data]), 個 = files.filter(([k]) => /^日報\/個人_/.test(k.normalize("NFC"))).map(x => 重(x[0])), 常 = files.filter(([k]) => k.startsWith("常用日報/")).map(x => x[1]), 設 = (files.find(([k]) => k === "日報/現場設定.json") || [])[1]?.現場 || {};
     const full = new Map(), put = n => { if (/\s/.test(String(n || "").trim()) && !/^【/.test(n)) full.set(nk(n), String(n).trim()); };
     個.forEach(o => { put(o.名前); Object.values(o.日 || {}).forEach(d => (d.行 || []).forEach(r => { (r.人 || []).forEach(put); (r.同行 || []).forEach(put); })); });
     NAOSU.読替.forEach(x => { if (x.種 !== "作業員") return; if (!個.some(o => nk(o.名前) === nk(x.元))) full.delete(nk(x.元)); put(x.先); });
@@ -111,7 +111,7 @@ const OD = (() => {
       if (本 && s && 先.every(x => x && x.名 === s.名)) return { ...r, 行先: s.名, コード: s.コード, 内: true, ...(空 ? { 作業: "内勤", 作業行: [] } : {}) };
       if (本) { const 抜 = N.filter((n, i) => 先[i] && n !== own && 本行.has(nk(n) + "|" + k)); return 抜.length ? { ...r, 抜 } : r; }   // 何人かをまとめた本社の用紙からは、現場へ移した人だけを外す
       return s && N.length === 1 && 空 && 丸(r.行先) === 丸(s.名) ? { ...r, 内: true, 作業: "内勤", 作業行: [] } : r; };
-    個.forEach(o => { const w = 持主(o), 外 = 人外(o); Object.entries(o.日 || {}).forEach(([k, d]) => (d.行 || []).forEach(r => { if ((外 && 空取(r)) || 取込済(r, d.行)) return; r = 内行(中止(r), w, k); const id = site(r.行先, r.コード), D = at(w, k), i = D.班.length; if (has(r.書式)) addF(w, k, r.書式, id); else D.班.push(simple(r, w, id)); D.班.slice(i).forEach(g => { if (r.内) g.内 = true; if (r.作成) g.自作 = true; if (nk(w) !== nk(o.名前)) g.別名 = String(o.名前).trim(); if (r.抜) g.抜 = r.抜; if (r.予定の変更) g.変更 = r.予定の変更; }); if (d.天気 && !D.天気) D.天気 = d.天気; })); });
+    個.forEach(o => { const w = 持主(o), 外 = 人外(o); Object.entries(o.日 || {}).forEach(([k, d]) => (d.行 || []).forEach(r => { if ((外 && 空取(r)) || 取込済(r, d.行)) return; r = 内行(中止(r), w, k); const id = site(r.行先, r.コード), D = at(w, k), i = D.班.length; if (has(r.書式)) addF(w, k, r.書式, id); else D.班.push(simple(r, w, id)); D.班.slice(i).forEach(g => { if (r.内) g.内 = true; if (自作(r)) g.自作 = true; if (r.直) g.直 = r.直; if (nk(w) !== nk(o.名前)) g.別名 = String(o.名前).trim(); if (r.抜) g.抜 = r.抜; if (r.予定の変更) g.変更 = r.予定の変更; }); if (d.天気 && !D.天気) D.天気 = d.天気; })); });
     const 個詳 = new Set(詳); 常.forEach(o => { const id = o.現場 && code.get(o.現場.id); Object.entries(o.現場?.日 || {}).forEach(([k, f]) => { if (has(f) && !個詳.has(id + "|" + k)) addF((f.担当者 && person(f.担当者)) || "（記入者なし）", k, f, id); }); });
     const 昼夜 = new Map(); B.forEach((D, w) => { const n = person(w, true); if (n) D.forEach((d, k) => d.班.forEach(g => { const q = n + "|" + k + "|" + g.現場; 昼夜.set(q, (昼夜.get(q) || "") + g.昼夜); })); });   // 本人の日報に書いてある昼夜
     B.forEach((D, w) => D.forEach((d, k) => d.班.forEach(g => { if (g.詳) return; const L = g.人.filter(p => p.会社 === SELF && p.名前 !== person(w, true) && 昼夜.has(p.名前 + "|" + k + "|" + g.現場) && !昼夜.get(p.名前 + "|" + k + "|" + g.現場).includes(g.昼夜)).map(p => p.名前); if (L.length) g.抜 = [...(g.抜 || []), ...L]; })));   // 同行者に書いてあっても、本人の昼夜が違えば現場別・集計ではここに数えない
@@ -186,15 +186,53 @@ const OD = (() => {
   const 出す = first => { if (!first && DB.ready && 書き中()) { 待表 = true; return true; } 待表 = false; return show(first); };
   setInterval(() => { if (待表 && !書き中()) { 待表 = false; show(false); } }, 2000);
   /* 自分のファイル（読んだ中身。まだ無い月は空） */
-  const 空 = new Map(), 鍵 = k => `日報/個人_${YOTEI.nk(DB.me)}_${k.slice(0, 7)}.json`, 探す = f => [...cache.keys()].find(x => x.normalize("NFC") === f.normalize("NFC"));
-  function myFile(k) { const f = 鍵(k), c = 探す(f); if (c) return cache.get(c).data; if (!空.has(f)) 空.set(f, { 形式: "私の日報", 版: 1, 名前: DB.me, 月: k.slice(0, 7), 日: {} }); return 空.get(f); }
-  async function write(f, blank, fn) {
-    const url = `${GRAPH}${root()}:/${f.split("/").map(encodeURIComponent).join("/")}`, H = async () => ({ Authorization: "Bearer " + await HX.token(app) }), bad = (r, t) => Object.assign(new Error(t + " " + r.status), { status: r.status });
-    const m = await fetch(url, { headers: await H() }); if (!m.ok && m.status !== 404) throw bad(m, "読み込み"); let data = blank(), eTag = null;
-    if (m.ok) { const j = await m.json(), c = await fetch(j["@microsoft.graph.downloadUrl"], { cache: "no-store" }); if (!c.ok) throw bad(c, "中身"); data = await c.json(); eTag = j.eTag; }
-    fn(data); const r = await fetch(url + ":/content" + (eTag ? "" : "?@microsoft.graph.conflictBehavior=fail"), { method: "PUT", headers: { ...await H(), "Content-Type": "application/json", ...(eTag ? { "If-Match": eTag } : {}) }, body: JSON.stringify(data) });
-    if (!r.ok) throw bad(r, "保存"); cache.set(探す(f) || f, { eTag: (await r.json()).eTag, data }); 空.delete(f);
+  const 鍵 = k => `日報/個人_${YOTEI.nk(DB.me)}_${k.slice(0, 7)}.json`, 探す = f => [...cache.keys()].find(x => x.normalize("NFC") === f.normalize("NFC")), 写 = o => JSON.parse(JSON.stringify(o));
+  /* 直した分は別のファイルに持つ（2027-01-01 利用者「取込済の日報を編集したら、元データを直すのではなく、編集した内容を別で保存する」）。
+     元＝日報\個人_<名>_<年月>.json、直し＝日報\直し_<名>_<年月>.json（ほかのアプリは「個人_」だけを読むので、直しは見えない）
+     直し.日[k] ＝ { 行: { 行のid: { 行: 直したあとの行（消したときは null）, 元更新 } }, 天気, 取, 順 }。画面では、元の上に直しを重ねて出す。
+     この画面で作った作業（自作）は元の記録を変えないので、今までどおり 個人_ に入れて、ほかのアプリにも出す */
+  const 直名 = f => f.normalize("NFC").replace("日報/個人_", "日報/直し_"), 合 = new Map(), 空の = f => { const m = f.normalize("NFC").match(/個人_(.+)_(\d{4}-\d{2})\.json$/); return { 形式: "私の日報", 版: 1, 名前: nk(DB?.me) === nk(m?.[1]) ? DB.me : m?.[1] || "", 月: m?.[2] || "", 日: {} }; };
+  function 重ねる(o, n) {
+    const d = 写(o); Object.entries(n?.日 || {}).forEach(([k, x]) => { const e = d.日[k] ||= { 行: [], 報告: null }; e.行 = (e.行 || []).flatMap(r => { const c = x.行?.[r.id]; return !c ? [r] : c.行 ? [{ ...写(c.行), 直: (r.更新 || "") === c.元更新 ? 1 : 2 }] : []; });
+      if (x.天気 != null) e.天気 = x.天気; if (x.取?.length) e.取りやめ = [...(e.取りやめ || []), ...写(x.取)]; if (x.順) { const at = r => { const i = x.順.indexOf(r.id); return i < 0 ? 999 : i; }; e.行.sort((a, b) => at(a) - at(b)); } });
+    return d;
   }
+  function 重(f) { const q = f.normalize("NFC"), a = cache.get(探す(f)), b = cache.get(探す(直名(f))), c = 合.get(q); if (c && c.a === a && c.b === b) return c.d; const d = 重ねる(a ? a.data : 空の(f), b?.data); 合.set(q, { a, b, d }); return d; }
+  const myFile = k => 重(鍵(k));
+  const 路 = f => `${GRAPH}${root()}:/${f.split("/").map(encodeURIComponent).join("/")}`, 札H = async () => ({ Authorization: "Bearer " + await HX.token(app) }), 誤り = (r, t) => Object.assign(new Error(t + " " + r.status), { status: r.status });
+  async function 取る(f, blank) {
+    const m = await fetch(路(f), { headers: await 札H() }); if (!m.ok && m.status !== 404) throw 誤り(m, "読み込み"); if (!m.ok) return { data: blank(), eTag: null };
+    const j = await m.json(), c = await fetch(j["@microsoft.graph.downloadUrl"], { cache: "no-store" }); if (!c.ok) throw 誤り(c, "中身"); return { data: await c.json(), eTag: j.eTag };
+  }
+  async function 置く(f, data, eTag) {
+    const r = await fetch(路(f) + ":/content" + (eTag ? "" : "?@microsoft.graph.conflictBehavior=fail"), { method: "PUT", headers: { ...await 札H(), "Content-Type": "application/json", ...(eTag ? { "If-Match": eTag } : {}) }, body: JSON.stringify(data) });
+    if (!r.ok) throw 誤り(r, "保存"); cache.set(探す(f) || f, { eTag: (await r.json()).eTag, data });
+  }
+  async function write(f, blank, fn) { const { data, eTag } = await 取る(f, blank); fn(data); await 置く(f, data, eTag); }
+  const 裸 = r => { const { 直, ...x } = r; return x; }, 比 = r => { const { 直, 更新, 記入者, ...x } = r; if (x.書式) { const { 更新: _, ...y } = x.書式; x.書式 = y; } return JSON.stringify(x); }, 今 = () => { const d = new Date(); return d.toLocaleDateString("sv") + " " + d.toTimeString().slice(0, 8); };
+  /* 重ねたあとの中身 M を、元 o と直し n に分ける。元の側で変わるのは、この画面で作った作業だけ */
+  function 分ける(o, n, M) {
+    const O = 写(o), N = 写(n); let 元変 = false;
+    Object.entries(M.日 || {}).forEach(([k, m]) => {
+      const 旧 = o.日?.[k], R = 旧?.行 || [], 取込 = R.some(r => !自作(r)), 前 = n.日?.[k] || {}, x = { ...写(前), 行: 写(前.行 || {}) }, 有 = new Map((m.行 || []).map(r => [r.id, r])); let 変 = false; const 行 = [];
+      R.forEach(r => { const c = 有.get(r.id); if (自作(r)) { if (!c) { 変 = true; return; } if (比(c) !== 比(r)) { 変 = true; 行.push(裸(c)); } else 行.push(r); return; }
+        行.push(r); if (!c) x.行[r.id] = { 行: null, 元更新: 前.行?.[r.id]?.元更新 ?? (r.更新 || "") }; else if (比(c) === 比(r)) delete x.行[r.id]; else if (!前.行?.[r.id]?.行 || 比(c) !== 比(前.行[r.id].行)) x.行[r.id] = { 行: 裸(c), 元更新: r.更新 || "" }; });
+      (m.行 || []).forEach(r => { if (!R.some(q => q.id === r.id)) { 変 = true; 行.push(裸(r)); } });
+      const 前天 = 前.天気 ?? (旧?.天気 || ""), 天変 = (m.天気 || "") !== 前天, 旧取 = [...(旧?.取りやめ || []), ...(前.取 || [])], 取変 = JSON.stringify(m.取りやめ || []) !== JSON.stringify(旧取), 順 = (m.行 || []).map(r => r.id);
+      if (取込) { if (天変) { if ((m.天気 || "") === (旧?.天気 || "")) delete x.天気; else x.天気 = m.天気 || ""; } if (取変) x.取 = (m.取りやめ || []).filter(a => !(旧?.取りやめ || []).some(b => JSON.stringify(a) === JSON.stringify(b)));
+        if (JSON.stringify(順) !== JSON.stringify(行.map(r => r.id).filter(id => 有.has(id)))) x.順 = 順; else delete x.順; }
+      else { if (天変 || 取変 || JSON.stringify(順) !== JSON.stringify(R.map(r => r.id))) 変 = true; 行.sort((a, b) => 順.indexOf(a.id) - 順.indexOf(b.id)); }
+      if (変) { 元変 = true; const e = (O.日 ||= {})[k] ||= { 行: [], 報告: null }; e.行 = 行; if (!取込) { if (天変) e.天気 = m.天気 || ""; if (取変) e.取りやめ = m.取りやめ || []; } if (!e.報告 && m.報告 && 行.some(r => 自作(r) && (r.作業行 || []).some(y => y.報告))) e.報告 = m.報告; e.更新 = 今(); }
+      if (!Object.keys(x.行).length) delete x.行; if (Object.keys(x).length) { (N.日 ||= {})[k] = x; } else if (N.日) delete N.日[k];
+    });
+    if (元変) O.更新 = 今(); const 直変 = JSON.stringify(N.日 || {}) !== JSON.stringify(n.日 || {}); if (直変) N.更新 = 今(); return { O, N, 元変, 直変 };
+  }
+  async function 保存(f, blank, fn) {   // 読み直した元と直しを重ね、変えた所を入れてから、2つに分けて書く。変わったほうだけを書く（直しが先）
+    const g = 直名(f), [a, b] = await Promise.all([取る(f, blank), 取る(g, () => ({ 形式: "作業日報の直し", 版: 1, 名前: blank().名前, 月: blank().月, 日: {} }))]), M = 重ねる(a.data, b.data); fn(M);
+    const { O, N, 元変, 直変 } = 分ける(a.data, b.data, M); if (直変) await 置く(g, N, b.eTag); if (元変) await 置く(f, O, a.eTag); else if (a.eTag) cache.set(探す(f) || f, a);
+  }
+  const 消した = k => { const f = 鍵(k), x = cache.get(探す(直名(f)))?.data.日?.[k]?.行 || {}, R = cache.get(探す(f))?.data.日?.[k]?.行 || []; return R.filter(r => x[r.id] && !x[r.id].行); };   // 取り込み済みの作業のうち、この画面で消したもの（元の記録には残っている）
+  async function 元へ(k, rid) { await write(直名(鍵(k)), () => ({ 日: {} }), d => { const x = d.日?.[k]; if (!x?.行) return; delete x.行[rid]; if (!Object.keys(x.行).length) delete x.行; if (!Object.keys(x).length) delete d.日[k]; d.更新 = 今(); }); }
   const siteFor = r => { const n = NAOSU.替("現場", String(r.行先 || "").trim() || "（現場なし）"), id = "n" + nk(n), s = siteOf(id); if (s.id) return s; const x = { id, 名前: n, コード: r.コード || "", 期間: [], 元請: "" }; (DB.他現場 ||= []).push(x); return x; };
   const formId = s => { for (const [k, v] of cache) { const o = k.startsWith("常用日報/") && v.data.現場; if (o && ((s.コード && String(o.コード) === String(s.コード)) || (!s.コード && [o.名前, o.略称].some(n => nk(n) === nk(s.名前))))) return o.id; } return s.コード ? "c" + s.コード : ""; };
   /* ほかの画面から現場を決めて開いたとき：その日にまだ無ければ、その現場の作業を足しておく（書くまで保存しない） */
@@ -204,7 +242,7 @@ const OD = (() => {
     if (busy) return; busy = true; $("odGo").disabled = true;
     try {
       say("OneDrive の日報をさがしています…");
-      const [a, b] = await Promise.all([list("日報", /^(?:個人_.+_(\d{4}-\d{2})|現場設定)\.json$/), list("常用日報", /^現場_[^-]+\.json$/)]), L = [...b, ...a], keep = new Set(L.map(f => f.key)); [...cache.keys()].forEach(k => { if (!keep.has(k) && !k.startsWith("配置表/")) cache.delete(k); });
+      const [a, b] = await Promise.all([list("日報", /^(?:(?:個人|直し)_.+_(\d{4}-\d{2})|現場設定)\.json$/), list("常用日報", /^現場_[^-]+\.json$/)]), L = [...b, ...a], keep = new Set(L.map(f => f.key)); [...cache.keys()].forEach(k => { if (!keep.has(k) && !k.startsWith("配置表/")) cache.delete(k); });
       const 月 = [...new Set(a.map(f => f.月).filter(Boolean))].sort().reverse(), now = new Date().toLocaleDateString("sv").slice(0, 7), top = DB.ready ? DB.day.slice(0, 7) : 問.d ? 問.d.slice(0, 7) : 月.find(m => m <= now) || 月[0], F = L.filter(f => !f.月 || f.月 === top), G = L.filter(f => f.月 && f.月 !== top).sort((x, y) => y.月.localeCompare(x.月)); let n = 0;
       const step = () => { n++; say(`日報を読んでいます　${n}／${L.length}`); };
       const ng = await many(F, step); 頭月 = top; 有月 = new Set(月); const MS = 候補を読む().catch(e => console.warn("名簿・工程", e)); let on = !!DB.ready; if (!on) { await MS; on = show(true); }
@@ -218,9 +256,11 @@ const OD = (() => {
     const s = await HX.signIn(); app = s.app; if (s.error) say("サインインできませんでした（" + (s.error.errorCode || s.error.message) + "）");
     go.hidden = false; go.onclick = () => app.getActiveAccount() ? read() : HX.login(app); if (s.account) read(); else $("body").innerHTML = `<p class="machi">右上の「サインイン」を押してください（会社のアカウント）。日報はサインインすると出ます。</p>`;
   }
+  /* この画面で作った作業か。2027-01-01 12:39 に「予定を取り込む」でまとめて入り、そのあと手を入れていない行は、自分で作ったものとみなさない（利用者「出さない」）。記録は消さない */
+  const 自作 = r => !!r.作成 && !["作成", "更新"].every(f => String(r[f] || "").startsWith("2027-01-01 12:39"));
   /* クロジカから取り込んだ行の報告と人が、同じ人・同じ日・同じ現場の用紙にもう入っているか（用紙の 連携 に印がある）。入っていれば、用紙のほうだけを使う */
   const 取込済 = (r, L) => /^kuro:/.test(String(r.取込 || "")) && !r.書式 && !(r.外注 || []).length && (() => { const t = nk((r.作業行 || []).map(x => x.報告 || "").join("\n") || r.作業); return !!t && (L || []).some(q => q !== r && q.書式?.連携?.["報|" + t] && nk(q.行先) === nk(r.行先) && (r.人 || []).every(n => Object.keys(q.書式.連携).some(x => x.startsWith("人|" + nk(n) + "|")))); })();
-  const api = { old: false, 整: (...a) => 整(...a), 取込済, 去, 受持, myFile, write, siteFor, formId, 読済: k => 全 || k.slice(0, 7) === 頭月 || (!!有月 && !有月.has(k.slice(0, 7))), 直す: () => { if (api.old) { const at = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = at; } }, read: () => read(), start, 作り直す: () => { const d = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = d; }, get 読中() { return busy || (待表 && !document.querySelector("dialog[open]")); }, get 名簿() { return MST.正; }, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode, zen: DB.zen, zk: DB.zk })); } catch { } }, build, cache };
+  const api = { old: false, 整: (...a) => 整(...a), 取込済, 自作, 去, 受持, myFile, write, 保存, 元へ, 消した, siteFor, formId, 読済: k => 全 || k.slice(0, 7) === 頭月 || (!!有月 && !有月.has(k.slice(0, 7))), 直す: () => { if (api.old) { const at = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = at; } }, read: () => read(), start, 作り直す: () => { const d = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = d; }, get 読中() { return busy || (待表 && !document.querySelector("dialog[open]")); }, get 名簿() { return MST.正; }, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode, zen: DB.zen, zk: DB.zk })); } catch { } }, build, cache };
   return api;
 })();
 画面を待つ(); OD.start();
