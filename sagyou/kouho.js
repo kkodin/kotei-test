@@ -47,6 +47,32 @@ const KOUHO = (() => {
   return { 絞る, 会社順, 出す, とじる };
 })();
 
+function 職候補(c) {   // 誘導員の会社は A・B を先に。次にその会社の名簿にある職種、いつもの職種、ほかの会社の職種
+  const 種 = A => (A || []).map(m => m[1]).filter(Boolean); return [...new Set([...(is誘業(c) ? ["誘導員A", "誘導員B", "誘導員"] : []), ...種(MASTER[c]), ...KOU, ...Object.values(MASTER).flatMap(種)])];
+}
+/* 窓の中の、候補つきの欄（会社・職種・直す名前）。ブラウザーの候補（datalist）は、今入っている字に合うものしか出さないので、自前の一覧にする（2027-01-02 利用者「すでに職種が入っていると候補が出ない」）。
+   押すと、字が入っていても全部出る。打つと絞る。↓↑ と Enter でも選べる。候補に無い字も、そのまま書ける。欄には list の代わりに data-list を付ける */
+(() => {
+  const box = document.createElement("div"); box.id = "erabu"; box.hidden = true; box.setAttribute("role", "listbox"); let t = null, L = [], at = -1, 中 = false;
+  function 職種(x) { return 職候補(x.dataset.co ?? $("whoC").value.trim()); }
+  const 全 = x => x.dataset.list === "lKo" ? 職種(x) : [...($(x.dataset.list)?.options || [])].map(o => o.value);
+  function とじる() { box.hidden = true; t = null; at = -1; }
+  function 出す(x, 絞) {
+    const A = 全(x); L = 絞 && x.value.trim() ? KOUHO.絞る(A, x.value.trim(), v => [v]) : A; if (!L.length) return とじる(); t = x; (x.closest("dialog") || document.body).append(box); const 今 = x.value.trim(); at = 絞 ? -1 : L.indexOf(今);
+    box.innerHTML = L.map((v, i) => `<div role="option" data-i="${i}" aria-selected="${i === at}">${esc(v)}${v === 今 ? "<small>今の字</small>" : ""}</div>`).join(""); box.hidden = false;
+    const r = x.getBoundingClientRect(), 下 = innerHeight - r.bottom - 8, 上 = r.top - 8, 逆 = 下 < 160 && 上 > 下; box.style.maxHeight = Math.min(300, 逆 ? 上 : 下) + "px"; box.style.left = r.left + "px"; box.style.minWidth = r.width + "px"; box.style.top = (逆 ? r.top - box.offsetHeight - 2 : r.bottom + 2) + "px"; box.scrollTop = 0; box.children[at]?.scrollIntoView({ block: "nearest" });
+  }
+  function 選ぶ(i) { const x = t; if (!x || L[i] == null) return; とじる(); x.value = L[i]; 中 = true; x.dispatchEvent(new Event("input", { bubbles: true })); 中 = false; x.dispatchEvent(new Event("change", { bubbles: true })); if (x.isConnected) x.focus(); }
+  document.addEventListener("click", e => { const x = e.target; if (box.contains(x)) return; if (x.matches?.("input[data-list]")) { if (t === x) とじる(); else 出す(x); } else とじる(); });
+  document.addEventListener("input", e => { if (!中 && e.target.matches?.("input[data-list]")) 出す(e.target, true); });
+  document.addEventListener("focusout", e => { if (e.target === t) とじる(); });
+  document.addEventListener("keydown", e => { const x = e.target; if (!x.matches?.("input[data-list]") || e.isComposing || e.keyCode === 229) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { if (t !== x) 出す(x); else { at = e.key === "ArrowDown" ? Math.min(L.length - 1, at + 1) : Math.max(0, at - 1); [...box.children].forEach((o, i) => o.setAttribute("aria-selected", i === at)); box.children[at]?.scrollIntoView({ block: "nearest" }); } }
+    else if (e.key === "Enter" && t === x && at >= 0) 選ぶ(at); else if (e.key === "Escape" && t === x) とじる(); else return; e.preventDefault(); e.stopPropagation(); }, true);
+  box.addEventListener("pointerdown", e => e.preventDefault()); box.addEventListener("mousedown", e => e.preventDefault()); box.addEventListener("click", e => { e.stopPropagation(); const o = e.target.closest("[data-i]"); if (o) 選ぶ(+o.dataset.i); });
+  document.addEventListener("scroll", e => { if (t && e.target !== box) とじる(); }, true); document.addEventListener("close", とじる, true); addEventListener("resize", とじる);
+})();
+
 /* 名簿の窓：会社を選ぶ → ほかの会社は隠れて、その会社の人だけが出る。どちらも文字で絞れる。何人でも、何社でもまとめて選べる */
 let H = null;
 function openHito(gi) { H = { gi, co: "", q: "", 順: KOUHO.会社順(V.班[gi].現場), sel: new Map(), nin: {} }; $("hitoT").textContent = `作業${gi + 1} に作業員を入れる`; $("hitoQ").value = ""; drawHito(); openDlg($("dHito")); $("dHito").style.top = "40px"; if (innerWidth >= 700) $("hitoQ").focus(); }

@@ -741,7 +741,7 @@ document.addEventListener("click", e => {
   if (d.up !== undefined || d.dn !== undefined) { const j = gi + (d.up !== undefined ? -1 : 1); if (j < 0 || j >= V.班.length) return; return go(() => { [V.班[gi], V.班[j]] = [V.班[j], V.班[gi]]; }); }
   if (d.toru !== undefined) { go(() => 採る(g)); return toast(`${siteOf(g.現場).名前 || "この作業"} を自分の日報に入れました`); }
   if (d.gdel !== undefined) { go(() => { V.班.splice(gi, 1); if (!V.班.length) V.班.push(newG()); }); return toast("作業を消しました（「元に戻す」で戻せます）"); }
-  if (d.who !== undefined) return openWho(gi, el._d[+b.closest("tr").dataset.r].p);
+  if (d.who !== undefined) { const p = el._d[+b.closest("tr").dataset.r].p, L = XL.人々(); return L.length > 1 && L.some(x => x.p === p) ? openKou(L) : openWho(gi, p); }   // 何人も選んでいて、その中の「職種」を押したら、まとめて入れる
   if (d.pick !== undefined) return openHito(gi);
   if (d.tasu !== undefined) { const q = el.querySelector(".who.new [data-ld=会]"); q.scrollIntoView({ block: "center" }); return q.focus(); }
 });
@@ -750,13 +750,14 @@ function 見札() { const m = KAKU.me(); toast(DB.view === "j" ? V.班.some(私�
 document.addEventListener("keydown", e => { if (!e.target.matches?.(".nis input,.nis textarea") || !見() || e.ctrlKey || e.altKey || e.metaKey) return; if (e.key.length === 1 || e.keyCode === 229 || ["Process", "Backspace", "Delete", "F2"].includes(e.key)) 見札(); });
 document.addEventListener("dblclick", e => { if (見() && e.target.matches?.(".nis input,.nis textarea")) 見札(); });
 let W = null;
-function openWho(gi, p) { const g = V.班[gi], h = isHead(p); W = { g, p }; $("whoT").textContent = `作業${gi + 1} の${h ? "会社と人数" : "作業員"}`; $("whoL").textContent = h ? "人数" : "名前"; $("whoDel").textContent = h ? "この会社を消す" : "この人を消す"; $("whoC").value = p.会社; $("whoN").value = h ? comOf(g, p).計 : p.名前; $("whoK").value = p.工種; const y = W.y = h && is誘業(p.会社); $("whoAB").hidden = !y; if (y) { const L = coms(g).filter(x => x.h.会社 === p.会社), un = r => L.filter(x => 誘区(x.h.工種) === r).reduce((a, x) => a + ninOf(x.h.名前), 0); $("whoN").value = L.reduce((a, x) => a + x.計, 0); $("whoA").value = un("A") || ""; $("whoB").value = un("B") || ""; if (誘区(p.工種)) $("whoK").value = "誘導員"; } openDlg($("dWho")); }
+function openWho(gi, p) { const g = V.班[gi], h = isHead(p); W = { g, p }; $("whoT").textContent = `作業${gi + 1} の${h ? "会社と人数" : "作業員"}`; $("whoL").textContent = h ? "人数" : "名前"; $("whoKai").hidden = !p.会社; $("whoDel").textContent = h ? "この会社を消す" : "この人を消す"; $("whoC").value = p.会社; $("whoN").value = h ? comOf(g, p).計 : p.名前; $("whoK").value = p.工種; const y = W.y = h && is誘業(p.会社); $("whoAB").hidden = !y; if (y) { const L = coms(g).filter(x => x.h.会社 === p.会社), un = r => L.filter(x => 誘区(x.h.工種) === r).reduce((a, x) => a + ninOf(x.h.名前), 0); $("whoN").value = L.reduce((a, x) => a + x.計, 0); $("whoA").value = un("A") || ""; $("whoB").value = un("B") || ""; if (誘区(p.工種)) $("whoK").value = "誘導員"; } openDlg($("dWho")); }
 function put誘(g, p, c, n, a, b, k) {   // 誘導員の会社：名前を書いていない人数を A・B・区分なしの行に分ける。戻り値＝できない理由
   const L = coms(g).filter(x => x.h.会社 === p.会社), N = L.flatMap(x => x.n), un = n - N.length; if (un < 0) return `名前が ${N.length}人書いてあります。減らすときは名前を消してください`; if (a + b > un) return `A と B の合計が、${N.length ? "名前の無い" : ""}人数（${un}名）より多くなっています`;
   const at = g.人.indexOf(L[0].h), t = L.map(x => x.h).find(x => x.名前) || p, mk = (q, m) => P(c, m ? m + "名" : "", q, t.始 || g.始, t.終 || g.終, m ? t.残 : ""), rest = un - a - b, H = [[k, rest], ["誘導員A", a], ["誘導員B", b]].filter(([, m], i) => m || (!i && (N.length || !un))).map(x => mk(...x)); N.forEach(q => { q.会社 = c; });
   L.forEach(x => delCom(g, x.h)); g.人.splice(at, 0, H[0], ...N, ...H.slice(1)); return "";
 }
 $("dWho").addEventListener("click", e => { const b = e.target.closest("button"); if (!b || !W) return; const { g, p } = W, h = isHead(p), c = $("whoC").value.trim(), n = $("whoN").value.normalize("NFKC").replace(/\s+/g, " ").trim();
+  if (b.id === "whoKai") { $("dWho").close(); return KAI.開く(g, p.会社); }
   if (b.id === "whoDel") { mark(); if (h) delCom(g, p); else delName(g, p); }
   else if (b.id === "whoOk") { const k = readC(n).数; if (h ? k == null : !n || k != null) return toast(h ? "人数は数字で入れてください" : "名前を入れてください（人数は会社の行に書きます）");
     if (W.y && h && is誘業(c)) { const [a, b2] = ["whoA", "whoB"].map(i => { const v = $(i).value.trim(); return v ? readC(v).数 : 0; }); if (a == null || b2 == null) return toast("A・B の人数は数字で入れてください"); mark(); const m = put誘(g, p, c, k, a, b2, $("whoK").value.trim()); if (m) { undo.pop(); return toast(m); } $("dWho").close(); save(); render(); return; }
@@ -764,6 +765,15 @@ $("dWho").addEventListener("click", e => { const b = e.target.closest("button");
     else { p.名前 = n; if (c !== p.会社) { const o = coms(g).find(x => x.n.includes(p)); g.人.splice(g.人.indexOf(p), 1); if (o.計 === 1) delCom(g, o.h); p.会社 = c; g.人 = norm([...g.人, p], g); } }
     p.工種 = $("whoK").value.trim(); } else return;
   $("dWho").close(); save(); render(); });
+
+/* 選んだ人に、同じ職種をまとめて入れる（2027-01-02 利用者の指示） */
+let 職W = null;
+function openKou(L) {
+  if (見()) return 見札(); if (!L.length) return toast("作業員の行を選んでください"); 職W = L.map(x => x.p); const K = [...new Set(職W.map(p => p.工種))], C = [...new Set(職W.map(p => p.会社))]; $("kouT").textContent = `選んだ ${職W.reduce((a, p) => a + ninOf(p.名前), 0)}人の職種`; $("kouL").textContent = 職W.map(p => isNin(p.名前) ? `${p.会社} ${p.名前}` : p.名前).join("、");
+  const x = $("kouK"); x.value = K.length === 1 ? K[0] : ""; x.placeholder = K.length > 1 ? "いまは人によって違います" : ""; x.dataset.co = C.find(is誘業) || C[0] || ""; openDlg($("dKou")); x.focus(); setTimeout(() => x.click());
+}
+function 職入れ() { const k = $("kouK").value.normalize("NFKC").trim(), L = 職W; if (!L) return; if (!k && new Set(L.map(p => p.工種)).size > 1) return toast("職種を選んでください"); $("dKou").close(); 職W = null; if (!L.every(p => V.班.some(g => g.人.includes(p)))) return toast("日報が変わったので、もう一度選んでください"); if (L.every(p => p.工種 === k)) return XL.戻る(); mark(); L.forEach(p => { p.工種 = k; }); save(); render(); XL.戻る(); toast(k ? `${L.length}行に「${k}」を入れました` : `${L.length}行の職種を消しました`); }
+$("kouOk").addEventListener("click", 職入れ); $("kouK").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); 職入れ(); } });
 
 /* 窓：帯で動かす・外を押しても閉じない */
 function openDlg(d) { d.showModal(); d.style.left = Math.max(4, (innerWidth - d.offsetWidth) / 2) + "px"; d.style.top = Math.max(4, (innerHeight - d.offsetHeight) / 3) + "px"; }

@@ -182,7 +182,7 @@ const OD = (() => {
   function 候補() {
     const 今 = new Date().toLocaleDateString("sv").slice(0, 7);
     if (!MST.人) return; Object.keys(MASTER).forEach(c => { delete MASTER[c]; }); MASTER[SELF] = MST.人.filter(x => NAOSU.替("作業員", x[0]) === x[0]); MST.外.forEach((L, c) => { const t = MASTER[NAOSU.替("業者", c)] ||= []; L.forEach(x => { if (NAOSU.替("作業員", x[0]) === x[0] && !t.some(y => nk(y[0]) === nk(x[0]))) t.push(x); }); });
-    Object.values(DB.日報).forEach(D => Object.values(D).forEach(d => d.下.forEach(r => { if (r[12] && r[12] !== SELF) { MASTER[r[12]] ||= []; if (r[0] && !isNin(r[0]) && !去(r[0], 今) && !MASTER[r[12]].some(x => nk(x[0]) === nk(r[0]))) MASTER[r[12]].push([r[0], r[3] || ""]); } }))); fillLists();
+    Object.values(DB.日報).forEach(D => Object.values(D).forEach(d => d.下.forEach(r => { if (r[12] && r[12] !== SELF) { MASTER[r[12]] ||= []; if (r[0] && !isNin(r[0]) && !去(r[0], 今) && !MASTER[r[12]].some(x => nk(x[0]) === nk(r[0]))) MASTER[r[12]].push([r[0], r[3] || ""]); } }))); NAOSU.かな入れ(); fillLists();
   }
   const 書き中 = () => KAKU.待ち || document.querySelector("dialog[open]") || document.activeElement?.closest("#body .nis");
   const 出す = first => { if (!first && DB.ready && 書き中()) { 待表 = true; return true; } 待表 = false; return show(first); };

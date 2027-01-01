@@ -150,13 +150,13 @@ table.pt td input { width:100%; border:0; padding:0; margin:0; font:inherit; tex
 /* 集計表：詳細日報と同じ Excel のように動く表（grid.js） */
 .paper h3 .sub { margin-left:12px; font-size:12px; padding:2px 10px; } .paper h3 .note { margin-left:12px; font-weight:normal; }
 .xl { position:relative; display:inline-block; outline:none; font-size:12px; user-select:none; -webkit-user-select:none; touch-action:manipulation; margin-bottom:12px; }
-.paper .xlt { border-collapse:collapse; table-layout:fixed; margin:0; }
-.paper .xlt td { height:22px; border:1px solid #9aa1ab; padding:0 3px; white-space:nowrap; overflow:hidden; background:#fff; cursor:cell; vertical-align:middle; }
+:is(.paper,.xlh) .xlt { border-collapse:collapse; table-layout:fixed; margin:0; }
+:is(.paper,.xlh) .xlt td { height:22px; border:1px solid #9aa1ab; padding:0 3px; white-space:nowrap; overflow:hidden; background:#fff; cursor:cell; vertical-align:middle; }
 .xlt td .xc { overflow:hidden; line-height:20px; } .xlt .sq { display:inline-block; transform-origin:0 50%; white-space:nowrap; }
-.paper .xlt td.c { text-align:center; } .paper .xlt td.r { text-align:right; }
-.paper .xlt td.hd,.paper .xlt td.st { background:#f3f3f3; } .paper .xlt td.sun { color:#c62828; } .paper .xlt td.sat { color:#1558b0; }
-.paper .xlt th { background:#f0f0f0; border:1px solid #c6c6c6; color:#666; font-size:11px; text-align:center; padding:0; height:18px; vertical-align:middle; cursor:default; }
-.paper .xlt th.on { background:#d2e7da; color:#217346; }
+:is(.paper,.xlh) .xlt td.c { text-align:center; } :is(.paper,.xlh) .xlt td.r { text-align:right; }
+:is(.paper,.xlh) .xlt td.hd,:is(.paper,.xlh) .xlt td.st { background:#f3f3f3; } :is(.paper,.xlh) .xlt td.sun { color:#c62828; } :is(.paper,.xlh) .xlt td.sat { color:#1558b0; }
+:is(.paper,.xlh) .xlt th { background:#f0f0f0; border:1px solid #c6c6c6; color:#666; font-size:11px; text-align:center; padding:0; height:18px; vertical-align:middle; cursor:default; }
+:is(.paper,.xlh) .xlt th.on { background:#d2e7da; color:#217346; }
 .xlsel,.xlact,.xlfillbox,.xlant { position:absolute; pointer-events:none; box-sizing:border-box; } .xlsel { z-index:2; } .xlsel.multi { background:rgba(33,115,70,.12); border:1px solid #217346; }
 .xlact { z-index:3; border:2px solid #217346; } .xlfill { position:absolute; width:7px; height:7px; background:#217346; border:1px solid #fff; z-index:5; cursor:crosshair; box-sizing:border-box; }
 .xlfillbox { z-index:4; border:1px dashed #555; } .xlant { z-index:4; display:none; border:2px dashed #217346; }
@@ -169,6 +169,10 @@ table.pt td input { width:100%; border:0; padding:0; margin:0; font:inherit; tex
 .hit b { color:var(--head); }
 
 dialog { border:1px solid #8b939e; border-radius:6px; padding:0; width:min(560px,96vw); box-shadow:0 8px 30px rgba(0,0,0,.25); margin:0; position:fixed; }
+.xllist { position:absolute; z-index:20; background:#fff; border:1px solid #9ab0c4; border-radius:6px; max-height:240px; overflow:auto; box-shadow:0 6px 20px rgba(0,0,0,.22); font-size:13px; } .xllist div[data-i] { padding:4px 8px; cursor:pointer; } .xllist.wide { display:flex; flex-direction:column; max-height:270px; overflow:hidden; } .xllist-head { padding:6px; background:#f3f6f9; border-bottom:1px solid #d8dee4; } .xllist-q { width:100%; box-sizing:border-box; } .xllist-items { overflow:auto; } .xllist.wide .xllist-items { display:grid; grid-template-columns:repeat(auto-fill,minmax(124px,1fr)); gap:5px; padding:6px; } .xllist.wide [data-i] { border:1px solid #c4d1dd; border-radius:5px; text-align:center; } .xllist [data-i]:hover,.xllist [data-i].on { background:#cce8d6; }
+.xldd { position:absolute; z-index:13; width:16px; display:flex; align-items:center; justify-content:center; font-size:11px; color:#555; background:#eef3f8; border-left:1px solid #c6cdd6; cursor:pointer; }
+#dKai { width:min(760px,96vw); } #kaiG { overflow:auto; max-height:min(60vh,520px); min-height:330px; } #kaiG .xl { margin-bottom:0; } #kaiG .xlt td { height:24px; font-size:13px; } #kaiN { margin-right:8px; }
+#erabu { position:fixed; z-index:30; overflow:auto; overscroll-behavior:contain; background:#fff; border:1px solid #7c8794; border-radius:6px; box-shadow:0 6px 20px #0003; font-size:14px; } #erabu[hidden] { display:none; } #erabu div { display:flex; justify-content:space-between; gap:16px; padding:6px 10px; cursor:pointer; } #erabu small { color:#5b6470; } #erabu div:hover { background:#f0f5fa; } #erabu [aria-selected=true] { background:#1d4e79; color:#fff; } #erabu [aria-selected=true] small { color:#fff; } input[data-list] { background-image:linear-gradient(45deg,transparent 50%,#333 50%),linear-gradient(135deg,#333 50%,transparent 50%); background-position:calc(100% - 15px) 55%,calc(100% - 10px) 55%; background-size:5px 5px; background-repeat:no-repeat; padding-right:26px !important; }
 dialog::backdrop { background:rgba(0,0,0,.18); }
 .dh { display:flex; align-items:center; gap:10px; padding:7px 10px; background:var(--head); color:#fff; cursor:move; touch-action:none; user-select:none; }
 .dh button.sub { border-color:#fff; white-space:nowrap; flex:none; } .dh b { margin-right:auto; }
@@ -223,7 +227,7 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 </head>
 <body>
 <header>
-  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/02 04:00</span>
+  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/02 04:24</span>
   <span class="mi" role="radiogroup" aria-label="日報の見かた"><label><input type="radio" name="mi" value="f"> 記入者別</label><label><input type="radio" name="mi" value="j"> 現場別</label></span>
   <label id="lMe">記入者 <select id="me"></select></label><label id="lSid">現場 <select id="sid"></select></label>
   <span class="tabs"><button data-view="s">月の集計・さがす</button></span>
@@ -240,8 +244,12 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
   <div class="db"><div class="note" id="hitoL"></div><input id="hitoQ" lang="ja" autocomplete="off" aria-label="文字で絞る"><div class="chips" id="hitoCo"></div><div class="chips" id="hitoNa"></div>
   <div class="kr" id="hitoKo"><span>名前なしで人数だけ</span><button class="sub" data-nin="-1" aria-label="1人減らす">−</button><b id="hitoNin">0名</b><button class="sub" data-nin="1" aria-label="1人増やす">＋</button></div><p class="note" id="hitoS"></p></div></dialog>
 <dialog id="dWho" aria-labelledby="whoT"><div class="dh"><span aria-hidden="true">⠿</span><b id="whoT"></b><button class="sub" id="whoOk">決める</button><button class="sub" data-close>やめる</button></div>
-  <div class="db"><label class="f"><span>会社</span><input id="whoC" list="lCo" lang="ja" autocomplete="off"></label><label class="f"><span id="whoL">名前</span><input id="whoN" lang="ja" autocomplete="off"></label><div id="whoAB" hidden><label class="f"><span>うち A</span><input id="whoA" inputmode="numeric" autocomplete="off" placeholder="有資格者の人数"></label><label class="f"><span>うち B</span><input id="whoB" inputmode="numeric" autocomplete="off" placeholder="人数"></label></div><label class="f"><span>職種</span><input id="whoK" list="lKo" lang="ja" autocomplete="off"></label>
-  <button class="sub" id="whoDel">この行を消す</button></div></dialog>
+  <div class="db"><label class="f"><span>会社</span><input id="whoC" data-list="lCo" lang="ja" autocomplete="off"></label><label class="f"><span id="whoL">名前</span><input id="whoN" lang="ja" autocomplete="off"></label><div id="whoAB" hidden><label class="f"><span>うち A</span><input id="whoA" inputmode="numeric" autocomplete="off" placeholder="有資格者の人数"></label><label class="f"><span>うち B</span><input id="whoB" inputmode="numeric" autocomplete="off" placeholder="人数"></label></div><label class="f"><span>職種</span><input id="whoK" data-list="lKo" lang="ja" autocomplete="off"></label>
+  <button class="sub" id="whoKai">この会社の作業員を表で直す</button> <button class="sub" id="whoDel">この行を消す</button></div></dialog>
+<dialog id="dKai" aria-labelledby="kaiT"><div class="dh"><span aria-hidden="true">⠿</span><b id="kaiT"></b><span id="kaiN"></span><button class="sub" id="kaiOk">決める</button><button class="sub" data-close>やめる</button></div>
+  <div class="db"><div id="kaiG" class="xlh"></div><p class="note">範囲を選んで打ち、Ctrl+Enter で選んだ所すべてに入ります。空いた行に名前を書くと足し、名前を消すとその人を消します。「決める」を押すまで日報は変わりません。</p></div></dialog>
+<dialog id="dKou" aria-labelledby="kouT"><div class="dh"><span aria-hidden="true">⠿</span><b id="kouT"></b><button class="sub" id="kouOk">決める</button><button class="sub" data-close>やめる</button></div>
+  <div class="db"><p class="note" id="kouL"></p><label class="f"><span>職種</span><input id="kouK" data-list="lKo" lang="ja" autocomplete="off"></label></div></dialog>
 <datalist id="lCo"></datalist><datalist id="lKo"></datalist>
 <dialog id="dCal" aria-labelledby="calT"><div class="dh"><span aria-hidden="true">⠿</span><b id="calT">日を選ぶ</b><button class="sub" data-close>とじる</button></div>
   <div class="db"><div class="calys" id="calY" role="group" aria-label="年を選ぶ"></div><div class="calys" id="calM" role="group" aria-label="月を選ぶ"></div><div class="calnav"><button class="sub" data-cm="-1" aria-label="前の月">◀</button><b id="calTtl"></b><button class="sub" data-cm="1" aria-label="次の月">▶</button></div><p class="note" id="calInfo"></p><div class="calgrid" id="calGrid"></div>
@@ -264,20 +272,21 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 <dialog id="dYas" aria-labelledby="yasT"><div class="dh"><span aria-hidden="true">⠿</span><b id="yasT">休みにする</b><button class="sub" data-close>やめる</button></div><div class="db"><div class="chips"><button data-yasu="有給">有給</button><button data-yasu="明け休み">明け休み</button></div><label class="f"><span>その他</span><input id="yasuT" lang="ja" autocomplete="off" placeholder="代休・忌引 など"></label><button class="sub" data-yasu="">その他で決める</button></div></dialog>
 <div id="toast" role="status"></div>
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202701020400"></script>
-<script src="../common/auth.js?v=202701020400"></script>
-<script src="../common/apps.js?v=202701020400"></script>
-<script src="../common/master.js?v=202701020400"></script>
-<script src="../common/appmenu.js?v=202701020400"></script>
-<script src="grid.js?v=202701020400"></script>
-<script src="yotei.js?v=202701020400"></script>
-<script src="naosu.js?v=202701020400"></script>
-<script src="app.js?v=202701020400"></script>
-<script src="kouho.js?v=202701020400"></script>
-<script src="torikomi.js?v=202701020400"></script>
-<script src="kaku.js?v=202701020400"></script>
-<script src="hyou.js?v=202701020400"></script>
-<script src="hiutsushi.js?v=202701020400"></script>
-<script src="onedrive.js?v=202701020400"></script>
+<script src="../common/config.js?v=202701020424"></script>
+<script src="../common/auth.js?v=202701020424"></script>
+<script src="../common/apps.js?v=202701020424"></script>
+<script src="../common/master.js?v=202701020424"></script>
+<script src="../common/appmenu.js?v=202701020424"></script>
+<script src="grid.js?v=202701020424"></script>
+<script src="yotei.js?v=202701020424"></script>
+<script src="naosu.js?v=202701020424"></script>
+<script src="app.js?v=202701020424"></script>
+<script src="kouho.js?v=202701020424"></script>
+<script src="torikomi.js?v=202701020424"></script>
+<script src="kaku.js?v=202701020424"></script>
+<script src="hyou.js?v=202701020424"></script>
+<script src="kaisha.js?v=202701020424"></script>
+<script src="hiutsushi.js?v=202701020424"></script>
+<script src="onedrive.js?v=202701020424"></script>
 </body>
 </html>

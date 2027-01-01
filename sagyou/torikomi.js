@@ -53,7 +53,7 @@ const TORI = (() => {
   addEventListener("pointerup", () => { if (!なぞ) return; const n = なぞ; なぞ = null; 選日(n.L, n.on); }); addEventListener("pointercancel", () => { なぞ = null; });
 
   /* 右側 */
-  const 似注 = a => a.入 ? "日報に入っています" : esc(a.似), 欄 = (a, d = "") => `<input class="ne" ${d} data-f="値" value="${esc(a.値)}" lang="ja" aria-label="${a.種}"${a.種 === "外注" ? ` list="lCo"` : ""}>${a.種 === "外注" ? `<input class="su" ${d} data-f="数" value="${a.数 || ""}" inputmode="numeric" aria-label="人数" placeholder="人数">名` : a.種 === "機械" ? `<input class="ki" ${d} data-f="規格" value="${esc(a.規格 || "")}" lang="ja" aria-label="規格" placeholder="規格">` : ""}`;
+  const 似注 = a => a.入 ? "日報に入っています" : esc(a.似), 欄 = (a, d = "") => `<input class="ne" ${d} data-f="値" value="${esc(a.値)}" lang="ja" aria-label="${a.種}"${a.種 === "外注" ? ` data-list="lCo"` : ""}>${a.種 === "外注" ? `<input class="su" ${d} data-f="数" value="${a.数 || ""}" inputmode="numeric" aria-label="人数" placeholder="人数">名` : a.種 === "機械" ? `<input class="ki" ${d} data-f="規格" value="${esc(a.規格 || "")}" lang="ja" aria-label="規格" placeholder="規格">` : ""}`;
   const 期 = D => { D = [...new Set(D)].sort(); const R = []; D.forEach(k => { const r = R[R.length - 1]; if (r && addDay(r[1], 1) === k) r[1] = k; else R.push([k, k]); }); return R.map(([a, b]) => a === b ? 月日(a) : `${月日(a)}〜${月日(b)}`).join("、"); };
   const 順 = { 作業: 0, 人: 1, 外注: 2, 機械: 3 };
   function まとめ() {
@@ -81,7 +81,7 @@ const TORI = (() => {
   function 名前面() {
     const { M, 正 } = 数える名(), N = M[S.種], P = NAOSU.似た(S.種, N, 正), R = NAOSU.読替.filter(x => x.種 === S.種), b = (v, w) => `<button class="sub" data-so="${esc(v)}" data-moto="${esc(w)}">「${esc(v)}」にそろえる</button>`;
     return `<p class="note">正しいほうを押すと、もう一方の名前をそれに替えて出します。元の日報や配置表は書き換えません。全員の作業日報に効きます。</p><div class="seg">${NAOSU.種類.map(s => `<button data-nshu="${s}" aria-pressed="${s === S.種}">${s === "現場" ? "現場名" : s === "業者" ? "業者名" : "作業員名"}</button>`).join("")}</div>
-      <h4>自分で決める</h4><div class="nj"><input id="yotNa" list="lNa" lang="ja" placeholder="誤った名前" aria-label="誤った名前"> → <input id="yotNb" list="lNa" lang="ja" placeholder="正しい名前" aria-label="正しい名前"><button class="sub" data-nj>そろえる</button></div><datalist id="lNa">${[...N.keys()].map(v => `<option value="${esc(v)}">`).join("")}</datalist>
+      <h4>自分で決める</h4><div class="nj"><input id="yotNa" autocomplete="off" data-list="lNa" lang="ja" placeholder="誤った名前" aria-label="誤った名前"> → <input id="yotNb" autocomplete="off" data-list="lNa" lang="ja" placeholder="正しい名前" aria-label="正しい名前"><button class="sub" data-nj>そろえる</button></div><datalist id="lNa">${[...N.keys()].map(v => `<option value="${esc(v)}">`).join("")}</datalist>
       <h4>似ている名前　${P.length}組</h4>${P.slice(0, 60).map(p => `<div class="np"><span>${esc(p.a)}<small>${N.get(p.a)}回</small>　と　${esc(p.b)}<small>${N.get(p.b)}回</small></span>${b(p.a, p.b)}${b(p.b, p.a)}<button class="sub" data-betu="${esc(p.a)}" data-moto="${esc(p.b)}">別のもの</button></div>`).join("") || `<p class="note">ありません</p>`}
       <h4>そろえた名前　${R.length}件</h4>${R.map(x => `<div class="np"><span>${esc(x.元)}　→　<b>${esc(x.先)}</b><small>${esc(x.だれ || "")} ${esc(x.いつ || "")}</small></span><button class="sub" data-yame="${esc(x.元)}">取り消す</button></div>`).join("") || `<p class="note">まだありません</p>`}`;
   }
