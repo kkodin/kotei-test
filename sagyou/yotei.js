@@ -5,7 +5,8 @@ const YOTEI = (() => {
 const S = { K: { sites: [], rest: [] }, kikai: null };
 const pad2 = n => String(n).padStart(2, "0"), dateOf = k => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10));
 const dayAdd = (k, n) => { const d = dateOf(k); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); };
-const nk = s => String(s ?? "").normalize("NFKC").replace(/株式会社|\(株\)|有限会社|\(有\)|合同会社|\(同\)/g, "").replace(/[\s　・]/g, "").toLowerCase();
+const NK = new Map(), nk = s => { s = String(s ?? ""); let v = NK.get(s); if (v === undefined) { if (NK.size > 50000) NK.clear(); NK.set(s, v = nk0(s)); } return v; };   // 1年分を見るので、一度直した名前は覚えておく
+const nk0 = s => String(s ?? "").normalize("NFKC").replace(/株式会社|\(株\)|有限会社|\(有\)|合同会社|\(同\)/g, "").replace(/[\s　・]/g, "").toLowerCase();
 const JP_HOL = {};
 const dow = k => dateOf(k).getDay();
 function jpHolidays(y) {

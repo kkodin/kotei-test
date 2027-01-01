@@ -80,10 +80,14 @@ main { flex:1; min-height:0; overflow:auto; padding:12px; }
 .hent { border-collapse:collapse; } .hent td,.hent th { border:1px solid var(--hair); padding:4px 8px; text-align:left; vertical-align:top; } .hent s { color:#8a2b2b; }
 .yo { border:1px solid var(--line); border-radius:6px; margin:0 0 8px; } .yo legend { font-weight:bold; } .yo label { display:block; padding:3px 0; } .yo .iri { color:#8a919b; } .yo .moto { display:inline-block; min-width:52px; font-size:11px; background:#eaf1f8; border-radius:3px; padding:0 5px; margin-right:6px; text-align:center; } .san { --sanb:#fffaf0; } .tool button.sanb { float:none; margin:2px 20px 2px 0; } .nis .san td:not(.tool):not(.gap) { background:var(--sanb); } .nis .san input,.nis .san textarea { color:#6b5a35; } .han:not(.san) .sanb { display:none; } .san [data-gdel],.san [data-up],.san [data-dn] { display:none; } .od .han.san .sanb { display:block !important; } button.sanb { background:#1d4e79; color:#fff; }
 .yasu { background:#7a5195; color:#fff; border-radius:10px; padding:1px 10px; } .torik { background:#e6f4ea; border-radius:6px; padding:2px 8px; margin-left:8px; }
-#dYot { width:min(900px,96vw); } .yj { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 7px; } .yj .yl { min-width:60px; font-weight:bold; } .yj label { margin-right:12px; } #yotKi[hidden] { display:none; }
-.td h3 { position:sticky; top:0; z-index:1; background:#1d4e79; color:#fff; margin:8px 0 4px; padding:3px 10px; font-size:14px; } .tg { border:1px solid var(--line); border-radius:6px; padding:4px 10px 6px; margin:0 0 8px; } .tg h4 { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:2px 0 4px; font-size:14px; } .tg h4 small { font-weight:normal; color:#5b6470; flex:1; }
+#dYot { width:min(1240px,97vw); height:min(880px,94dvh); max-height:none; overflow:hidden; } #dYot[open] { display:flex; flex-direction:column; } .yw { flex:1; min-height:0; display:flex; flex-direction:column; padding:8px 12px; } .yj { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; margin:0 0 8px; } .yj label { margin-right:14px; font-weight:bold; }
+.y2 { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,470px) minmax(0,1fr); gap:14px; } .yl1 { overflow-y:auto; } .yr { display:flex; flex-direction:column; min-height:0; } #yotL { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; margin-top:6px; } #yotZ { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:6px; } #yotZ[hidden] { display:none; }
+.yn { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px; } #yotC { display:grid; grid-template-columns:repeat(3,1fr); gap:8px 10px; user-select:none; } .ym > button { width:100%; background:#eaf1f8; color:#1d4e79; border:0; border-radius:4px; padding:2px; font-weight:bold; } .yg { display:grid; grid-template-columns:repeat(7,1fr); gap:1px; margin-top:2px; } .yg button { padding:0; height:21px; font-size:11.5px; border:1px solid transparent; border-radius:3px; background:none; color:#aab1ba; } .yg button.aru,.lgd.aru { background:#cfe3f7; color:#123; } .yg button.han0,.lgd.han0 { background:linear-gradient(135deg,#cfe3f7 50%,#cdebd3 50%); } .yg button.zumi,.lgd.zumi { background:#cdebd3; color:#1b5e2b; } .yg button.aru.sun { color:#c02626; } .yg button.aru.sat { color:#1558b0; } .yg button[aria-pressed=true] { background:#1d4e79; color:#fff !important; font-weight:bold; } .lgd { display:inline-block; width:20px; text-align:center; border-radius:3px; }
+.tg { border:1px solid var(--line); border-radius:6px; padding:4px 10px 6px; margin:0 0 8px; } .tg summary,.tg h4 { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:2px 0; font-size:14px; cursor:pointer; } .tg h4 { cursor:default; } .tg summary::before { content:"▶"; font-size:10px; color:#5b6470; } .tg[open] > summary::before { content:"▼"; } .tg small { font-weight:normal; color:#5b6470; } .tb { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:4px 0; } .sh { background:#d98c00; color:#fff; border-radius:3px; padding:0 7px; font-size:12px; } .sh.yo { background:#0f2747; } .nn2 { min-width:34px; text-align:right; font-weight:bold; } .ti button { padding:1px 7px; font-size:12px; } .ti .st i { margin-left:8px; font-style:normal; color:#5b6470; background:none; }
+.dn { display:flex; gap:10px; align-items:center; margin:0 0 6px; } .kl { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:4px 10px; } .kl label { display:flex; flex-wrap:wrap; gap:0 6px; align-items:center; border:1px solid var(--hair); border-radius:4px; padding:3px 8px; } .kl label.on { background:#fbe9e7; } .kl small { flex-basis:100%; color:#5b6470; } .np { display:flex; flex-wrap:wrap; gap:6px; align-items:center; border-bottom:1px solid var(--hair); padding:5px 0; } .np span { flex:1 1 240px; } .np small { color:#5b6470; margin-left:4px; } .nj { display:flex; flex-wrap:wrap; gap:6px; align-items:center; } #yotL h4 { margin:10px 0 4px; } #yotL .tg h4 { margin:2px 0; } .nj input,#yotQ { font:inherit; padding:4px 8px; border:1px solid #b8bec7; border-radius:4px; } #yotQ { margin:4px 0 8px; }
+@media (max-width:820px) { #dYot { height:94dvh; } .yw { overflow-y:auto; overscroll-behavior:contain; } .y2 { display:block; } .yl1,#yotL { overflow:visible; } #yotC { grid-template-columns:repeat(2,1fr); } .yg button { height:28px; } .yr { margin-top:10px; } }
 .ti { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:2px 0; } .ti .moto { min-width:52px; font-size:11px; background:#eaf1f8; border-radius:3px; padding:0 5px; text-align:center; } .ti .syu { width:32px; } .ti .ne { flex:1 1 220px; min-width:120px; } .ti .su { width:52px; } .ti .ki { width:130px; } .ti input:not([type=checkbox]) { border:1px solid var(--hair); border-radius:3px; padding:2px 5px; font:inherit; } .ti .st { font-size:12px; min-width:0; } .ti.iri { color:#8a919b; } .ti.nita .st,.nitac { color:#b54700; background:#fff0dc; border-radius:3px; padding:0 5px; }
-#yotL { overflow:auto; overscroll-behavior:contain; } .machi { padding:30px; text-align:center; color:#5b6470; }
+ .machi { padding:30px; text-align:center; color:#5b6470; }
 .who { display:flex; align-items:center; }
 .who input { flex:1; min-width:0; }
 .who button { flex:none; max-width:52%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:#eef2f7; color:#44505e; border:0; border-radius:3px; font-size:11px; padding:1px 5px; margin-right:3px; }
@@ -209,7 +213,7 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 </head>
 <body>
 <header>
-  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/01 11:48</span>
+  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/01 12:32</span>
   <span class="mi" role="radiogroup" aria-label="日報の見かた"><label><input type="radio" name="mi" value="f"> 記入者別</label><label><input type="radio" name="mi" value="j"> 現場別</label></span>
   <label id="lMe">記入者 <select id="me"></select></label><label id="lSid">現場 <select id="sid"></select></label>
   <span class="tabs"><button data-view="s">月の集計・さがす</button></span>
@@ -235,24 +239,24 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
   <div class="calb"><button class="sub" data-cn="-1">◀ 前の日報</button><button class="sub" data-cn="1">次の日報 ▶</button><button class="sub" data-ct style="margin-left:auto">今日</button></div></div></dialog>
 <dialog id="dNa" aria-labelledby="naT"><div class="dh"><span aria-hidden="true">⠿</span><b id="naT">自分の名前を選ぶ</b><button class="sub" data-close>やめる</button></div><div class="db"><p class="note" style="margin-top:0">書けるのは、自分の日報だけです。この端末に覚えます（作業報告カレンダーと同じ名前）。</p><div class="chips" id="naL"></div></div></dialog>
 <dialog id="dHen" aria-labelledby="henT"><div class="dh"><span aria-hidden="true">⠿</span><b id="henT"></b><button class="sub" data-close>とじる</button></div><div class="db" id="henL"></div></dialog>
-<dialog id="dYot" aria-labelledby="yotT"><div class="dh"><span aria-hidden="true">⠿</span><b id="yotT"></b><button class="sub" id="yotOk">入れる</button><button class="sub" data-close>やめる</button></div><div class="db">
-  <div class="yj"><span class="yl">どこから</span><span id="yotMoto"></span></div>
-  <div class="yj"><span class="yl">いつ</span><span class="seg" id="yotHaba" role="group" aria-label="取り込む日"></span><span id="yotKi"><input type="date" id="yotA" aria-label="期間の始まり"> ～ <input type="date" id="yotB" aria-label="期間の終わり"></span></div>
-  <div class="yj"><span class="yl">現場</span><select id="yotG" aria-label="取り込む現場"></select><button class="sub" data-zen2="1" title="橙（重なっているかもしれないもの）には付けません">全部に印を付ける</button><button class="sub" data-zen2="0">全部外す</button></div>
-  <p class="note" id="yotK" role="status"></p><div id="yotL"></div><p class="note">元の表は変わりません。入れる前に、現場・昼夜・中身をここで直せます。<span class="nitac">橙</span>は重なっているかもしれないものです。</p></div></dialog>
+<dialog id="dYot" aria-labelledby="yotT"><div class="dh"><span aria-hidden="true">⠿</span><b id="yotT"></b><button class="sub" id="yotOk">入れる</button><button class="sub" data-close>やめる</button></div><div class="yw">
+  <div class="yj"><span id="yotMoto" role="group" aria-label="どの表から取り込むか"></span><select id="yotG" aria-label="取り込む現場"></select></div>
+  <div class="y2"><div class="yl1"><div class="yn"><button class="sub" data-nen="-1" aria-label="前の年">◀</button><b id="yotY"></b><button class="sub" data-nen="1" aria-label="次の年">▶</button><button class="sub" data-zd="未">まだの日を全部</button><button class="sub" data-zd="無">選んだ日を外す</button></div><div id="yotC"></div><p class="note"><span class="lgd aru">1</span> まだ <span class="lgd aru han0">1</span> 一部だけ <span class="lgd zumi">1</span> 入っている　なぞる・Shift＋押すで続けて選べます</p></div>
+  <div class="yr"><div class="seg" id="yotTab" role="group" aria-label="見かた"></div><div id="yotZ"><button class="sub" data-zen2="1" title="橙（重なっているかもしれないもの）には付けません">全部に印を付ける</button><button class="sub" data-zen2="0">全部外す</button><small><span class="nitac">橙</span>は重なっているかもしれないもの</small></div><div id="yotL"></div></div></div></div></dialog>
 <dialog id="dYas" aria-labelledby="yasT"><div class="dh"><span aria-hidden="true">⠿</span><b id="yasT">休みにする</b><button class="sub" data-close>やめる</button></div><div class="db"><div class="chips"><button data-yasu="有給">有給</button><button data-yasu="明け休み">明け休み</button></div><label class="f"><span>その他</span><input id="yasuT" lang="ja" autocomplete="off" placeholder="代休・忌引 など"></label><button class="sub" data-yasu="">その他で決める</button></div></dialog>
 <div id="toast" role="status"></div>
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202701011148"></script>
-<script src="../common/auth.js?v=202701011148"></script>
-<script src="../common/apps.js?v=202701011148"></script>
-<script src="../common/appmenu.js?v=202701011148"></script>
-<script src="grid.js?v=202701011148"></script>
-<script src="yotei.js?v=202701011148"></script>
-<script src="app.js?v=202701011148"></script>
-<script src="kouho.js?v=202701011148"></script>
-<script src="torikomi.js?v=202701011148"></script>
-<script src="kaku.js?v=202701011148"></script>
-<script src="onedrive.js?v=202701011148"></script>
+<script src="../common/config.js?v=202701011232"></script>
+<script src="../common/auth.js?v=202701011232"></script>
+<script src="../common/apps.js?v=202701011232"></script>
+<script src="../common/appmenu.js?v=202701011232"></script>
+<script src="grid.js?v=202701011232"></script>
+<script src="yotei.js?v=202701011232"></script>
+<script src="naosu.js?v=202701011232"></script>
+<script src="app.js?v=202701011232"></script>
+<script src="kouho.js?v=202701011232"></script>
+<script src="torikomi.js?v=202701011232"></script>
+<script src="kaku.js?v=202701011232"></script>
+<script src="onedrive.js?v=202701011232"></script>
 </body>
 </html>

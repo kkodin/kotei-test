@@ -40,8 +40,9 @@ const OD = (() => {
     const files = [...cache].map(([k, v]) => [k, v.data]), 個 = files.filter(([k]) => /^日報\/個人_/.test(k)).map(x => x[1]), 常 = files.filter(([k]) => k.startsWith("常用日報/")).map(x => x[1]), 設 = (files.find(([k]) => k === "日報/現場設定.json") || [])[1]?.現場 || {};
     const full = new Map(), put = n => { if (/\s/.test(String(n || "").trim()) && !/^【/.test(n)) full.set(nk(n), String(n).trim()); };
     個.forEach(o => { put(o.名前); Object.values(o.日 || {}).forEach(d => (d.行 || []).forEach(r => { (r.人 || []).forEach(put); (r.同行 || []).forEach(put); })); });
-    const person = (n, own) => { const k = nk(n); if (!k || k.startsWith("【")) return ""; if (full.has(k)) return full.get(k); const L = [...full.keys()].filter(x => x.startsWith(k)); return L.length === 1 ? full.get(L[0]) : own ? "" : String(n).trim(); };   // own＝ファイルの名前。人でないもの（現場の名前など）は作業員にしない
-    const S = new Map(), code = new Map(), site = (n, c) => { n = String(n || "").trim() || "（現場なし）"; const id = "n" + nk(n); if (!S.has(id)) S.set(id, { id, 名前: n, 期間: [], 元請: "", コード: "" }); const s = S.get(id); if (c && !s.コード) s.コード = c; return id; };
+    NAOSU.読替.forEach(x => { if (x.種 !== "作業員") return; if (!個.some(o => nk(o.名前) === nk(x.元))) full.delete(nk(x.元)); put(x.先); });
+    const person = (n, own) => { n = NAOSU.替("作業員", n); const k = nk(n); if (!k || k.startsWith("【")) return ""; if (full.has(k)) return full.get(k); const L = [...full.keys()].filter(x => x.startsWith(k)); return L.length === 1 ? full.get(L[0]) : own ? "" : String(n).trim(); };   // own＝ファイルの名前。人でないもの（現場の名前など）は作業員にしない
+    const S = new Map(), code = new Map(), site = (n, c) => { n = String(n || "").trim() || "（現場なし）"; const 直 = NAOSU.替("現場", n); if (直 !== n) { n = 直; c = ""; } const id = "n" + nk(n); if (!S.has(id)) S.set(id, { id, 名前: n, 期間: [], 元請: "", コード: "" }); const s = S.get(id); if (c && !s.コード) s.コード = c; return id; };
     常.forEach(o => { const s = o.現場; if (!s) return; const id = site(s.略称 || s.名前, s.コード), x = S.get(id); x.元請 = o.元請名 || ""; x.正式 = s.名前 || ""; code.set(s.id, id); });
     const jou = id => { const s = S.get(id), x = 設["c:" + s.コード] || 設["n:" + s.名前]; return x ? x.形態 === "常用" : false; };
     const owners = new Set(個.map(o => nk(o.名前)));
@@ -57,7 +58,7 @@ const OD = (() => {
     const 知 = new Set(); 個.forEach(o => Object.values(o.日 || {}).forEach(d => (d.行 || []).forEach(r => { (r.外注 || []).forEach(x => 知.add(String(x.業者 || "").trim())); rowsOf(r.書式 || {}).forEach(q => { if (q[12] && !SELFCO.has(nk(q[12]))) 知.add(String(q[12]).trim()); }); }))); 知.delete("");
     /* 誤って書かれた会社名を正式な名前で数える（2027-01-01 利用者の指示。元の日報と、作業内容の文は変えない）。公開する場所に会社名を書かないよう、名前の代わりに番号（誤り: 正式）で持つ。正式な名前は読んだ日報の中から探し、無ければ直さない。番号の作り方は README */
     const 誤 = { "a2d47095": "9cd374fa", "99893b99": "435fc637" }, 直 = new Map(); [...知].forEach(n => { Object.keys(誤).forEach(k => { if (誤[k] === 番(n)) 直.set(k, n); }); });
-    [...知].forEach(n => { if (直.has(番(n))) 知.delete(n); }); function 正式(v) { return 直.get(番(v)) || v; }
+    [...知].forEach(n => { if (直.has(番(n))) 知.delete(n); }); [...知].forEach(n => { const t = NAOSU.替("業者", n); if (t !== n) { 知.delete(n); 知.add(t); } }); function 正式(v) { return NAOSU.替("業者", 直.get(番(v)) || v); }
     const JOBW = /(?:士|員|オペ|OP|オペレーター|手|役|者|長|計|自社|他|ほか|(?<!鉄|加)工)$/i;
     const 社名 = v => { const n = 正式(v.replace(/\([^)]*\)/g, "").trim()); return 知.has(n) ? n : [...知].find(k => n.startsWith(k) && /^(?:工業|建設|興業|組|株式会社)$/.test(n.slice(k.length))) || n; };
     function 文の外注(...T) { const m = new Map(); T.forEach(t => { for (const x of String(t || "").normalize("NFKC").matchAll(/([^\s\d、,・()→~:]+(?:\([^)]*\))?) ?(\d+) ?[名人](?!孔)(?: ?→ ?(\d+) ?[名人])?/g)) { const c = 社名(x[1]); if (!c || (!知.has(c) && (JOBW.test(c) || [...full.keys()].some(k => k.startsWith(nk(c)))))) continue; m.set(c, Math.max(m.get(c) || 0, +x[2], +x[3] || 0)); } }); return m; }
@@ -88,7 +89,7 @@ const OD = (() => {
       if (has(r.書式)) o.書式 = { ...r.書式, 備考: [m[2], tx(r.書式.備考).trim()].filter(Boolean).join("\n") }; else o.作業行 = [{ 予定: "", 報告: m[2] }, ...((r.作業行 || []).length ? r.作業行 : [{ 予定: "", 報告: r.作業 }])]; return o; };
     /* 配置表の本社の欄（青枠）：「本社内勤」だけなら本社、「本社内勤（現場名」なら、その日の本社の行をその現場の日報にする（2027-01-01 利用者の決まり。元の日報は変えない）。
        作業内容は日報に書いてあればそのまま、無ければ「内勤」。現場名でないもの（段取り・打合せ など）と、現場が1つに決まらないものは本社のまま。赤枠は休み */
-    const hk = v => nk(v).replace(/[ヶケが]/g, "ケ").replace(/[一二三四五六七八九](?=丁目)/g, c => "一二三四五六七八九".indexOf(c) + 1), 丸 = v => hk(v).replace(/[()]/g, ""), 配日 = {}, 配名 = new Map(), 日名 = new Map(), 内 = new Map(), 本行 = new Set(), 始日 = 個.flatMap(o => Object.keys(o.日 || {})).sort()[0] || "";
+    const hk = v => nk(v).replace(/[ヶケが]/g, "ケ").replace(/[一二三四五六七八九](?=丁目)/g, c => "一二三四五六七八九".indexOf(c) + 1), 丸 = v => hk(v).replace(/[()]/g, ""), 配日 = {}, 配名 = new Map(), 日名 = new Map(), 内 = new Map(), 本行 = new Set(), 始日 = (個.flatMap(o => Object.keys(o.日 || {})).sort()[0] || "").replace(/-.*/, "-01-01");   // 配置表は、日報のある年の初めから
     個.forEach(o => Object.values(o.日 || {}).forEach(d => (d.行 || []).forEach(r => { r = 中止(r); const q = 丸(r.行先); if (q && !/^(本社|機材センター|休み)$/.test(q) && !日名.get(q)?.コード) 日名.set(q, { 名: r.行先, コード: r.コード }); })));
     files.filter(([k]) => k.startsWith("配置表/")).sort((a, b) => a[0].localeCompare(b[0])).forEach(([, o]) => Object.entries(o).forEach(([k, v]) => { if (v?.data && k >= 始日) 配日[k] = v.data; }));
     Object.values(配日).forEach(d => [...(d.現場 || []), ...(d.外注 || [])].forEach(r => { const q = 丸(r.現場名); if (q && !配名.get(q)?.コード) 配名.set(q, { 名: String(r.現場名).trim(), コード: r.現場コード || "" }); }));
@@ -118,7 +119,7 @@ const OD = (() => {
     const K1 = new Map(), K2 = new Map(), 入 = (m, k, id) => m.set(k, m.has(k) && m.get(k) !== id ? "" : id);
     S.forEach(s => { 入(K1, hk(s.名前).replace(/[()]/g, ""), s.id); 入(K2, hk(s.名前).replace(/\(.*?\)/g, ""), s.id); });
     別.forEach((id, n) => { if (!K1.has(hk(n))) K1.set(hk(n), id); });   // 中止の付いた名前をまとめたときの短い名前。配置表に同じ短い名前があれば、同じ現場にする
-    const 場id = n => K1.get(hk(n).replace(/[()]/g, "")) || K2.get(hk(n).replace(/\(.*?\)/g, "")) || "h:" + String(n).trim(), 配 = {}, 初 = Object.values(日報).flatMap(D => Object.keys(D)).sort()[0] || "", 黄 = new Map(), 候 = new Map();
+    const 場id = n => { n = NAOSU.替("現場", n); return K1.get(hk(n).replace(/[()]/g, "")) || K2.get(hk(n).replace(/\(.*?\)/g, "")) || "h:" + String(n).trim(); }, 配 = {}, 初 = (Object.values(日報).flatMap(D => Object.keys(D)).sort()[0] || "").replace(/-.*/, "-01-01"), 黄 = new Map(), 候 = new Map();
     const 夜 = v => /夜/.test(v || "") ? "夜" : "昼", 生 = {}; files.filter(([k]) => k.startsWith("配置表/")).sort((a, b) => a[0].localeCompare(b[0])).forEach(([, o]) => Object.entries(o).forEach(([k, v]) => { if (k >= 初 && v?.data) 生[k] = v.data; }));
     const 誰 = n => { const k = nk(n); if (!候.has(k)) 候.set(k, full.has(k) ? [full.get(k)] : k ? [...full.keys()].filter(x => x.startsWith(k)).map(x => full.get(x)) : []); return 候.get(k); };
     Object.entries(生).forEach(([k, d]) => [...(d.現場 || []), ...(d.外注 || [])].forEach(r => { if (!r.担当が行った || 誰(r.担当).length < 2) return; const id = 場id(r.現場名); 誰(r.担当).forEach(w => { if (日報[w]?.[k]?.班.some(g => g.現場 === id)) { const q = nk(r.担当) + "|" + w; 黄.set(q, (黄.get(q) || 0) + 1); } }); }));
@@ -133,7 +134,7 @@ const OD = (() => {
         if (日報[n]?.[k]) return; const id = 場id(s.名), x = L.find(z => z.id === id && z.昼夜 === "昼"); if (!x) L.push({ id, 担: "", 行: false, 昼夜: "昼", 人: [n], 外: [], 内容: "内勤" }); else if (!x.人.includes(n)) x.人.push(n); });   // 日報がまだ無い人は、配置表の行先として現場に出す
       配[k] = { 場: L, 他: [{ id: 場id("本社"), 人: 本 }, { id: 場id("機材センター"), 人: (機.人 || []).map(p => person(p.氏名)), 内容: tx(機.作業内容).trim(), 全: true }, { id: 場id("休み"), 人: 休, 種 }] }; });
     S.forEach(s => { s.常 = jou(s.id); });
-    const 他現場 = []; MST.現場.forEach(x => { const n = String(x.名前 || x.正式名 || "").trim(); if (!n || S.has("n" + nk(n)) && last["n" + nk(n)]) return; const y = 設["c:" + x.コード] || 設["n:" + n]; 他現場.push({ id: "n" + nk(n), 名前: n, コード: x.コード || "", 期間: [], 元請: x.元請 || "", 常: !!y && y.形態 === "常用" }); });
+    const 他現場 = []; MST.現場.forEach(x => { const n = String(x.名前 || x.正式名 || "").trim(); if (!n || NAOSU.替("現場", n) !== n || S.has("n" + nk(n)) && last["n" + nk(n)]) return; const y = 設["c:" + x.コード] || 設["n:" + n]; 他現場.push({ id: "n" + nk(n), 名前: n, コード: x.コード || "", 期間: [], 元請: x.元請 || "", 常: !!y && y.形態 === "常用" }); });
     return { 日報, 配, 他現場, 現場: [...S.values()].filter(s => last[s.id]).sort((a, b) => last[b.id].localeCompare(last[a.id]) || a.名前.localeCompare(b.名前, "ja")), 気温: 温 };
   }
   function show(first) {
@@ -149,6 +150,7 @@ const OD = (() => {
   const MST = { 現場: [] }, 問 = Object.fromEntries(new URLSearchParams(location.search)); 問.w ||= 問.p || ""; let 全 = false, 頭月 = "", 有月 = null, 待表 = false;
   const item = async (base, name) => { try { return await get(`/drives/${HX_CONFIG.driveId}/items/${base}:/${encodeURIComponent(name)}:/content`); } catch (e) { if (e.status !== 404) console.warn(name, e); return null; } };
   async function 候補を読む() {
+    const そろえ = get(`${root()}:/${NAOSU.F.split("/").map(encodeURIComponent).join("/")}:/content`).then(NAOSU.置く, e => { if (e.status !== 404) console.warn("そろえ", e); });
     const KI = 予.kikai, HON = 予.kotei, [m, w, t, g, k, r] = await Promise.all([item(HON, "マスタ.json"), item(HON, "作業員名簿.json"), item(HON, "退職者.json"), item(KI, "現場一覧.json"), item(KI, "稼働データ.json"), item(HON, "休日.json")]);
     const 名 = x => String(x?.名前 ?? x ?? "").trim(), 今 = new Date().toLocaleDateString("sv").slice(0, 7), 退 = new Set(((t || {}).人 || []).filter(x => x.最後の月 < 今).map(x => nk(x.名前)));
     const よみ = new Map([...((w || {}).社員 || []), ...((w || {}).従業員 || []), ...((w || {}).外注 || [])].filter(x => x?.ふりがな).map(x => [nk(名(x)), String(x.ふりがな)]));
@@ -156,10 +158,11 @@ const OD = (() => {
     MST.外 = new Map(((m || {}).外注業者 || []).map(x => [名(x), []])); ((w || {}).外注 || []).forEach(x => { const c = String(x.会社 || "").trim(); if (!c) return; const q = [...MST.外.keys()].find(y => YOTEI.nk(y) === YOTEI.nk(c)) || c; if (!MST.外.has(q)) MST.外.set(q, []); MST.外.get(q).push([名(x), String(x.職種 || ""), String(x.ふりがな || "")]); });
     MST.現場 = (g || {}).現場 || []; YOTEI.S.kikai = k; YOTEI.S.K.rest = (r || {}).休み || [];
     const L = []; let url = `/drives/${HX_CONFIG.driveId}/items/${HON}/children?$top=200`; while (url) { const j = await get(url); j.value.forEach(x => { if (x.file && /^現場_[^-]+\.json$/.test(x.name.normalize("NFC"))) L.push(x.name); }); url = j["@odata.nextLink"] || null; }
-    YOTEI.S.K.sites = (await Promise.all(L.map(n => item(HON, n)))).filter(x => x && !x.消した);
+    YOTEI.S.K.sites = (await Promise.all(L.map(n => item(HON, n)))).filter(x => x && !x.消した); await そろえ;
+    MST.正 = [...MST.人.map(x => x[0]), ...[...MST.外.values()].flat().map(x => x[0])];
   }
   function 候補() {
-    if (!MST.人) return; Object.keys(MASTER).forEach(c => { delete MASTER[c]; }); MASTER[SELF] = MST.人; MST.外.forEach((L, c) => { MASTER[c] = L; });
+    if (!MST.人) return; Object.keys(MASTER).forEach(c => { delete MASTER[c]; }); MASTER[SELF] = MST.人.filter(x => NAOSU.替("作業員", x[0]) === x[0]); MST.外.forEach((L, c) => { const t = MASTER[NAOSU.替("業者", c)] ||= []; L.forEach(x => { if (NAOSU.替("作業員", x[0]) === x[0] && !t.some(y => nk(y[0]) === nk(x[0]))) t.push(x); }); });
     Object.values(DB.日報).forEach(D => Object.values(D).forEach(d => d.下.forEach(r => { if (r[12] && r[12] !== SELF) { MASTER[r[12]] ||= []; if (r[0] && !isNin(r[0]) && !MASTER[r[12]].some(x => nk(x[0]) === nk(r[0]))) MASTER[r[12]].push([r[0], r[3] || ""]); } }))); fillLists();
   }
   const 書き中 = () => KAKU.待ち || document.querySelector("dialog[open]") || document.activeElement?.closest("#body .nis");
@@ -175,7 +178,7 @@ const OD = (() => {
     fn(data); const r = await fetch(url + ":/content" + (eTag ? "" : "?@microsoft.graph.conflictBehavior=fail"), { method: "PUT", headers: { ...await H(), "Content-Type": "application/json", ...(eTag ? { "If-Match": eTag } : {}) }, body: JSON.stringify(data) });
     if (!r.ok) throw bad(r, "保存"); cache.set(探す(f) || f, { eTag: (await r.json()).eTag, data }); 空.delete(f);
   }
-  const siteFor = r => { const n = String(r.行先 || "").trim() || "（現場なし）", id = "n" + nk(n), s = siteOf(id); if (s.id) return s; const x = { id, 名前: n, コード: r.コード || "", 期間: [], 元請: "" }; (DB.他現場 ||= []).push(x); return x; };
+  const siteFor = r => { const n = NAOSU.替("現場", String(r.行先 || "").trim() || "（現場なし）"), id = "n" + nk(n), s = siteOf(id); if (s.id) return s; const x = { id, 名前: n, コード: r.コード || "", 期間: [], 元請: "" }; (DB.他現場 ||= []).push(x); return x; };
   const formId = s => { for (const [k, v] of cache) { const o = k.startsWith("常用日報/") && v.data.現場; if (o && ((s.コード && String(o.コード) === String(s.コード)) || (!s.コード && [o.名前, o.略称].some(n => nk(n) === nk(s.名前))))) return o.id; } return s.コード ? "c" + s.コード : ""; };
   /* ほかの画面から現場を決めて開いたとき：その日にまだ無ければ、その現場の作業を足しておく（書くまで保存しない） */
   function 現場へ(q) { if (!V?.書) return; const s = [...DB.現場, ...DB.他現場].find(x => (q.code && String(x.コード) === q.code) || nk(x.名前) === nk(q.name)); if (!s || V.班.some(g => g.現場 === s.id)) return; if (V.班.length === 1 && !gEdit(V.班[0])) V.班 = []; const g = newG(); g.現場 = s.id; V.班.push(g); render(); }
@@ -198,7 +201,7 @@ const OD = (() => {
     const s = await HX.signIn(); app = s.app; if (s.error) say("サインインできませんでした（" + (s.error.errorCode || s.error.message) + "）");
     go.hidden = false; go.onclick = () => app.getActiveAccount() ? read() : HX.login(app); if (s.account) read(); else $("body").innerHTML = `<p class="machi">右上の「サインイン」を押してください（会社のアカウント）。日報はサインインすると出ます。</p>`;
   }
-  const api = { old: false, myFile, write, siteFor, formId, 読済: k => 全 || k.slice(0, 7) === 頭月 || (!!有月 && !有月.has(k.slice(0, 7))), 直す: () => { if (api.old) { const at = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = at; } }, read: () => read(), start, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode, zen: DB.zen, zk: DB.zk })); } catch { } }, build, cache };
+  const api = { old: false, myFile, write, siteFor, formId, 読済: k => 全 || k.slice(0, 7) === 頭月 || (!!有月 && !有月.has(k.slice(0, 7))), 直す: () => { if (api.old) { const at = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = at; } }, read: () => read(), start, 作り直す: () => { const d = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = d; }, get 読中() { return busy || (待表 && !document.querySelector("dialog[open]")); }, get 名簿() { return MST.正; }, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode, zen: DB.zen, zk: DB.zk })); } catch { } }, build, cache };
   return api;
 })();
 画面を待つ(); OD.start();

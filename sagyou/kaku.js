@@ -29,7 +29,8 @@ const KAKU = (() => {
   }
 
   /* ---- 行 → 班（直せる形。文の中の外注を足すなどの読み替えはしない） ---- */
-  function toG(r, k) {
+  const toG = (r, k) => toG0(r, k).map(g => { g.人.forEach(p => { if (p.会社 && p.会社 !== SELF) p.会社 = NAOSU.替("業者", p.会社); if (p.名前 && !isNin(p.名前)) p.名前 = NAOSU.替("作業員", p.名前); }); return g; });   // 名前をそろえる（naosu.js）
+  function toG0(r, k) {
     const s = OD.siteFor(r), base = { rid: r.id, 現場: s.id, 変更: r.予定の変更 || [] };
     if (has(r.書式)) {
       const f = r.書式, R = [...(f.下 || []), ...(f.外注 || [])].filter(Boolean), sh = x => x[14] === "夜" ? "夜" : "昼", 昼夜 = ["昼", "夜"].filter(v => R.some(x => x[0] && sh(x) === v)); if (!昼夜.length) 昼夜.push(r.区分 === "夜" ? "夜" : "昼");
@@ -143,9 +144,10 @@ const KAKU = (() => {
   async function flush() {
     clearTimeout(timer); if (busy) return busy; if (!Q.length) return;
     busy = (async () => { let ng = null;
-      while (Q.length && !ng) { const q = Q[0]; q.送 = true;
-        for (let n = 0; ; n++) try { await OD.write(q.f, () => ({ 形式: "私の日報", 版: 1, 名前: q.b.w, アカウント: "", 月: q.k.slice(0, 7), 日: {} }), doc => apply(doc, { ...q, V: J(q.V) })); Q.shift(); break; }
-        catch (e) { if ((e.status === 412 || e.status === 409) && n < 4) continue; console.warn(e); q.送 = false; ng = e; break; } }
+      while (Q.length && !ng) { const q = Q[0], L = Q.filter(x => x.f === q.f); L.forEach(x => { x.送 = true; });   // 同じ月のファイルの分は、1回でまとめて書く（何か月分も取り込んだとき）
+       
+        for (let n = 0; ; n++) try { await OD.write(q.f, () => ({ 形式: "私の日報", 版: 1, 名前: q.b.w, アカウント: "", 月: q.k.slice(0, 7), 日: {} }), doc => L.forEach(x => apply(doc, { ...x, V: J(x.V) }))); Q = Q.filter(x => !L.includes(x)); break; }
+        catch (e) { if ((e.status === 412 || e.status === 409) && n < 4) continue; console.warn(e); L.forEach(x => { x.送 = false; }); ng = e; break; } }
       Q.forEach(q => apply(OD.myFile(q.k), { ...q, V: J(q.V) }));   // 送っている間に書いた分も、手元の中身に残す
       say(ng ? "ng" : Q.length ? "保存中…" : "保存しました " + now().slice(11, 16)); if (ng) timer = setTimeout(flush, 15000); })();
     await busy; busy = false; if (Q.length && state !== "ng") return flush();
