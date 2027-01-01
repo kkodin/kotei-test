@@ -9,6 +9,9 @@
   const ROOT = me ? new URL("../", me).href : new URL("/", location.href).href;
   // ヒントをポインターに隠れない所に出す部品（common/tip.js。2026-11-18 ユーザー：どのアプリも同じに）
   if (me && !window.__hxTip) { const s = document.createElement("script"); s.src = new URL("tip.js", me).href; document.head.appendChild(s); }
+  // テスト版では名前に「(テスト)」を出す（common/test-mark.js。2027-01-02 利用者）
+  if (me && !window.__hxTestMark) { const s = document.createElement("script"); s.src = new URL("test-mark.js", me).href; document.head.appendChild(s); }
+  const isTest = () => !!(window.HX_CONFIG && window.HX_CONFIG.test) || /\/kotei-test\//.test(ROOT);   // 全体工程表などは HX_CONFIG を読まないので、置き場の名前でも見分ける
   const APPS = [
     { name: "作業報告カレンダー", path: "nippou/", note: "工事日報（1週間の表・人別・現場別）" },
     { name: "作業日報", path: "nippou/shousai/", note: "詳細日報（作業日報の用紙・集計）" },
@@ -24,12 +27,12 @@
   /* 2027-01-01 利用者：日報を 作業報告カレンダー・作業日報・常用日報 の3つの入り口に分ける（まずテストの置き場だけ。HX_CONFIG.test）。
      本番でもこの形にするときは、上の APPS を書き替えてこの切り替えを消す */
   const MITTSU = [
-    { name: "★ 作業報告カレンダー", path: "nippou/", note: "日報を探す・スマホとPCの入力の入り口" },
-    { name: "★ 作業日報", path: "sagyou/", note: "毎日の予定と報告を書く・人員の集計" },
-    { name: "★ 常用日報", path: "nippou/shousai/", note: "常用の現場の日報・金額の集計" }
+    { name: "作業報告カレンダー", path: "nippou/", note: "日報を探す・スマホとPCの入力の入り口" },
+    { name: "作業日報", path: "sagyou/", note: "毎日の予定と報告を書く・人員の集計" },
+    { name: "常用日報", path: "nippou/shousai/", note: "常用の現場の日報・金額の集計" }
   ];
   let changed = false;
-  function mittsu() { if (changed || !(window.HX_CONFIG && window.HX_CONFIG.test)) return; changed = true; APPS.splice(0, 2, ...MITTSU); }
+  function mittsu() { if (changed || !isTest()) return; changed = true; APPS.splice(0, 2, ...MITTSU); }
   const demo = new URLSearchParams(location.search).has("demo");
   const urlOf = a => new URL(a.path + (demo ? "?demo" : ""), ROOT).href;
   // いまのアプリ：アドレスがいちばん長く当てはまるもの（nippou/shousai/ は nippou/ より先）
@@ -53,7 +56,7 @@
     close(); from = btn; btn.setAttribute("aria-expanded", "true");
     const cur = here();
     box = document.createElement("div"); box.className = "appMenuBox"; box.setAttribute("role", "menu");
-    box.innerHTML = APPS.map(a => `<a role="menuitem" href="${urlOf(a)}" class="${cur === a ? "cur" : ""}"><b>${a.name}</b><small>${a.note}</small></a>`).join("");
+    box.innerHTML = APPS.map(a => `<a role="menuitem" href="${urlOf(a)}" class="${cur === a ? "cur" : ""}"><b>${a.name}${isTest() ? "(テスト)" : ""}</b><small>${a.note}</small></a>`).join("");
     // 開いている窓（モーダルの dialog）の中で押したときは、その中に出す（外は押せないため）
     (btn.closest("dialog[open]") || document.body).appendChild(box);
     const r = btn.getBoundingClientRect();

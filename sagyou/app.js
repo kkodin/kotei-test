@@ -844,7 +844,5 @@ $("dWx").addEventListener("click", e => {
 }
 $("dYas").addEventListener("click", e => { const b = e.target.closest("[data-yasu]"); if (!b) return; const t = b.dataset.yasu || $("yasuT").value.trim(); if (!t) { $("yasuT").focus(); return toast("休みの理由を書いてください"); }
   mark(); V.班 = V.班.filter(g => !休組(g) && (g.参 || g.現場 || gEdit(g))); V.班.unshift({ ...newG(), 現場: OD.siteFor({ 行先: "休み" }).id, 始: "", 終: "", 報告: t, 手: null, 人: [P(SELF, "", "", "", ""), P(SELF, DB.me, "", "", "")] }); $("dYas").close(); save(); render(); toast(`休み（${t}）にしました`); });
-/* テスト版は名前でもわかるように（2027-01-01 利用者の指示） */
-if (window.HX_CONFIG?.test) { document.title = "作業日報(テスト)"; const w = document.createTreeWalker(document.querySelector(".appTitle"), NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) if (n.data.includes("作業日報")) { n.data = n.data.replace("作業日報", "作業日報(テスト)"); break; } }
 function 画面を待つ() { $("body").innerHTML = `<p class="machi">日報を読む準備をしています…</p>`; }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && DB.ready && !KAKU.待ち && Date.now() - (window._yonda || 0) > 120000) { window._yonda = Date.now(); OD.read(); } }); window._yonda = Date.now();
