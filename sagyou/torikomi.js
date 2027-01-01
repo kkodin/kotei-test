@@ -141,7 +141,7 @@ const TORI = (() => {
       V.班.forEach(g => { g.人 = norm(g.人, g); }); save(); });
     DB.day = 元日; $("dYot").close(); load(); 前 = { 戻, 件: C.length }; store(); render(); toast(`${日.length > 1 ? 日.length + "日分・" : ""}${C.length}件を入れました。違う所は、日報でそのまま直せます`);
   }
-  function 取消() { if (!前) return; const 元日 = DB.day, { 戻 } = 前; 前 = null; 戻.forEach(([k, b]) => { DB.day = k; V = KAKU.open(k); V.班 = JSON.parse(b); save(); }); DB.day = 元日; load(); store(); render(); toast("取り込みを取り消しました"); }
+  function 取消() { if (!前) return; const 元日 = DB.day, 前0 = 前, { 戻 } = 前; 前 = null; const 文 = 前0.戻文; 戻.forEach(([k, b, 天, 行]) => { DB.day = k; V = KAKU.open(k); V.班 = JSON.parse(b); if (行) KAKU.元を足す(行, V.班); if (天 != null) V.天気 = 天; save(); }); DB.day = 元日; load(); store(); render(); toast(文 ? "元に戻しました" : "取り込みを取り消しました"); }
   const 数 = () => { const 外0 = NAOSU.除外; return 一日(DB.day).G.filter(x => x.私).reduce((n, x) => n + x.品.filter(a => a.選 && !(a.工?.length && a.工.every(t => 外0.has(t)))).length, 0); };
-  return { open, 取消, 数, 忘れる: () => { 前 = null; }, get 前() { return 前; } };
+  return { open, 取消, 数, 記す: (戻, 文, 戻文) => { 前 = { 戻, 文, 戻文 }; }, 忘れる: () => { 前 = null; }, get 前() { return 前; } };
 })();

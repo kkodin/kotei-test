@@ -33,18 +33,18 @@ const KOUHO = (() => {
     const c = 会 ? v : r.d.t === "名" ? r.d.p.会社 : r.d.h.会社, D = r.el._d, n = 会 || 新 ? D.findIndex(d => d.t === "空" && d.h.会社 === c) : -1, 次 = n >= 0 && r.el.rows[n].querySelector("[data-ld=名]");
     if (次) { if (document.activeElement === 次) 出す(次); else 次.focus(); } else if (x.isConnected) { x.focus(); とじる(); }
   }
-  document.addEventListener("focusin", e => { const x = e.target; if (x.matches?.(".nis [data-ld=会],.nis [data-ld=名]") && !x.value) 出す(x); else if (!box.contains(x)) とじる(); });
+  document.addEventListener("focusin", e => { const x = e.target; if (x.matches?.(".nis [data-ld=会],.nis [data-ld=名]") && !x.value && !XL.静) 出す(x); else if (!box.contains(x)) とじる(); });
   document.addEventListener("focusout", e => { if (e.target === t) とじる(); });
   document.addEventListener("input", e => { if (e.target.matches(".nis [data-ld=会],.nis [data-ld=名]")) { e.target._済 = false; 出す(e.target, true); } });
   document.addEventListener("change", e => { if (e.target._済) e.stopImmediatePropagation(); }, true);
-  document.addEventListener("keydown", e => { if (!t || e.target !== t || e.isComposing || e.keyCode === 229) return;
+  document.addEventListener("keydown", e => { if (!t || e.target !== t || e.isComposing || e.keyCode === 229 || XL.選択中()) return;
     if (e.key === "Escape") { とじる(); e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (e.key === "ArrowDown" || (e.key === "ArrowUp" && at >= 0)) { if (!L.length) return; at = e.key === "ArrowDown" ? Math.min(L.length - 1, at + 1) : at - 1; box.querySelectorAll("[role=option]").forEach((o, i) => o.setAttribute("aria-selected", i === at)); box.querySelector(`[data-i="${at}"]`)?.scrollIntoView({ block: "nearest" }); }
     else if (e.key === "Enter" && !e.shiftKey && at >= 0) 選ぶ(at); else return; e.preventDefault(); e.stopImmediatePropagation(); }, true);
   box.addEventListener("pointerdown", e => e.preventDefault()); box.addEventListener("mousedown", e => e.preventDefault());
   box.addEventListener("click", e => { e.stopPropagation(); const o = e.target.closest("[data-i]"); if (o) 選ぶ(+o.dataset.i); });
   $("body").addEventListener("scroll", () => { if (t) とじる(); }); addEventListener("resize", とじる);
-  return { 絞る, 会社順 };
+  return { 絞る, 会社順, 出す, とじる };
 })();
 
 /* 名簿の窓：会社を選ぶ → ほかの会社は隠れて、その会社の人だけが出る。どちらも文字で絞れる。何人でも、何社でもまとめて選べる */

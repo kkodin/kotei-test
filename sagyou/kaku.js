@@ -31,7 +31,7 @@ const KAKU = (() => {
   /* ---- 行 → 班（直せる形。文の中の外注を足すなどの読み替えはしない） ---- */
   const toG = (r, k) => toG0(r, k).map(g => { g.人.forEach(p => { if (p.会社 && p.会社 !== SELF) p.会社 = NAOSU.替("業者", p.会社); if (p.名前 && !isNin(p.名前)) p.名前 = NAOSU.替("作業員", p.名前); }); return g; });   // 名前をそろえる（naosu.js）
   function toG0(r, k) {
-    const s = OD.siteFor(r), base = { rid: r.id, 現場: s.id, 変更: r.予定の変更 || [], ...(r.直 ? { 直: r.直 } : {}) };
+    const s = OD.siteFor(r), base = { rid: r.id, 現場: s.id, 変更: r.予定の変更 || [], ...(r.用事 ? { 用事: true } : {}), ...(r.直 ? { 直: r.直 } : {}) };
     if (has(r.書式)) {
       const f = r.書式, R = [...(f.下 || []), ...(f.外注 || [])].filter(Boolean), sh = x => x[14] === "夜" ? "夜" : "昼", 昼夜 = ["昼", "夜"].filter(v => R.some(x => x[0] && sh(x) === v)); if (!昼夜.length) 昼夜.push(r.区分 === "夜" ? "夜" : "昼");
       return 昼夜.map((v, i) => { const P0 = R.filter(x => (x[0] || x[12]) && (昼夜.includes(sh(x)) ? sh(x) : 昼夜[0]) === v), t = P0.find(x => x[1]) || [], g = { ...base, 部: i, 詳: true, 昼夜: v, 場所: "", 工種: "", 始: tx(t[1]) || tx(r.始め), 終: tx(t[2]) || tx(r.終わり), 予定: i ? "" : 文(f, 1), 報告: i ? "" : 文(f, 4), 手: f.形態 ? f.形態 === "常用" : !!s.常,
@@ -62,7 +62,7 @@ const KAKU = (() => {
   function 書行(r, g, b, k, doc, 触) {
     const s = siteOf(g.現場), 主 = !g.部, T = 触.get(g.rid + "|" + (g.部 || 0)) || new Set(); 触.set(g.rid + "|" + (g.部 || 0), T); const 新 = g.用紙 && !has(r.書式);
     const ch = (f, n = f.name || String(f)) => { const c = 新 || !b || !same(f(g), f(b)); if (c) T.add(n); return c || T.has(n); };   // 一度変えた項目は、元の値に戻したときも書く
-    if (ch(x => x.現場)) { r.行先 = s.名前; r.コード = s.コード || ""; if (b) delete r.関連現場; }
+    if (g.用事) r.用事 = true; if (ch(x => x.現場)) { r.行先 = s.名前; r.コード = s.コード || ""; if (b) delete r.関連現場; }
     if (主 && ch(x => x.場所)) (r.詳しく ||= {}).場所 = g.場所; if (主 && (ch(x => x.工種))) (r.詳しく ||= {}).工種 = g.工種;
     if (has(r.書式) || g.用紙) return 書用紙(r, g, b, k, doc, ch);
     if (ch(x => x.昼夜)) r.区分 = g.昼夜; if (ch(x => x.始)) r.始め = g.始; if (ch(x => x.終)) r.終わり = g.終;
@@ -123,7 +123,7 @@ const KAKU = (() => {
     new Set([...b.班.map(g => g.rid), ...b.足]).forEach(rid => { if (V.班.some(g => g.rid === rid)) return; const i = d.行.findIndex(r => r.id === rid); if (i < 0) return; const [r] = d.行.splice(i, 1), g = b.班.find(x => x.rid === rid);
       if (g && k >= today() && (g.予定 || g.報告) && !(r.作成 && Date.now() - new Date(r.作成.replace(" ", "T")).getTime() < 30 * 60000)) (d.取りやめ ||= []).push({ rid, いつ: now().slice(0, 16), だれ: me(), 現場: siteOf(g.現場).名前, 予定: g.予定 || g.報告 }); });
     V.班.forEach(g => { const old = b.班.find(x => x.rid === g.rid && (x.部 || 0) === (g.部 || 0)); let r = d.行.find(x => x.id === g.rid);
-      if (!r) { const o = b.行.find(x => x.id === g.rid); if (!gEdit(g) || !g.現場) return; if (!o) b.足.add(g.rid); r = o ? J(o) : { id: g.rid, 行先: "", コード: "", 始め: "", 終わり: "", 終日: false, 区分: g.昼夜, 作業: "", 作業行: [], 予定: { 人: [], 外注: [], 機械: [] }, 人: [], 外注: [], 機械: [], 作成: g.作成 || (g.作成 = now()) }; d.行.push(r); if (d.取りやめ) d.取りやめ = d.取りやめ.filter(x => x.rid !== g.rid); }
+      if (!r) { const o = b.行.find(x => x.id === g.rid); if ((!o && !gEdit(g)) || !g.現場) return; if (!o) b.足.add(g.rid); r = o ? J(o) : { id: g.rid, 行先: "", コード: "", 始め: "", 終わり: "", 終日: false, 区分: g.昼夜, 作業: "", 作業行: [], 予定: { 人: [], 外注: [], 機械: [] }, 人: [], 外注: [], 機械: [], 作成: g.作成 || (g.作成 = now()) }; d.行.push(r); if (d.取りやめ) d.取りやめ = d.取りやめ.filter(x => x.rid !== g.rid); }
       if (old && same(中身(old), 中身(g)) && !b.触.has(g.rid + "|" + (g.部 || 0))) return;
       書行(r, g, old?.元 ? { ...old, ...old.元 } : old, k, doc, b.触); if (!g.部) 記録(r, g, old, k, 札); g.変更 = r.予定の変更 || []; r.記入者 ||= me(); r.更新 = now(); });
     const 順 = V.班.map(g => g.rid), 前順 = b.班.map(g => g.rid); if (!same(順.filter(x => 前順.includes(x)), 前順.filter(x => 順.includes(x)))) d.行.sort((x, y) => (順.indexOf(x.id) + 1 || 99) - (順.indexOf(y.id) + 1 || 99));
@@ -159,5 +159,8 @@ const KAKU = (() => {
   document.addEventListener("visibilitychange", () => { if (document.hidden && Q.length) flush(); });
   window.appMenuBefore = async () => { document.activeElement?.blur(); await new Promise(r => setTimeout(r)); await flush(); };
   const 班の = k => (OD.myFile(k).日?.[k]?.行 || []).flatMap(r => toG(r, k));   // その日の自分の作業（読むだけ）
-  return { me, can, 班の, open, save, flush, 飾る, apply, toG, 用紙の人, uid, set社名: v => { 社名 = v || 社名; }, get 待ち() { return Q.length; }, get 状態() { return state; }, has };
+  const 元行 = k => J(OD.myFile(k).日?.[k]?.行 || []);
+  function 元を足す(行, 班) {   // 消したのを取り消すとき：消す前の行をそのまま戻せるように、開いたときの中身として入れておく（直した扱いにしない）
+    行.forEach(r => { if (!B.行.some(x => x.id === r.id)) B.行.push(J(r)); }); 班.forEach(g => { if (行.some(r => r.id === g.rid) && !B.班.some(x => x.rid === g.rid && (x.部 || 0) === (g.部 || 0))) B.班.push(J(g)); }); }
+  return { me, can, 班の, 元行, 元を足す, open, save, flush, 飾る, apply, toG, 用紙の人, uid, set社名: v => { 社名 = v || 社名; }, get 待ち() { return Q.length; }, get 状態() { return state; }, has };
 })();

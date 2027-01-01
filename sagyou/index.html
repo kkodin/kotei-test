@@ -104,9 +104,13 @@ main { flex:1; min-height:0; overflow:auto; padding:12px; }
 .nis .tm input::placeholder { color:#c3c8d0; }
 .nis .same input:not(.z) { color:#8b939e; }
 .nis td.n input { text-align:center; padding:0; }
-.fill td { cursor:text; }
-.fill:hover tr:nth-child(1) td:not(.tool):not(.gap) { background:#f3f8ff; }
-.fill .hint { color:#7b8592; font-size:12px; padding-left:6px; }
+.hi { width:min(880px,97vw); } .hi .db { max-height:calc(100dvh - 60px); } .h2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; } .hi h3 { font-size:14px; margin:0 0 6px; } .hg button { height:38px; padding:2px 0 0; } .hg .cdn { width:30px; height:30px; font-size:14px; } .hg button:disabled { opacity:.38; cursor:default; } .hn { gap:8px; margin:0 0 6px; } .hn select { font:inherit; font-size:15px; padding:2px 4px; }
+.ht { display:flex; align-items:center; gap:10px; margin:10px 0 4px; font-weight:bold; font-size:13px; } .ht span { font-weight:normal; color:#8a2b2b; flex:1; } .hr { display:flex; flex-wrap:wrap; gap:2px 8px; align-items:center; border:1px solid var(--hair); border-radius:5px; padding:5px 8px; margin:0 0 4px; font-size:13px; } .hr small { color:#5b6470; } .hr.ke { background:#fdeceb; border-color:#e6b3af; } .hr .ng { flex-basis:100%; color:#8a2b2b; } .hz { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; font-size:13px; margin:6px 0 0; } .hi .chips { margin:4px 0; max-height:110px; overflow:auto; } .hi .chips button { padding:3px 9px; font-size:13px; } #keL { max-height:min(460px,60dvh); overflow:auto; } .aka { background:#b3261e; color:#fff; } .hi .dh button:disabled { opacity:.45; }
+#dPin { width:min(430px,96vw); } .pit { display:flex; align-items:center; gap:10px; margin:0 0 10px; } .pit input { width:90px; font-size:18px; text-align:center; } .db label.f select { flex:1; min-width:0; font:inherit; } @media (max-width:700px) { .h2 { grid-template-columns:1fr; } }
+/* 用紙を EXCEL のように選ぶ（hyou.js） */ @media print { #xlc,#xlr,#xlk,#xlp,#xlmenu { display:none !important; } }
+main { position:relative; } #xlc,#xlr,#xlk { position:absolute; box-sizing:border-box; pointer-events:none; z-index:1; } #xlc { border:2px solid #1a7f45; } #xlc.ed { border-color:#1f5f99; } #xlr { background:rgba(33,115,70,.13); border:1px solid #217346; } #xlk { border:2px dashed #217346; } #xlc[hidden],#xlr[hidden],#xlk[hidden],#xlmenu[hidden] { display:none; }
+#xlp { position:absolute; opacity:0; border:0; padding:0; pointer-events:none; } #xlm { position:fixed; left:-9999px; top:0; visibility:hidden; white-space:pre-wrap; overflow-wrap:break-word; } .nis .xq { caret-color:transparent; cursor:cell; } .nis .xq::selection { background:transparent; color:inherit; } .nis td:focus-within { box-shadow:none; } .nis tbody.han td:not(.tool) { cursor:cell; } .nis tbody.han .gap { cursor:e-resize !important; } .nis tbody.han input,.nis tbody.han textarea { cursor:inherit; }
+#xlmenu { position:fixed; z-index:40; min-width:230px; background:#fff; border:1px solid #9aa3ae; border-radius:6px; box-shadow:0 6px 20px #0004; padding:4px; } #xlmenu button { display:flex; justify-content:space-between; gap:20px; width:100%; background:none; color:#1b2430; border:0; border-radius:4px; padding:6px 10px; font-size:13px; text-align:left; } #xlmenu button:hover:not(:disabled) { background:#e6f1ea; } #xlmenu button:disabled { opacity:.4; } #xlmenu small { color:#6a7480; } #xlmenu hr { border:0; border-top:1px solid #e0e4e9; margin:4px 0; }
 .tool .no { font-weight:bold; font-size:13px; } .tool .kaki { display:block; color:#9a5b00; font-size:11px; line-height:1.3; white-space:normal; }
 .tool button { font-size:12px; line-height:18px; padding:0 7px; background:#fff; color:#444; border-color:#b8bec7; margin:0 2px 3px 0; }
 .tool .jb { display:block; } .tool { line-height:22px; white-space:nowrap; }
@@ -219,7 +223,7 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 </head>
 <body>
 <header>
-  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/02 03:38</span>
+  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/02 04:00</span>
   <span class="mi" role="radiogroup" aria-label="日報の見かた"><label><input type="radio" name="mi" value="f"> 記入者別</label><label><input type="radio" name="mi" value="j"> 現場別</label></span>
   <label id="lMe">記入者 <select id="me"></select></label><label id="lSid">現場 <select id="sid"></select></label>
   <span class="tabs"><button data-view="s">月の集計・さがす</button></span>
@@ -242,7 +246,14 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 <dialog id="dCal" aria-labelledby="calT"><div class="dh"><span aria-hidden="true">⠿</span><b id="calT">日を選ぶ</b><button class="sub" data-close>とじる</button></div>
   <div class="db"><div class="calys" id="calY" role="group" aria-label="年を選ぶ"></div><div class="calys" id="calM" role="group" aria-label="月を選ぶ"></div><div class="calnav"><button class="sub" data-cm="-1" aria-label="前の月">◀</button><b id="calTtl"></b><button class="sub" data-cm="1" aria-label="次の月">▶</button></div><p class="note" id="calInfo"></p><div class="calgrid" id="calGrid"></div>
   <p class="note callg"><span class="cdn has">5</span>日報がある日　<span class="cdn na">5</span>ほかの人の日報・配置表に名前がある日　<span class="cdn on">5</span>いま開いている日　<span class="cdn today">5</span>今日</p>
-  <div class="calb"><button class="sub" data-cn="-1">◀ 前の日報</button><button class="sub" data-cn="1">次の日報 ▶</button><button class="sub" data-ct style="margin-left:auto">今日</button></div></div></dialog>
+  <div class="calb"><button class="sub" data-cn="-1">◀ 前の日報</button><button class="sub" data-cn="1">次の日報 ▶</button><button class="sub noOd" data-hi1="写" style="margin-left:auto">日報をコピー</button><button class="sub noOd" data-hi1="消">日報を消す</button><button class="sub" data-ct>今日</button></div></div></dialog>
+<dialog id="dUtsu" class="hi" aria-labelledby="utT"><div class="dh"><span aria-hidden="true">⠿</span><b id="utT">日報を、日を選んでコピー</b><button class="sub" id="utOk">コピーする</button><button class="sub" data-close>やめる</button></div>
+  <div class="db"><div class="h2"><section aria-label="コピー元"><h3>① コピー元の日</h3><div id="utA"></div><div id="utG"></div></section><section aria-label="貼り付け先"><h3>② 貼り付け先の日（何日でも。Shift を押しながらで続けて）</h3><div id="utB"></div><div id="utS"></div></section></div>
+  <label class="hz"><input type="checkbox" id="utH"> 作業内容（予定の下に書いた、やった作業）も写す</label></div></dialog>
+<dialog id="dKesu" class="hi" aria-labelledby="keT"><div class="dh"><span aria-hidden="true">⠿</span><b id="keT">日報を、日を選んで消す</b><button id="keOk" class="aka">消す</button><button class="sub" data-close>やめる</button></div>
+  <div class="db"><div class="h2"><section aria-label="日を選ぶ"><h3>消す日（何日でも）</h3><div id="keA"></div><p class="note">緑の丸＝日報がある日　青＝選んだ日。ほかのアプリから取り込んだ日報は、この画面から消えるだけで、元の記録は残ります。</p></section><section aria-label="消す現場"><h3>消す現場（印を外すと残ります）</h3><div id="keL"></div></section></div></div></dialog>
+<dialog id="dPin" aria-labelledby="piT"><div class="dh"><span aria-hidden="true">⠿</span><b id="piT">時刻の予定を足す</b><button class="sub" id="piOk">足す</button><button class="sub" data-close>やめる</button></div>
+  <div class="db"><p class="note" id="piD"></p><div class="pit"><input id="piA" inputmode="numeric" autocomplete="off" aria-label="始まりの時刻" placeholder="15:00"><span>〜</span><input id="piB" inputmode="numeric" autocomplete="off" aria-label="終わりの時刻" placeholder="16:00"></div><label class="f"><span>現場</span><select id="piG"></select></label><label class="f"><span>内容</span><input id="piN" lang="ja" autocomplete="off" placeholder="打合せ など"></label><p class="note">終日の作業はそのままで、別に1つ足します。人数と人工には数えません。</p></div></dialog>
 <dialog id="dNa" aria-labelledby="naT"><div class="dh"><span aria-hidden="true">⠿</span><b id="naT">自分の名前を選ぶ</b><button class="sub" data-close>やめる</button></div><div class="db"><p class="note" style="margin-top:0">書けるのは、自分の日報だけです。この端末に覚えます（作業報告カレンダーと同じ名前）。</p><div class="chips" id="naL"></div></div></dialog>
 <dialog id="dHen" aria-labelledby="henT"><div class="dh"><span aria-hidden="true">⠿</span><b id="henT"></b><button class="sub" data-close>とじる</button></div><div class="db" id="henL"></div></dialog>
 <dialog id="dYot" aria-labelledby="yotT"><div class="dh"><span aria-hidden="true">⠿</span><b id="yotT"></b><button class="sub" id="yotOk">入れる</button><button class="sub" data-close>やめる</button></div><div class="yw">
@@ -253,18 +264,20 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 <dialog id="dYas" aria-labelledby="yasT"><div class="dh"><span aria-hidden="true">⠿</span><b id="yasT">休みにする</b><button class="sub" data-close>やめる</button></div><div class="db"><div class="chips"><button data-yasu="有給">有給</button><button data-yasu="明け休み">明け休み</button></div><label class="f"><span>その他</span><input id="yasuT" lang="ja" autocomplete="off" placeholder="代休・忌引 など"></label><button class="sub" data-yasu="">その他で決める</button></div></dialog>
 <div id="toast" role="status"></div>
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202701020338"></script>
-<script src="../common/auth.js?v=202701020338"></script>
-<script src="../common/apps.js?v=202701020338"></script>
-<script src="../common/master.js?v=202701020338"></script>
-<script src="../common/appmenu.js?v=202701020338"></script>
-<script src="grid.js?v=202701020338"></script>
-<script src="yotei.js?v=202701020338"></script>
-<script src="naosu.js?v=202701020338"></script>
-<script src="app.js?v=202701020338"></script>
-<script src="kouho.js?v=202701020338"></script>
-<script src="torikomi.js?v=202701020338"></script>
-<script src="kaku.js?v=202701020338"></script>
-<script src="onedrive.js?v=202701020338"></script>
+<script src="../common/config.js?v=202701020400"></script>
+<script src="../common/auth.js?v=202701020400"></script>
+<script src="../common/apps.js?v=202701020400"></script>
+<script src="../common/master.js?v=202701020400"></script>
+<script src="../common/appmenu.js?v=202701020400"></script>
+<script src="grid.js?v=202701020400"></script>
+<script src="yotei.js?v=202701020400"></script>
+<script src="naosu.js?v=202701020400"></script>
+<script src="app.js?v=202701020400"></script>
+<script src="kouho.js?v=202701020400"></script>
+<script src="torikomi.js?v=202701020400"></script>
+<script src="kaku.js?v=202701020400"></script>
+<script src="hyou.js?v=202701020400"></script>
+<script src="hiutsushi.js?v=202701020400"></script>
+<script src="onedrive.js?v=202701020400"></script>
 </body>
 </html>
