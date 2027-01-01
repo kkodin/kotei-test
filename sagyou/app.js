@@ -115,10 +115,11 @@ function fold(v) {   // 同じ現場・同じ昼夜を用紙と工事日報の�
     g.人.forEach(p => { if (p.名前 && !o.人.some(q => q.会社 === p.会社 && (isNin(p.名前) ? q.名前 : q.名前 === p.名前))) o.人.push(p); }); o.人 = norm(o.人, o);
     g.機.forEach(m => { if (m.名 && !o.機.some(q => z(q.名) === z(m.名))) o.機.push(m); }); return false; }); return v;
 }
-const 担日 = k => !!DB.配?.[k]?.場.some(r => r.担 === DB.me);
+/* 担当の現場は、その日に動いていたときだけ出す。配置表には動いていない現場の行も担当の名前付きで残っている（作業員・外注・作業内容が無く、担当も黄色でない行。2027-01-02 利用者の指示）。配置表では空でも、ほかの人の日報に作業が書いてあれば動いていたとみる（内勤・休工だけなら動いていない） */
+const 動 = (r, k) => r.行 || r.人.length > 0 || r.外.length > 0 || !!r.内容 || onSite(r.id, k).some(g => (g.予定 + "\n" + g.報告).split("\n").some(t => t.trim() && !/^(内勤|休工|休み)$/.test(t.trim()))), 担日 = k => !!DB.配?.[k]?.場.some(r => r.担 === DB.me && 動(r, k));
 /* 配置表で、行った（名前がある・担当が黄色）現場と、担当の現場。自分の日報にまだ無いものだけ。参＝まだ日報に入っていない */
 function 参班(k, at) {
-  const me = DB.me, L = (DB.配?.[k]?.場 || []).filter(r => (r.担 === me || r.人.includes(me)) && !at.has(r.id));
+  const me = DB.me, L = (DB.配?.[k]?.場 || []).filter(r => ((r.担 === me && 動(r, k)) || r.人.includes(me)) && !at.has(r.id));
   return [...new Set(L.map(r => r.id))].flatMap(id => { const R = L.filter(r => r.id === id), 行 = R.some(r => r.人.includes(me) || (r.担 === me && r.行)); return 配班(id, k, R, 行).map(g => ({ ...g, 担: !行, 参: true })); });
 }
 function dayV(k) {   // 記入者別の1日分：自分の日報（無ければ、ほかの人の日報・配置表にある自分の行先）＋ 配置表で行った現場・担当の現場
