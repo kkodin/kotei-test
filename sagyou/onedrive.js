@@ -127,7 +127,9 @@ const OD = (() => {
     const K1 = new Map(), K2 = new Map(), 入 = (m, k, id) => m.set(k, m.has(k) && m.get(k) !== id ? "" : id);
     S.forEach(s => { 入(K1, hk(s.名前).replace(/[()]/g, ""), s.id); 入(K2, hk(s.名前).replace(/\(.*?\)/g, ""), s.id); });
     別.forEach((id, n) => { if (!K1.has(hk(n))) K1.set(hk(n), id); });   // 中止の付いた名前をまとめたときの短い名前。配置表に同じ短い名前があれば、同じ現場にする
-    const 場id = n => { n = NAOSU.替("現場", n); return K1.get(hk(n).replace(/[()]/g, "")) || K2.get(hk(n).replace(/\(.*?\)/g, "")) || "h:" + String(n).trim(); }, 配 = {}, 初 = (Object.values(日報).flatMap(D => Object.keys(D)).sort()[0] || "").replace(/-.*/, "-01-01"), 黄 = new Map(), 候 = new Map();
+    /* 配置表が、現場一覧の名前の頭（地名）を省いて書いているとき：一覧の中に、その字で終わる現場が1つだけなら、同じ現場とみる（2027-01-02 利用者の指示「まとめて公開する」。配置表は変えない） */
+    const 尾 = new Map(), 略 = n => { const q = hk(n).replace(/[()]/g, ""); if (!尾.has(q)) { const L = q.length < 5 ? [] : [...new Set(MST.現場.map(x => String(x.名前 || "").trim()).filter(m => { const h = hk(m).replace(/[()]/g, ""); return h !== q && h.endsWith(q); }))]; 尾.set(q, L.length === 1 ? K1.get(hk(L[0]).replace(/[()]/g, "")) || "" : ""); } return 尾.get(q); };
+    const 場id = n => { n = NAOSU.替("現場", n); return K1.get(hk(n).replace(/[()]/g, "")) || K2.get(hk(n).replace(/\(.*?\)/g, "")) || 略(n) || "h:" + String(n).trim(); }, 配 = {}, 初 = (Object.values(日報).flatMap(D => Object.keys(D)).sort()[0] || "").replace(/-.*/, "-01-01"), 黄 = new Map(), 候 = new Map();
     const 夜 = v => /夜/.test(v || "") ? "夜" : "昼", 生 = {}; files.filter(([k]) => k.startsWith("配置表/")).sort((a, b) => a[0].localeCompare(b[0])).forEach(([, o]) => Object.entries(o).forEach(([k, v]) => { if (k >= 初 && v?.data) 生[k] = v.data; }));
     const 誰 = n => { const k = nk(n); if (!候.has(k)) 候.set(k, full.has(k) ? [full.get(k)] : k ? [...full.keys()].filter(x => x.startsWith(k)).map(x => full.get(x)) : []); return 候.get(k); };
     Object.entries(生).forEach(([k, d]) => [...(d.現場 || []), ...(d.外注 || [])].forEach(r => { if (!r.担当が行った || 誰(r.担当).length < 2) return; const id = 場id(r.現場名); 誰(r.担当).forEach(w => { if (日報[w]?.[k]?.班.some(g => g.現場 === id)) { const q = nk(r.担当) + "|" + w; 黄.set(q, (黄.get(q) || 0) + 1); } }); }));

@@ -761,19 +761,24 @@ $("dWho").addEventListener("click", e => { const b = e.target.closest("button");
 function openDlg(d) { d.showModal(); d.style.left = Math.max(4, (innerWidth - d.offsetWidth) / 2) + "px"; d.style.top = Math.max(4, (innerHeight - d.offsetHeight) / 3) + "px"; }
 document.querySelectorAll(".dh").forEach(h => h.addEventListener("pointerdown", e => { if (e.target.closest("button")) return; const d = h.parentElement, x = e.clientX - d.offsetLeft, y = e.clientY - d.offsetTop; h.setPointerCapture(e.pointerId);
   const mv = q => { d.style.left = Math.min(innerWidth - 60, Math.max(60 - d.offsetWidth, q.clientX - x)) + "px"; d.style.top = Math.min(innerHeight - 40, Math.max(0, q.clientY - y)) + "px"; }; h.addEventListener("pointermove", mv); h.addEventListener("lostpointercapture", () => h.removeEventListener("pointermove", mv), { once: true }); }));
-/* 日を選ぶカレンダー（詳細日報と同じ形。2027-01-01 利用者：日付を押すと、日報が書いてある日に丸が付くカレンダー）。記入者別＝その人の日報、現場別＝その現場の日報 */
+/* 日を選ぶカレンダー（2027-01-02 利用者の指示で、配置表と同じ、年と月を選べる形。日報が無い日も、これから書くので押せる。2027-01-01 利用者：日付を押すと、日報が書いてある日に丸が付くカレンダー）。記入者別＝その人の日報、現場別＝その現場の日報 */
 const dayBtn = t => `<button type="button" class="dayb" data-cal title="押すとカレンダーから日を選べます">${t}</button>`;
 let calYM = "";
 function openCal() { document.activeElement?.blur(); calYM = DB.day.slice(0, 7); drawCal(); if (!$("dCal").open) openDlg($("dCal")); }
 function drawCal() {
   const D = dayMap(), today = new Date().toLocaleDateString("sv"), days = monthDays(calYM), J = DB.view === "j", H = days.filter(k => D[k]);
-  $("calTtl").textContent = `${+calYM.slice(0, 4)}年${+calYM.slice(5)}月`; $("calInfo").textContent = `${J ? DB.zen ? "全部の現場" : siteOf(DB.sid).名前 : DB.me + " さん"}　この月の日報 ${H.filter(k => !D[k].名).length}日${H.some(k => D[k].名) ? `・名前だけ ${H.filter(k => D[k].名).length}日` : ""}`;
+  const Y = calYM.slice(0, 4), 有 = {}, 名 = {}; Object.entries(D).forEach(([k, d]) => [k.slice(0, 4), k.slice(0, 7)].forEach(q => { const m = d.名 ? 名 : 有; m[q] = (m[q] || 0) + 1; }));
+  const 札 = (q, t, at, on) => `<button type="button" data-${at}="${q}" aria-pressed="${on}"${有[q] || 名[q] ? "" : ` class="none"`}>${t}<small>${有[q] || !名[q] ? (有[q] || 0) + "日" : "名前 " + 名[q] + "日"}</small></button>`;
+  $("calY").innerHTML = [...new Set([...Object.keys(D).map(k => k.slice(0, 4)), Y, today.slice(0, 4)])].sort().map(y => 札(y, y + "年", "cy", y === Y)).join("");
+  $("calM").innerHTML = Array.from({ length: 12 }, (_, i) => 札(`${Y}-${pad(i + 1)}`, i + 1 + "月", "cq", i + 1 === +calYM.slice(5))).join("");
+  $("calTtl").textContent = `${+calYM.slice(0, 4)}年 ${+calYM.slice(5)}月`; $("calInfo").textContent = `${J ? DB.zen ? "全部の現場" : siteOf(DB.sid).名前 : DB.me + " さん"}　この月の日報 ${H.filter(k => !D[k].名).length}日${H.some(k => D[k].名) ? `・名前だけ ${H.filter(k => D[k].名).length}日` : ""}`;
   $("calGrid").innerHTML = [...WD].map((x, i) => `<b class="${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${x}</b>`).join("") + "<span></span>".repeat(new Date(days[0] + "T00:00").getDay()) + days.map(k => {
     const has = !!D[k], 全 = has && J && DB.zen ? zenRows(k).L : null, gs = has && !全 ? (J ? onSite(DB.sid, k) : unpack(D[k]).班) : [], hd = heads(J ? pick(gs).L.map(x => ({ 昼夜: x.g.昼夜, 人: [x.p] })) : gs), n = 全 ? 全.reduce((a, r) => a + r.自 + r.外計, 0) : hd.昼 + hd.夜, what = has && !n ? (gs.some(g => /休工|休み|中止/.test(g.報告 + g.予定)) ? "休工" : "記入あり") : "";
-    return `<button type="button" data-cd="${k}" class="${wdCls(k)}${has ? (D[k].名 ? " na" : " has") : ""}${k === DB.day ? " on" : ""}${k === today ? " today" : ""}" title="${jp(k)}${has ? (D[k].名 ? "　ほかの人の日報・配置表に名前あり" : "　日報あり") + (n ? " " + n + "名" : "") : ""}"><span class="dn">${+k.slice(8)}</span>${has ? `<span class="mk">${D[k].名 ? "○" : "●"}</span><span class="pp">${n ? n + "名" : what}</span>` : !J && 担日(k) ? `<span class="pp">担当</span>` : ""}</button>`; }).join("");
+    return `<button type="button" data-cd="${k}" class="${wdCls(k)}${has ? (D[k].名 ? " na" : " has") : ""}${k === DB.day ? " on" : ""}${k === today ? " today" : ""}" title="${jp(k)}${has ? (D[k].名 ? "　ほかの人の日報・配置表に名前あり" : "　日報あり") + (n ? " " + n + "名" : "") : ""}"><span class="cdn">${+k.slice(8)}</span>${has ? `<span class="pp">${n ? n + "名" : what}</span>` : !J && 担日(k) ? `<span class="pp">担当</span>` : ""}</button>`; }).join("") + "<span></span>".repeat(6 - new Date(days[days.length - 1] + "T00:00").getDay());
 }
 $("dCal").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
   if (d.cm) { const t = new Date(+calYM.slice(0, 4), +calYM.slice(5) - 1 + +d.cm, 1); calYM = `${t.getFullYear()}-${pad(t.getMonth() + 1)}`; return drawCal(); }
+  if (d.cy || d.cq) { calYM = d.cq || d.cy + calYM.slice(4); drawCal(); $("dCal").querySelector(d.cq ? `[data-cq="${d.cq}"]` : `[data-cy="${d.cy}"]`)?.focus(); return; }
   if (d.cn) { const at = DB.day; nearDay(+d.cn, true); if (DB.day === at) return; } else if (d.ct !== undefined) DB.day = new Date().toLocaleDateString("sv"); else if (d.cd) DB.day = d.cd; else return;
   $("dCal").close(); goDay(DB.day); });
 /* ---------- 2027-01-01 作業日報で足したもの ---------- */

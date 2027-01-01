@@ -169,11 +169,12 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 .dh { display:flex; align-items:center; gap:10px; padding:7px 10px; background:var(--head); color:#fff; cursor:move; touch-action:none; user-select:none; }
 .dh button.sub { border-color:#fff; white-space:nowrap; flex:none; } .dh b { margin-right:auto; }
 .db { padding:12px; max-height:70vh; overflow-y:auto; overscroll-behavior:contain; }
-#dCal { width:min(420px,96vw); } #dCal .db { max-height:calc(100dvh - 60px); } .calnav { display:flex; align-items:center; justify-content:center; gap:16px; font-size:16px; } #calInfo { margin:6px 0; text-align:center; }
-.calgrid { display:grid; grid-template-columns:repeat(7,minmax(0,52px)); gap:4px; } .calgrid b { text-align:center; font-size:12px; color:#666; font-weight:normal; } .calgrid b.sun,.calgrid .sun .dn { color:#c62828; } .calgrid b.sat,.calgrid .sat .dn { color:#1565c0; }
-.calgrid button { height:48px; padding:2px 0; background:#fff; color:#222; border:1px solid #ccc; border-radius:4px; display:flex; flex-direction:column; align-items:center; line-height:1.15; } .calgrid .dn { font-size:14px; } .calgrid .mk { font-size:11px; color:#2e7d32; } .calgrid .pp { font-size:10px; color:#555; }
-.calgrid button.has,.callg .has { background:#e8f5e9; border-color:#66bb6a; } .calgrid button.na,.callg .na { background:#fff; border:1px dashed #66bb6a; } .calgrid button.today,.callg .today { box-shadow:inset 0 0 0 2px #1565c0; } .calgrid button.on,.callg .on { background:#fff59d; border-color:#f9a825; } .calgrid button:hover { border-color:#1a7f45; }
-.callg .lg { display:inline-block; width:16px; height:16px; vertical-align:middle; border:1px solid #ccc; border-radius:3px; font-size:10px; text-align:center; line-height:14px; color:#2e7d32; } .calb { display:flex; gap:8px; }
+#dCal { width:min(780px,96vw); } #dCal .db { max-height:calc(100dvh - 60px); } .calnav { display:flex; align-items:center; justify-content:center; gap:16px; font-size:18px; margin:6px 0 2px; } .calnav button { padding:4px 14px; } #calInfo { margin:2px 0 6px; text-align:center; }
+.calys { display:flex; flex-wrap:wrap; gap:4px; margin:2px 0 8px; } .calys button { min-width:52px; padding:4px 9px; font-size:14px; line-height:1.2; text-align:center; background:#fff; color:#222; border:1px solid #b8bec7; border-radius:4px; } .calys small { display:block; font-size:11px; color:#666; } .calys button.none { color:#8a8f97; background:#fafafa; border-color:#e0e0e0; } .calys button:hover { border-color:#0072b2; } .calys button[aria-pressed=true] { background:#0072b2; border-color:#0072b2; color:#fff; font-weight:bold; } .calys button[aria-pressed=true] small { color:inherit; }
+.calgrid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); border:1px solid #b8bec7; border-width:1px 0 0 1px; } .calgrid > * { border:1px solid #d5d9df; border-width:0 1px 1px 0; } .calgrid b { text-align:center; font-size:13px; padding:4px 0; background:#f2f2f2; } .calgrid b.sun,.calgrid .sun .cdn { color:#c62828; } .calgrid b.sat,.calgrid .sat .cdn { color:#1565c0; }
+.calgrid button { height:56px; padding:3px 0 0; background:#fff; color:#222; border-radius:0; display:flex; flex-direction:column; align-items:center; line-height:1.15; } .calgrid button:hover { background:#eef5fb; } .calgrid .pp { font-size:11px; color:#555; white-space:nowrap; }
+.cdn { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:36px; height:36px; border-radius:50%; border:2px solid transparent; font-size:15px; } .calgrid .has .cdn,.cdn.has { border-color:#2e7d32; background:#e8f5e9; color:#1b5e20; font-weight:bold; } .calgrid .na .cdn,.cdn.na { border:2px dashed #66a86a; color:#1b5e20; } .calgrid .today .cdn,.cdn.today { outline:2px dashed #888; outline-offset:1px; } .calgrid .on .cdn,.cdn.on { border-color:#0072b2; background:#0072b2; color:#fff; font-weight:bold; box-shadow:0 0 0 3px #ffd54f; }
+.callg .cdn { width:22px; height:22px; font-size:11px; vertical-align:middle; margin:0 2px 0 4px; } .calb { display:flex; gap:8px; }
 #info .tan { font-weight:normal; color:#1558b0; margin-left:10px; } #info .nai0 { color:#9a5b00; margin:0 6px; } #nin button { margin-left:6px; } .paper .xlt td.yr { background:#eef2fc; }
 .paper.zen { max-width:1400px; padding:14px; } .zt { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 20px; margin-bottom:6px; } .zt b { font-size:16px; }
 .zh { width:100%; min-width:860px; border-collapse:collapse; table-layout:fixed; } .zen { overflow-x:auto; } .paper .zh th,.paper .zh td { border:1px solid #8b939e; padding:3px 5px; font-size:13px; line-height:1.35; vertical-align:top; overflow-wrap:anywhere; } .paper .zh th { background:#e3e8ef; text-align:center; } .paper .zh .c { text-align:center; } .paper .zh .r { text-align:right; } .zh .yo td,.zb .yo h4 { background:#e9eefb; }
@@ -218,7 +219,7 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 </head>
 <body>
 <header>
-  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/02 02:49</span>
+  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/02 02:57</span>
   <span class="mi" role="radiogroup" aria-label="日報の見かた"><label><input type="radio" name="mi" value="f"> 記入者別</label><label><input type="radio" name="mi" value="j"> 現場別</label></span>
   <label id="lMe">記入者 <select id="me"></select></label><label id="lSid">現場 <select id="sid"></select></label>
   <span class="tabs"><button data-view="s">月の集計・さがす</button></span>
@@ -239,8 +240,8 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
   <button class="sub" id="whoDel">この行を消す</button></div></dialog>
 <datalist id="lCo"></datalist><datalist id="lKo"></datalist>
 <dialog id="dCal" aria-labelledby="calT"><div class="dh"><span aria-hidden="true">⠿</span><b id="calT">日を選ぶ</b><button class="sub" data-close>とじる</button></div>
-  <div class="db"><div class="calnav"><button class="sub" data-cm="-1" aria-label="前の月">◀</button><b id="calTtl"></b><button class="sub" data-cm="1" aria-label="次の月">▶</button></div><p class="note" id="calInfo"></p><div class="calgrid" id="calGrid"></div>
-  <p class="note callg"><span class="lg has">●</span> 日報あり　<span class="lg na">○</span> ほかの人の日報・配置表に名前あり　<span class="lg today"></span> 今日　<span class="lg on"></span> 開いている日</p>
+  <div class="db"><div class="calys" id="calY" role="group" aria-label="年を選ぶ"></div><div class="calys" id="calM" role="group" aria-label="月を選ぶ"></div><div class="calnav"><button class="sub" data-cm="-1" aria-label="前の月">◀</button><b id="calTtl"></b><button class="sub" data-cm="1" aria-label="次の月">▶</button></div><p class="note" id="calInfo"></p><div class="calgrid" id="calGrid"></div>
+  <p class="note callg"><span class="cdn has">5</span>日報がある日　<span class="cdn na">5</span>ほかの人の日報・配置表に名前がある日　<span class="cdn on">5</span>いま開いている日　<span class="cdn today">5</span>今日</p>
   <div class="calb"><button class="sub" data-cn="-1">◀ 前の日報</button><button class="sub" data-cn="1">次の日報 ▶</button><button class="sub" data-ct style="margin-left:auto">今日</button></div></div></dialog>
 <dialog id="dNa" aria-labelledby="naT"><div class="dh"><span aria-hidden="true">⠿</span><b id="naT">自分の名前を選ぶ</b><button class="sub" data-close>やめる</button></div><div class="db"><p class="note" style="margin-top:0">書けるのは、自分の日報だけです。この端末に覚えます（作業報告カレンダーと同じ名前）。</p><div class="chips" id="naL"></div></div></dialog>
 <dialog id="dHen" aria-labelledby="henT"><div class="dh"><span aria-hidden="true">⠿</span><b id="henT"></b><button class="sub" data-close>とじる</button></div><div class="db" id="henL"></div></dialog>
@@ -252,18 +253,18 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 <dialog id="dYas" aria-labelledby="yasT"><div class="dh"><span aria-hidden="true">⠿</span><b id="yasT">休みにする</b><button class="sub" data-close>やめる</button></div><div class="db"><div class="chips"><button data-yasu="有給">有給</button><button data-yasu="明け休み">明け休み</button></div><label class="f"><span>その他</span><input id="yasuT" lang="ja" autocomplete="off" placeholder="代休・忌引 など"></label><button class="sub" data-yasu="">その他で決める</button></div></dialog>
 <div id="toast" role="status"></div>
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202701020249"></script>
-<script src="../common/auth.js?v=202701020249"></script>
-<script src="../common/apps.js?v=202701020249"></script>
-<script src="../common/master.js?v=202701020249"></script>
-<script src="../common/appmenu.js?v=202701020249"></script>
-<script src="grid.js?v=202701020249"></script>
-<script src="yotei.js?v=202701020249"></script>
-<script src="naosu.js?v=202701020249"></script>
-<script src="app.js?v=202701020249"></script>
-<script src="kouho.js?v=202701020249"></script>
-<script src="torikomi.js?v=202701020249"></script>
-<script src="kaku.js?v=202701020249"></script>
-<script src="onedrive.js?v=202701020249"></script>
+<script src="../common/config.js?v=202701020257"></script>
+<script src="../common/auth.js?v=202701020257"></script>
+<script src="../common/apps.js?v=202701020257"></script>
+<script src="../common/master.js?v=202701020257"></script>
+<script src="../common/appmenu.js?v=202701020257"></script>
+<script src="grid.js?v=202701020257"></script>
+<script src="yotei.js?v=202701020257"></script>
+<script src="naosu.js?v=202701020257"></script>
+<script src="app.js?v=202701020257"></script>
+<script src="kouho.js?v=202701020257"></script>
+<script src="torikomi.js?v=202701020257"></script>
+<script src="kaku.js?v=202701020257"></script>
+<script src="onedrive.js?v=202701020257"></script>
 </body>
 </html>
