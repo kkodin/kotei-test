@@ -669,7 +669,7 @@ document.addEventListener("change", e => {
     later(el); }
   if (t.dataset.kf) { const i = +t.dataset.k, f = t.dataset.kf, v = f === "数" ? han(t.value) : t.value.trim(), add = i >= g.機.length; t.value = v;
     if (add) { if (!v) { undo.pop(); return; } g.機.push({ ...K(v) }); rows(el, g.機.length + 1); [i, i + 1].forEach(r => rightCells(g, r).forEach((h, x) => { el.querySelector(`tr[data-r="${r}"] [data-x="${x}"]`).innerHTML = h; })); }
-    else if (f === "名" && !v) { g.機.splice(i, 1); queueMicrotask(() => { for (let r = i; r < el.rows.length; r++) rightCells(g, r).forEach((h, x) => { el.querySelector(`tr[data-r="${r}"] [data-x="${x}"]`).innerHTML = h; }); }); }
+    else if (f === "名" && !v) { g.機.splice(i, 1); gone = true; queueMicrotask(() => { for (let r = i; r < el.rows.length; r++) rightCells(g, r).forEach((h, x) => { el.querySelector(`tr[data-r="${r}"] [data-x="${x}"]`).innerHTML = h; }); }); }
     else g.機[i][f] = v; }
   save(); derive(); renderDays();
 });
@@ -677,9 +677,17 @@ document.addEventListener("input", e => { const t = e.target; if (t.id === "q") 
 document.addEventListener("keydown", e => {   // Excel と同じ：Enter・↓ で下、Shift+Enter・↑ で上（変換中は動かない）
   const t = e.target; if (e.isComposing || e.keyCode === 229 || !t.matches(".nis tbody input")) return;
   const up = e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey); if (!up && e.key !== "Enter" && e.key !== "ArrowDown") return;
-  e.preventDefault(); const y = t.getBoundingClientRect().top, c = t.dataset.c === "数" ? "人" : t.dataset.c; gone = false; t.blur(); flush(); const dn = gone ? -5 : 5;
+  e.preventDefault(); const y = t.getBoundingClientRect().top, c = t.dataset.c === "数" ? "人" : t.dataset.kf && e.key === "Enter" && !up ? "機名" : t.dataset.c; gone = false; t.blur(); flush(); const dn = gone ? -5 : 5, 移 = () => {
   const L = [...document.querySelectorAll(`.nis tbody input[data-c="${c}"]`)].map(x => [x, x.getBoundingClientRect().top - y]).filter(x => up ? x[1] < -5 : x[1] > dn), n = up ? L[L.length - 1] : L[0];
-  const go = n ? n[0] : [...document.querySelectorAll(`.nis tbody input[data-c="${c}"]`)].find(x => Math.abs(x.getBoundingClientRect().top - y) < 5); if (go) { go.focus(); go.select(); }
+  const go = n ? n[0] : [...document.querySelectorAll(`.nis tbody input[data-c="${c}"]`)].find(x => Math.abs(x.getBoundingClientRect().top - y) < 5); if (go) { go.focus(); go.select(); } };
+  t.dataset.kf ? queueMicrotask(移) : 移();   // 機械を消したときは、行を詰め終わってから移る
+});
+/* 機械の欄（2027-01-02 利用者の指示）：Tab で右へ（備考の次は、次の行の使用機材）、Shift+Tab で左へ。Enter はどの列からでも次の行の使用機材へ（上の処理）。新しい機械は、名前を入れて初めて右の欄ができるので、決めてから移る */
+document.addEventListener("keydown", e => {
+  const t = e.target, f = t.dataset?.kf; if (e.key !== "Tab" || !f || e.isComposing || e.keyCode === 229 || e.ctrlKey || e.altKey || e.metaKey) return;
+  const R = ["名", "規格", "数", "リース", "所有"], g = t.closest("tbody.han").dataset.g, i = +t.dataset.k, 空 = f === "名" && !t.value.trim(), at = (r, x) => document.querySelector(`tbody.han[data-g="${g}"] [data-k="${r}"][data-kf="${R[x]}"]`);
+  let r = i, x = R.indexOf(f) + (e.shiftKey ? -1 : 1); if (x > 4) { r++; x = 0; } else if (x < 0) { r--; x = 4; } if (r < 0 || (空 && !at(i, 1) && !e.shiftKey)) return;   // 何も書いていない行の先と、いちばん上の左は、ふつうの動き
+  e.preventDefault(); t.blur(); flush(); queueMicrotask(() => { const go = 空 && !e.shiftKey ? at(i, 0) : at(r, x); if (go) { go.focus(); go.select(); } });
 });
 document.addEventListener("keydown", e => {   // Alt+PageUp＝前の日、Alt+PageDown＝次の日（詳細日報と同じ向き）。打ちかけの欄は、確定してから移る
   if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey || (e.key !== "PageUp" && e.key !== "PageDown") || document.querySelector("dialog[open]")) return;
