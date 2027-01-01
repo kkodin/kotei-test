@@ -256,9 +256,9 @@ const ARR = { up: "上", dn: "下", gai: "外注", car: "車" };   // 表 → �
 // 日[日付].外注 = 行（列の番号は 下 と同じ。名前・始業・終業・工種・残・会社・昼夜）。集計は両方を数える（rowsOf）。紙は 下 の続きに出す（withGai）
 function rowsOf(d) { return d ? [...(d.下 || []), ...(d.外注 || [])] : []; }
 function withGai(d) {
-  if (!d || !(d.外注 || []).some(r => r && r[0])) return d;
+  if (!d || !(d.外注 || []).some(r => r && (r[0] || noNameGai(r)))) return d;
   const a = [...d.下]; while (a.length && !(a[a.length - 1] || []).some(v => v !== "" && v != null)) a.pop();
-  return { ...d, 下: [...a, ...d.外注.filter(r => r && r[0])], 外注: [] };
+  return { ...d, 下: [...a, ...d.外注.filter(r => r && (r[0] || noNameGai(r)))], 外注: [] };
 }
 // 常用／請負（2026-11-03 ユーザー）：現場の 形態、その日だけ変えるなら 日.形態。決めていない現場は開いたときに選ばせる（askForm）。常用でない日は金額に入れない。
 // 前回の設定を保持：選んだ区分を 現場.前回形態 に覚え、新しく書く日に入れる（日.形態）。前に書いた日は変わらない
@@ -282,9 +282,12 @@ const NONAME = "（名前未定）";
 const noName = v => { const t = String(v ?? "").normalize("NFKC").replace(/\s/g, ""); return t === "(名前未定)" || /^\d+[名人]$/.test(t); };
 const rowNin = r => { if (!r || !r[0]) return 0; const m = noName(r[0]) && String(r[0]).normalize("NFKC").match(/\d+/); return m ? +m[0] : 1; };
 // 人数を数えるときの行：「8名」の行は8行として返す（2行目からは人の欄だけ）
-const rowsN = d => rowsOf(d).flatMap(r => { const n = rowNin(r); return r && r[0] && !n ? [r.map((v, c) => laborColumn(c) ? "" : v)] : n > 1 ? [r, ...Array.from({ length: Math.min(n, 200) - 1 }, () => r.map((v, c) => laborColumn(c) ? v : ""))] : [r]; });
+// 名前が空でも、外注の会社と始業・終業が書いてあれば1人と数える（2027-01-02 利用者：外注別に人数が出ていない）。会社名だけの行・自社の行は数えない。日報の中身は変えない
+const noNameGai = r => !!r && !String(r[0] ?? "").trim() && !!String(r[12] ?? "").trim() && ![SELF, OLD_SELF].some(c => nk(c) === nk(r[12])) && !!r[1] && !!r[2];
+const as1 = r => noNameGai(r) ? r.map((v, c) => c === 0 ? "1名" : v) : r;
+const rowsN = d => rowsOf(d).map(as1).flatMap(r => { const n = rowNin(r); return r && r[0] && !n ? [r.map((v, c) => laborColumn(c) ? "" : v)] : n > 1 ? [r, ...Array.from({ length: Math.min(n, 200) - 1 }, () => r.map((v, c) => laborColumn(c) ? v : ""))] : [r]; });
 // 会社の欄が無い Excel・PDF では、人数だけの行に会社名を付ける（○○興業 8名）
-const printName = r => r && noName(r[0]) && r[12] ? `${r[12]} ${rowNin(r)}名` : (r && r[0]) || "";
+const printName = r0 => { const r = as1(r0); return r && noName(r[0]) && r[12] ? `${r[12]} ${rowNin(r)}名` : (r && r[0]) || ""; };
 const laborColumn = c => [0, 1, 2, 3, 4, 12, 14].includes(c);
 const externalStart = d => (d?.下 || []).reduce((n, row, i) => row?.some((v, c) => laborColumn(c) && v !== "" && v != null) ? i + 1 : n, 0);
 function detailGridLocation(d, r, c) {
@@ -4408,7 +4411,7 @@ function daySheetPage(wb, s, x, d, full, pi, pn) {
   for (let i = 0; i < nDn; i++) {
     const r = 18 + i, row = d.下[i] || [];
     const num = v => v === "" || v == null ? "" : isNaN(Number(v)) ? v : Number(v);
-    put("A" + r, printName(row), `A${r}:B${r}`); put("C" + r, row[0] ? row[1] || "" : ""); put("D" + r, row[0] ? row[2] || "" : "");
+    put("A" + r, printName(row), `A${r}:B${r}`); put("C" + r, row[0] || noNameGai(row) ? row[1] || "" : ""); put("D" + r, row[0] || noNameGai(row) ? row[2] || "" : "");
     put("E" + r, row[3] || ""); const ot = put("F" + r, num(row[4])); if (row[4]) ot.font = { ...font, color: { argb: "FFC00000" } };
     put("G" + r, row[5] ? (row[13] ? "（" + abbrOf(row[13]) + "）" : "") + row[5] : "", `G${r}:H${r}`); put("I" + r, row[6] || ""); put("J" + r, num(row[7]));
     put("K" + r, row[9] || "", `K${r}:M${r}`); put("N" + r, num(row[10])); const jc = put("O" + r, num(row[15]), `O${r}:P${r}`); if (row[15] !== "" && row[15] != null) jc.numFmt = "#,##0";
@@ -4564,7 +4567,7 @@ function dayPageHTML(s, x, d, full, pi, pn) {
   const nCar = PG.car, n = PG.dn;
   for (let i = 0; i < n; i++) {
     const r = d.下[i] || [];
-    h.push(`<tr class="a">${c(printName(r), "", sp(2))}${c(r[0] ? r[1] || "" : "")}${c(r[0] ? r[2] || "" : "")}${c(r[3] || "")}${c(r[4] || "", "ot")}${c(r[5] ? (r[13] ? "（" + abbrOf(r[13]) + "）" : "") + r[5] : "", "", sp(2))}${c(r[6] || "")}${c(r[7] || "")}${c(r[9] || "", "", sp(3))}${c(r[10] || "")}${c(r[15] !== "" && r[15] != null && !isNaN(Number(r[15])) ? yen(Number(r[15])) : r[15] || "", "", sp(2))}</tr>`);
+    h.push(`<tr class="a">${c(printName(r), "", sp(2))}${c(r[0] || noNameGai(r) ? r[1] || "" : "")}${c(r[0] || noNameGai(r) ? r[2] || "" : "")}${c(r[3] || "")}${c(r[4] || "", "ot")}${c(r[5] ? (r[13] ? "（" + abbrOf(r[13]) + "）" : "") + r[5] : "", "", sp(2))}${c(r[6] || "")}${c(r[7] || "")}${c(r[9] || "", "", sp(3))}${c(r[10] || "")}${c(r[15] !== "" && r[15] != null && !isNaN(Number(r[15])) ? yen(Number(r[15])) : r[15] || "", "", sp(2))}</tr>`);
   }
   // 燃料カード・ETCカードの所有者別（2026-11-19）：A4 に収めるため見出しは1段（ETC 使用区間・ETC 金額）
   h.push(`<tr class="b2">${c("会社名", "", sp(2))}${c("名前", "", sp(2))}${c("車両名", "", sp(2))}${c("所有者", "", sp(2))}${c("車番")}${c("燃料(L)")}${c("ETC 使用区間", "", sp(3))}${c("ETC 金額")}${c("メモ", "", sp(2))}</tr>`);
