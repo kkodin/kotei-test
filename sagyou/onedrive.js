@@ -3,7 +3,7 @@
    ・日報\個人_<名前>_<年月>.json … 1人・1か月ごと。行＝1つの現場の1日分。行.書式＝常用日報の用紙で書いた分
      日報\現場設定.json … 常用／請負　常用日報\現場_<id>.json … 記入者ごとに分ける前の日報、元請・現場の名前
      配置表データ\<年>.js の「確定」… 担当の現場と、行った人（担当の名前が黄色＝行った）
-     マスタ.json・作業員名簿.json・現場一覧.json … 名前と現場の候補　現場_*.json・休日.json・稼働データ.json … 工程と機械の予定
+     マスタ.json・作業員名簿.json・マスタ/人.json・人_手直し.json・外注_手直し.json・現場一覧.json … 名前と現場の候補　現場_*.json・休日.json・稼働データ.json … 工程と機械の予定
    ・書くのは write だけ（自分の日報のファイル1つ。kaku.js から呼ぶ）。ほかのファイルには書かない。
    ファイル名の終わりに PC の名前が付いた、同期のときにできた写しは読まない。
    ・同じ作業は一緒に行った人の全員のファイルに入っている。現場別では中身が同じものを1つにまとめる（odMerge）。
@@ -148,18 +148,22 @@ const OD = (() => {
   }
   /* 名前・会社・現場の候補と、工程・機械の予定 */
   const MST = { 現場: [] }, 問 = Object.fromEntries(new URLSearchParams(location.search)); 問.w ||= 問.p || ""; let 全 = false, 頭月 = "", 有月 = null, 待表 = false;
-  const item = async (base, name) => { try { return await get(`/drives/${HX_CONFIG.driveId}/items/${base}:/${encodeURIComponent(name)}:/content`); } catch (e) { if (e.status !== 404) console.warn(name, e); return null; } };
+  const item = async (base, name) => { try { return await get(`/drives/${HX_CONFIG.driveId}/items/${base}:/${name.split("/").map(encodeURIComponent).join("/")}:/content`); } catch (e) { if (e.status !== 404) console.warn(name, e); return null; } };
   async function 候補を読む() {
     const そろえ = get(`${root()}:/${NAOSU.F.split("/").map(encodeURIComponent).join("/")}:/content`).then(NAOSU.置く, e => { if (e.status !== 404) console.warn("そろえ", e); });
-    const KI = 予.kikai, HON = 予.kotei, [m, w, t, g, k, r] = await Promise.all([item(HON, "マスタ.json"), item(HON, "作業員名簿.json"), item(HON, "退職者.json"), item(KI, "現場一覧.json"), item(KI, "稼働データ.json"), item(HON, "休日.json")]);
-    const 名 = x => String(x?.名前 ?? x ?? "").trim(), 今 = new Date().toLocaleDateString("sv").slice(0, 7), 退 = new Set(((t || {}).人 || []).filter(x => x.最後の月 < 今).map(x => nk(x.名前)));
-    const よみ = new Map([...((w || {}).社員 || []), ...((w || {}).従業員 || []), ...((w || {}).外注 || [])].filter(x => x?.ふりがな).map(x => [nk(名(x)), String(x.ふりがな)]));
-    MST.人 = [...((m || {}).社員 || []), ...((m || {}).従業員 || []), ...((w || {}).社員 || []), ...((w || {}).従業員 || [])].map(x => [名(x), String(x?.職種 || ""), よみ.get(nk(名(x))) || ""]).filter((x, i, L) => x[0] && !退.has(nk(x[0])) && L.findIndex(y => nk(y[0]) === nk(x[0])) === i);
-    MST.外 = new Map(((m || {}).外注業者 || []).map(x => [名(x), []])); ((w || {}).外注 || []).forEach(x => { const c = String(x.会社 || "").trim(); if (!c) return; const q = [...MST.外.keys()].find(y => YOTEI.nk(y) === YOTEI.nk(c)) || c; if (!MST.外.has(q)) MST.外.set(q, []); MST.外.get(q).push([名(x), String(x.職種 || ""), String(x.ふりがな || "")]); });
+    const KI = 予.kikai, HON = 予.kotei, [m, w, t, g, k, r, 人, 直, 外] = await Promise.all([item(HON, "マスタ.json"), item(HON, "作業員名簿.json"), item(HON, "退職者.json"), item(KI, "現場一覧.json"), item(KI, "稼働データ.json"), item(HON, "休日.json"), item(HON, "マスタ/人.json"), item(HON, "マスタ/人_手直し.json"), item(HON, "マスタ/外注_手直し.json")]);
+    /* 名簿の画面・マスターの画面で足した・直した・外した人と会社も入れる（2027-01-01 利用者の指示）。合わせ方は common/master.js の HX.people・HX.gaichu。
+       人.json は手で作り直すまで新しくならないので、そこに無い人は前からの マスタ.json・作業員名簿.json から足す */
+    const 名 = x => String(x?.名前 ?? x ?? "").trim(), 今 = new Date().toLocaleDateString("sv").slice(0, 7), 元 = [...((人 || {}).人 || [])], 有 = new Set(元.map(x => nk(名(x))));
+    for (const 区分 of ["社員", "従業員", "外注"]) for (const x of [...((w || {})[区分] || []), ...((m || {})[区分] || [])]) { const n = 名(x); if (n && !有.has(nk(n))) { 有.add(nk(n)); 元.push({ 名前: n, 区分, 会社: x?.会社 || "", 職種: x?.職種 || "", ふりがな: x?.ふりがな || "" }); } }
+    const P = HX.people({ 人: 元 }, 直, t), 出 = P.filter(p => HX.activeOn(p, 今)), 形 = p => [名(p), String(p.職種 || ""), String(p.ふりがな || "")];
+    MST.人 = 出.filter(p => p.区分 !== "外注").map(形);
+    const 社 = new Map(HX.gaichu(m, { 人: P }, 外).map(r => [r._k.slice(2), r])); MST.外 = new Map(); 社.forEach(r => { if (!r.外す) MST.外.set(r.略称 || r.名前, []); });
+    出.forEach(p => { if (p.区分 !== "外注" || !p.会社) return; const r = 社.get(HX.normName(p.会社)); if (r && !r.外す) MST.外.get(r.略称 || r.名前).push(形(p)); });
     MST.現場 = (g || {}).現場 || []; YOTEI.S.kikai = k; YOTEI.S.K.rest = (r || {}).休み || [];
     const L = []; let url = `/drives/${HX_CONFIG.driveId}/items/${HON}/children?$top=200`; while (url) { const j = await get(url); j.value.forEach(x => { if (x.file && /^現場_[^-]+\.json$/.test(x.name.normalize("NFC"))) L.push(x.name); }); url = j["@odata.nextLink"] || null; }
     YOTEI.S.K.sites = (await Promise.all(L.map(n => item(HON, n)))).filter(x => x && !x.消した); await そろえ;
-    MST.正 = [...MST.人.map(x => x[0]), ...[...MST.外.values()].flat().map(x => x[0])];
+    MST.正 = P.map(名);
   }
   function 候補() {
     if (!MST.人) return; Object.keys(MASTER).forEach(c => { delete MASTER[c]; }); MASTER[SELF] = MST.人.filter(x => NAOSU.替("作業員", x[0]) === x[0]); MST.外.forEach((L, c) => { const t = MASTER[NAOSU.替("業者", c)] ||= []; L.forEach(x => { if (NAOSU.替("作業員", x[0]) === x[0] && !t.some(y => nk(y[0]) === nk(x[0]))) t.push(x); }); });
