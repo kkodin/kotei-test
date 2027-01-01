@@ -131,13 +131,13 @@ const KAKU = (() => {
 
   /* ---- 保存 ---- */
   function save() {
-    if (!B || V.書 !== true) return; V.班.forEach(g => { g.rid ||= uid(); 用紙か(g); });
-    const q = { f: file(B.w, B.k), k: B.k, V: J(V), b: B, 札: 番 }, i = Q.findIndex(x => x.札 === 番 && !x.送); if (i >= 0) Q[i] = q; else Q.push(q);
-    apply(OD.myFile(B.k), q); V.班.forEach((g, j) => { g.変更 = q.V.班[j].変更; g.作成 = q.V.班[j].作成; }); V.取 = q.V.取; OD.old = true;
-    say(V.班.some(g => gEdit(g) && !g.現場) ? "現場を選ぶと保存します" : "保存中…"); clearTimeout(timer); timer = setTimeout(flush, 1000);
+    if (!B || V.書 !== true) return; const 実 = V.班.filter(g => !g.参); 実.forEach(g => { g.rid ||= uid(); 用紙か(g); });   // 参＝配置表などから出しているだけの作業
+    const q = { f: file(B.w, B.k), k: B.k, V: J({ ...V, 班: 実 }), b: B, 札: 番 }, i = Q.findIndex(x => x.札 === 番 && !x.送); if (i >= 0) Q[i] = q; else Q.push(q);
+    apply(OD.myFile(B.k), q); 実.forEach((g, j) => { g.変更 = q.V.班[j].変更; g.作成 = q.V.班[j].作成; }); V.取 = q.V.取; OD.old = true;
+    say(実.some(g => gEdit(g) && !g.現場) ? "現場を選ぶと保存します" : "保存中…"); clearTimeout(timer); timer = setTimeout(flush, 1000);
   }
   function 用紙か(g) {   // 常用の現場の新しい作業は、常用日報の用紙で書く。ほかの人がもう書いている日は短い行にして、そちらを知らせる
-    if (g.詳 || g.用紙 || !g.現場 || !isJou(g)) return; const 人 = 用紙の人(g.現場, B.k); if (!人 && !V.班.some(x => x !== g && x.現場 === g.現場 && (x.詳 || x.用紙)) && OD.formId(siteOf(g.現場))) g.用紙 = true;
+    if (g.詳 || g.用紙 || !g.現場 || !isJou(g)) return; const 人 = 用紙の人(g.現場, B.k); if (!人 && !V.班.some(x => x !== g && !x.参 && x.現場 === g.現場 && (x.詳 || x.用紙)) && OD.formId(siteOf(g.現場))) g.用紙 = true;
   }
   const 用紙の人 = (id, k) => Object.entries(DB.日報).find(([w, D]) => z(w) !== z(me()) && D[k]?.班.some(g => g.現場 === id && g.詳))?.[0] || "";
   async function flush() {
@@ -154,5 +154,6 @@ const KAKU = (() => {
   addEventListener("beforeunload", e => { if (Q.length) { flush(); e.preventDefault(); } });
   document.addEventListener("visibilitychange", () => { if (document.hidden && Q.length) flush(); });
   window.appMenuBefore = async () => { document.activeElement?.blur(); await new Promise(r => setTimeout(r)); await flush(); };
-  return { me, can, open, save, flush, 飾る, apply, toG, 用紙の人, uid, set社名: v => { 社名 = v || 社名; }, get 待ち() { return Q.length; }, get 状態() { return state; }, has };
+  const 班の = k => (OD.myFile(k).日?.[k]?.行 || []).flatMap(r => toG(r, k));   // その日の自分の作業（読むだけ）
+  return { me, can, 班の, open, save, flush, 飾る, apply, toG, 用紙の人, uid, set社名: v => { 社名 = v || 社名; }, get 待ち() { return Q.length; }, get 状態() { return state; }, has };
 })();

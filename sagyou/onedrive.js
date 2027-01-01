@@ -9,6 +9,8 @@
    ・同じ作業は一緒に行った人の全員のファイルに入っている。現場別では中身が同じものを1つにまとめる（odMerge）。
    ・同じ日・同じ現場に作業日報の用紙で書いた分があれば、ほかの人のファイルの短い記録は現場別・集計では使わない（班.影） */
 const OD = (() => {
+  /* テスト版でも、予定（配置表・工程・機械）と名簿は本番の表を読むだけで使う（テスト用の写しは 12/2 で止まっていて、その後の夜勤などが出なかった。2027-01-01）。日報の読み書きはテスト用の場所だけ＝HON */
+  const 予 = HX_CONFIG.test ? { kotei: "01NJOWDERZ6F2LIAJIHZEI7OHUJ44H2GUD", kikai: "01NJOWDESCMVESZPAWFJCK3KKPBSCGAJKG", haichi: "社内共有フォルダ/06_配置表/配置表データ" } : { kotei: HX_CONFIG.kotei.itemId, kikai: HX_CONFIG.kikai.itemId, haichi: HX_CONFIG.haichi.path };
   const HON = HX_CONFIG.kotei.itemId, GRAPH = "https://graph.microsoft.com/v1.0", VIEW = "sagyou_view";
   const nk = v => String(v ?? "").normalize("NFKC").replace(/\s/g, ""), cache = new Map(); let app = null, busy = false, SELFCO = new Set();
   const get = async (path, js) => { const r = await fetch(path.startsWith("http") ? path : GRAPH + path, { headers: { Authorization: "Bearer " + await HX.token(app) } }); if (!r.ok) { const e = new Error("OneDrive " + r.status); e.status = r.status; throw e; } return 中(r, js); };
@@ -18,7 +20,7 @@ const OD = (() => {
     while (url) { const j = await get(url); j.value.forEach(x => { const m = x.file && x.name.normalize("NFC").match(re); if (m) out.push({ key: sub + "/" + x.name, id: x.id, eTag: x.eTag, url: x["@microsoft.graph.downloadUrl"], 月: m[1] || "" }); }); url = j["@odata.nextLink"] || null; }
     return out;
   }
-  const HAI = HX_CONFIG.haichi.path;
+  const HAI = 予.haichi;
   async function 配表(from) {   // 配置表の年ごとのファイル（中身は JSON を変数に入れただけの形。実行はせず、JSON の所だけを読む）
     const j = await get(`/drives/${HX_CONFIG.driveId}/root:/${HAI.split("/").map(encodeURIComponent).join("/")}:/children?$top=200`);
     return j.value.flatMap(x => { const m = x.file && x.name.normalize("NFC").match(/^(\d{4}|追加分)\.js$/); return m && (m[1] === "追加分" || m[1] >= from) ? [{ key: "配置表/" + m[1], id: x.id, eTag: x.eTag, url: x["@microsoft.graph.downloadUrl"], 月: "", js: true }] : []; });
@@ -126,10 +128,10 @@ const OD = (() => {
       (d.外注 || []).forEach(r => { if (!nk(r.現場名) || (r.取りやめ && !r.担当が行った)) return; const x = at(r, 夜(r.昼夜)); if (r.取りやめ) return; const c = 社名(tx(r.業者)); if (!c) return; const y = x.外.find(z => z[0] === c), n = Number(r.員数) || 0; if (y) y[1] = Math.max(y[1], n); else x.外.push([c, n]); });
       const L = [...m.values()].filter(x => { const y = [...m.values()].filter(z => z !== x && z.id === x.id && z.担 === x.担); return x.人.length || x.外.length || x.内容 || !y.some(z => z.人.length || z.外.length || z.内容); });   // 昼夜の両方にあって片方が空なら、空のほうは出さない
       m.forEach(x => { if (x.行) L.filter(z => z.id === x.id && z.担 === x.担).slice(0, L.includes(x) ? 0 : 1).forEach(z => { z.行 = true; }); });
-      const 休 = (d.休み || []).flat().map(n => person(n)).filter(n => full.has(nk(n))), 機 = d.機材センター || {}, 本 = [];
-      (d.本社 || []).forEach(p => { const n = person(p.氏名); if (!full.has(nk(n))) return; if (p.枠 === "赤") { if (!休.includes(n)) 休.push(n); return; } const s = 内.get(nk(n) + "|" + k); if (!s) { 本.push(n); return; }
+      const 休 = (d.休み || []).flat().map(n => person(n)).filter(n => full.has(nk(n))), 機 = d.機材センター || {}, 本 = [], 種 = {}, 休種 = t => /有給|有休/.test(t) ? "有給" : /明け/.test(t) ? "明け休み" : t.trim() || "その他";
+      (d.本社 || []).forEach(p => { const n = person(p.氏名); if (!full.has(nk(n))) return; if (p.枠 === "赤") { 種[n] = 休種(tx(p.記載)); if (!休.includes(n)) 休.push(n); return; } const s = 内.get(nk(n) + "|" + k); if (!s) { 本.push(n); return; }
         if (日報[n]?.[k]) return; const id = 場id(s.名), x = L.find(z => z.id === id && z.昼夜 === "昼"); if (!x) L.push({ id, 担: "", 行: false, 昼夜: "昼", 人: [n], 外: [], 内容: "内勤" }); else if (!x.人.includes(n)) x.人.push(n); });   // 日報がまだ無い人は、配置表の行先として現場に出す
-      配[k] = { 場: L, 他: [{ id: 場id("本社"), 人: 本 }, { id: 場id("機材センター"), 人: (機.人 || []).map(p => person(p.氏名)), 内容: tx(機.作業内容).trim(), 全: true }, { id: 場id("休み"), 人: 休 }] }; });
+      配[k] = { 場: L, 他: [{ id: 場id("本社"), 人: 本 }, { id: 場id("機材センター"), 人: (機.人 || []).map(p => person(p.氏名)), 内容: tx(機.作業内容).trim(), 全: true }, { id: 場id("休み"), 人: 休, 種 }] }; });
     S.forEach(s => { s.常 = jou(s.id); });
     const 他現場 = []; MST.現場.forEach(x => { const n = String(x.名前 || x.正式名 || "").trim(); if (!n || S.has("n" + nk(n)) && last["n" + nk(n)]) return; const y = 設["c:" + x.コード] || 設["n:" + n]; 他現場.push({ id: "n" + nk(n), 名前: n, コード: x.コード || "", 期間: [], 元請: x.元請 || "", 常: !!y && y.形態 === "常用" }); });
     return { 日報, 配, 他現場, 現場: [...S.values()].filter(s => last[s.id]).sort((a, b) => last[b.id].localeCompare(last[a.id]) || a.名前.localeCompare(b.名前, "ja")), 気温: 温 };
@@ -139,7 +141,7 @@ const OD = (() => {
     const t = new Date().toLocaleDateString("sv"), 新 = Object.entries(N.日報).filter(([w]) => /\s/.test(w) && !/^【/.test(w)).map(([w, D]) => [w, Object.keys(D).filter(k => k <= t).sort().pop() || ""]).sort((a, b) => b[1].localeCompare(a[1]))[0];   // 初めて開いたときは、いちばん新しい日報のある人
     const days = [...new Set(Object.values(N.日報).flatMap(D => Object.keys(D)))].sort();
     const 私 = KAKU.me(), 私の = 私 && (Object.keys(N.日報).find(w => nk(w) === nk(私)) || 私); if (私の) N.日報[私の] ||= {}; const q = first ? 問 : {};
-    DB = { od: true, ready: true, 手人工: {}, ...N, me: (q.w && Object.keys(N.日報).find(w => nk(w) === nk(q.w))) || (first && 私の) || (N.日報[v.me] ? v.me : 新 ? 新[0] : Object.keys(N.日報)[0]), sid: N.現場.some(s => s.id === v.sid) ? v.sid : N.現場[0].id, view: first ? "f" : v.view || "f", jsum: v.jsum, mode: v.mode, jo: v.jo, zen: v.zen, zk: v.zk, fs: first ? "" : v.fs, q: first ? "" : v.q, day: first ? q.d || t : v.day };
+    DB = { od: true, ready: true, 手人工: {}, ...N, me: (q.w && Object.keys(N.日報).find(w => nk(w) === nk(q.w))) || (first && 私の) || (N.日報[v.me] ? v.me : 新 ? 新[0] : Object.keys(N.日報)[0]), sid: /^h:/.test(v.sid || "") || [...N.現場, ...N.他現場].some(s => s.id === v.sid) ? v.sid : N.現場[0].id, view: first ? "f" : v.view || "f", jsum: v.jsum, mode: v.mode, jo: v.jo, zen: v.zen, zk: v.zk, fs: first ? "" : v.fs, q: first ? "" : v.q, day: first ? q.d || t : v.day };
     undo = []; redo = [];
     if (first && nk(DB.me) !== nk(私) && !q.d && !dayMap()[DB.day]) nearDay(0, true); api.old = false; 候補(); load(); render(); if (first && q.name) 現場へ(q); return true;
   }
@@ -147,12 +149,13 @@ const OD = (() => {
   const MST = { 現場: [] }, 問 = Object.fromEntries(new URLSearchParams(location.search)); 問.w ||= 問.p || ""; let 全 = false, 頭月 = "", 有月 = null, 待表 = false;
   const item = async (base, name) => { try { return await get(`/drives/${HX_CONFIG.driveId}/items/${base}:/${encodeURIComponent(name)}:/content`); } catch (e) { if (e.status !== 404) console.warn(name, e); return null; } };
   async function 候補を読む() {
-    const KI = HX_CONFIG.kikai.itemId, [m, w, t, g, k, r] = await Promise.all([item(HON, "マスタ.json"), item(HON, "作業員名簿.json"), item(HON, "退職者.json"), item(KI, "現場一覧.json"), item(KI, "稼働データ.json"), item(HON, "休日.json")]);
+    const KI = 予.kikai, HON = 予.kotei, [m, w, t, g, k, r] = await Promise.all([item(HON, "マスタ.json"), item(HON, "作業員名簿.json"), item(HON, "退職者.json"), item(KI, "現場一覧.json"), item(KI, "稼働データ.json"), item(HON, "休日.json")]);
     const 名 = x => String(x?.名前 ?? x ?? "").trim(), 今 = new Date().toLocaleDateString("sv").slice(0, 7), 退 = new Set(((t || {}).人 || []).filter(x => x.最後の月 < 今).map(x => nk(x.名前)));
-    MST.人 = [...((m || {}).社員 || []), ...((m || {}).従業員 || []), ...((w || {}).社員 || []), ...((w || {}).従業員 || [])].map(x => [名(x), String(x?.職種 || "")]).filter((x, i, L) => x[0] && !退.has(nk(x[0])) && L.findIndex(y => nk(y[0]) === nk(x[0])) === i);
-    MST.外 = new Map(((m || {}).外注業者 || []).map(x => [名(x), []])); ((w || {}).外注 || []).forEach(x => { const c = String(x.会社 || "").trim(); if (!c) return; const q = [...MST.外.keys()].find(y => YOTEI.nk(y) === YOTEI.nk(c)) || c; if (!MST.外.has(q)) MST.外.set(q, []); MST.外.get(q).push([名(x), String(x.職種 || "")]); });
+    const よみ = new Map([...((w || {}).社員 || []), ...((w || {}).従業員 || []), ...((w || {}).外注 || [])].filter(x => x?.ふりがな).map(x => [nk(名(x)), String(x.ふりがな)]));
+    MST.人 = [...((m || {}).社員 || []), ...((m || {}).従業員 || []), ...((w || {}).社員 || []), ...((w || {}).従業員 || [])].map(x => [名(x), String(x?.職種 || ""), よみ.get(nk(名(x))) || ""]).filter((x, i, L) => x[0] && !退.has(nk(x[0])) && L.findIndex(y => nk(y[0]) === nk(x[0])) === i);
+    MST.外 = new Map(((m || {}).外注業者 || []).map(x => [名(x), []])); ((w || {}).外注 || []).forEach(x => { const c = String(x.会社 || "").trim(); if (!c) return; const q = [...MST.外.keys()].find(y => YOTEI.nk(y) === YOTEI.nk(c)) || c; if (!MST.外.has(q)) MST.外.set(q, []); MST.外.get(q).push([名(x), String(x.職種 || ""), String(x.ふりがな || "")]); });
     MST.現場 = (g || {}).現場 || []; YOTEI.S.kikai = k; YOTEI.S.K.rest = (r || {}).休み || [];
-    const L = []; let url = `${root()}/children?$top=200`; while (url) { const j = await get(url); j.value.forEach(x => { if (x.file && /^現場_[^-]+\.json$/.test(x.name.normalize("NFC"))) L.push(x.name); }); url = j["@odata.nextLink"] || null; }
+    const L = []; let url = `/drives/${HX_CONFIG.driveId}/items/${HON}/children?$top=200`; while (url) { const j = await get(url); j.value.forEach(x => { if (x.file && /^現場_[^-]+\.json$/.test(x.name.normalize("NFC"))) L.push(x.name); }); url = j["@odata.nextLink"] || null; }
     YOTEI.S.K.sites = (await Promise.all(L.map(n => item(HON, n)))).filter(x => x && !x.消した);
   }
   function 候補() {
@@ -193,7 +196,7 @@ const OD = (() => {
   async function start() {
     const go = $("odGo"); if (!window.HX || !HX.signIn || !window.msal || !window.HX_CONFIG) { go.hidden = true; return; }
     const s = await HX.signIn(); app = s.app; if (s.error) say("サインインできませんでした（" + (s.error.errorCode || s.error.message) + "）");
-    go.hidden = false; go.onclick = () => app.getActiveAccount() ? read() : HX.login(app); if (s.account) read();
+    go.hidden = false; go.onclick = () => app.getActiveAccount() ? read() : HX.login(app); if (s.account) read(); else $("body").innerHTML = `<p class="machi">右上の「サインイン」を押してください（会社のアカウント）。日報はサインインすると出ます。</p>`;
   }
   const api = { old: false, myFile, write, siteFor, formId, 読済: k => 全 || k.slice(0, 7) === 頭月 || (!!有月 && !有月.has(k.slice(0, 7))), 直す: () => { if (api.old) { const at = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = at; } }, read: () => read(), start, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode, zen: DB.zen, zk: DB.zk })); } catch { } }, build, cache };
   return api;
