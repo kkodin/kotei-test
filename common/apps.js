@@ -15,10 +15,16 @@ window.HX = window.HX || {};
     { id: "bukai", name: "部会資料", path: "bukai/", title: "工事部会資料" },
     { id: "haichi", name: "配置表", path: "haichi/", title: "配置表（見るだけ）" },
     { id: "meibo", name: "名簿", path: "meibo/", title: "人の名簿（確かめる・直す・足す・退職）" },
-    { id: "master", name: "マスター", path: "master/", title: "マスター（現場・外注・機械・元請・工種・材料を直す・足す・外す）" }   // 2026-11-21
+    { id: "master", name: "マスター", path: "master/", title: "マスター（現場・外注・機械・元請・工種・材料を直す・足す・外す）" },   // 2026-12-04 本番へ
   ];
   // 日報スマホ（2026-11-18 試作 → 2026-11-19 ユーザー：本物の日報へ書くようにして本番へ）
   HX.APPS.push({ id: "spnippou", name: "日報スマホ", path: "sp-nippou/", title: "日報スマホ（スマホで日報を書く。PC の詳細日報と同じ日報）" });
+  // 2027-01-01 利用者：日報の入り口を3つに分ける（まずテストの置き場だけ）
+  if (window.HX_CONFIG && window.HX_CONFIG.test) {
+    const of = id => HX.APPS.find(x => x.id === id);
+    Object.assign(of("nippou"), { name: "作業報告カレンダー", title: "作業報告カレンダー（日報を探す・入力の入り口）" }); Object.assign(of("shousai"), { name: "常用日報", title: "常用日報（常用の現場の日報・金額の集計）" });
+    HX.APPS.splice(HX.APPS.indexOf(of("nippou")) + 1, 0, { id: "sagyou", name: "作業日報", path: "sagyou/", title: "作業日報（毎日の予定と報告・人員の集計）" });
+  }
   HX.demo = new URLSearchParams(location.search).has("demo");
   HX.appUrl = function (id, query) {
     const a = HX.APPS.find(x => x.id === id); if (!a) throw new Error("アプリが無い：" + id);
@@ -40,7 +46,7 @@ window.HX = window.HX || {};
     const q = new URLSearchParams(location.search), cur = HX.here();
     if (q.has("pc")) { HX.setView("pc"); return; }
     // 2026-12-02：スマホの日報閲覧は入口を問わずスマホ画面へ。明示した ?pc だけPC表示。
-    if (!cur || cur.id !== "shousai" || !HX.isPhone()) return;
+    if (!cur || (cur.id !== "shousai" && cur.id !== "sagyou") || !HX.isPhone()) return;
     HX.setView("");
     q.delete("stay");
     location.replace(HX.appUrl("spnippou", q.size ? "?" + q.toString() : ""));

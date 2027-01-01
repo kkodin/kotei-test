@@ -697,3 +697,8 @@ a.btnlink { display: inline-block; padding: 3px 10px; border: 1px solid var(--he
 .haibar button { margin-left: 0; }
 .haibar .haiAuto { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
 @media print { .vwbar, .haibar { display: none !important; } }
+
+/* 2027-01-01 常用日報の入り口（iriguchi.js） */
+.jousel { color: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.jousel select { font: inherit; font-weight: bold; max-width: 220px; padding: 3px 6px; }
+.jouall { display: block; margin: 4px 0 8px; font-size: 13px; }

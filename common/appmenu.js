@@ -18,14 +18,22 @@
     { name: "配置表（閲覧のみ）", path: "haichi/", note: "人の配置（見るだけ）" },
     // 2026-11-18 ユーザー：マスターを直す仕組みもここから開く。社員は名簿の人しか選べないので、新しい人はここで足す
     { name: "名簿（人のマスター）", path: "meibo/", note: "人を確かめる・直す・足す・退職" },
-    // 2026-11-21 ユーザー：人・現場・外注・機械 ほか、マスターを編集する機能をランチャーに（人は上の名簿）
-    { name: "マスター（現場・外注・機械ほか）", path: "master/", note: "現場・外注・機械・元請・工種・材料を直す・足す・外す" }
+    { name: "マスター（現場・外注・機械ほか）", path: "master/", note: "現場・外注・機械・元請・工種・材料を直す・足す・外す" }   // 2026-12-04 本番へ
   ];
   APPS.push({ name: "日報スマホ", path: "sp-nippou/", note: "スマホで日報を閲覧・入力" });
+  /* 2027-01-01 利用者：日報を 作業報告カレンダー・作業日報・常用日報 の3つの入り口に分ける（まずテストの置き場だけ。HX_CONFIG.test）。
+     本番でもこの形にするときは、上の APPS を書き替えてこの切り替えを消す */
+  const MITTSU = [
+    { name: "★ 作業報告カレンダー", path: "nippou/", note: "日報を探す・スマホとPCの入力の入り口" },
+    { name: "★ 作業日報", path: "sagyou/", note: "毎日の予定と報告を書く・人員の集計" },
+    { name: "★ 常用日報", path: "nippou/shousai/", note: "常用の現場の日報・金額の集計" }
+  ];
+  let changed = false;
+  function mittsu() { if (changed || !(window.HX_CONFIG && window.HX_CONFIG.test)) return; changed = true; APPS.splice(0, 2, ...MITTSU); }
   const demo = new URLSearchParams(location.search).has("demo");
   const urlOf = a => new URL(a.path + (demo ? "?demo" : ""), ROOT).href;
   // いまのアプリ：アドレスがいちばん長く当てはまるもの（nippou/shousai/ は nippou/ より先）
-  const here = () => { const p = location.href.split(/[?#]/)[0]; return APPS.filter(a => p.startsWith(new URL(a.path, ROOT).href)).sort((a, b) => b.path.length - a.path.length)[0] || null; };
+  const here = () => { mittsu(); const p = location.href.split(/[?#]/)[0]; return APPS.filter(a => p.startsWith(new URL(a.path, ROOT).href)).sort((a, b) => b.path.length - a.path.length)[0] || null; };
   const css = `
 .appTitle { font: inherit; font-weight: bold; color: inherit; background: transparent; border: 1px solid rgba(255,255,255,.45); border-radius: 6px; padding: 2px 10px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
 .appTitle::after { content: "▾"; font-size: .8em; opacity: .85; }

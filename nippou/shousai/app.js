@@ -2514,12 +2514,12 @@ async function sync() {
   try {
     // 1) 読む：ほかの端末が書いたもの（eTag が変わったもの）を合わせる
     let commonIt = null;
-    const listed = await store.list(), got = new Map(), idOf = it => (it.name.match(/^現場_(.+)\.json$/) || [])[1];
+    const listed = await store.list(), got = new Map(), idOf = it => (it.name.match(/^現場_([^-]+)\.json$/) || [])[1];   // 名前の終わりに PC の名前が付いた同期の写し（現場_…-PC名.json）は読まない（2027-01-01：同じ現場が2つ出ていた）
     // 変わったファイルを並べて読む（合わせるのは下で1つずつ）
     await pool(listed.filter(it => { const id = idOf(it), f = SY.files[id]; return id && !id.startsWith(HONSHA_ID + "~") && !(f && f.eTag === it.eTag); }), async it => { got.set(it.name, await store.get(it.name, it)); });
     for (const it of listed) {
       if (it.name === "共通.json") { commonIt = it; continue; }
-      const m = it.name.match(/^現場_(.+)\.json$/); if (!m) continue;
+      const m = it.name.match(/^現場_([^-]+)\.json$/); if (!m) continue;
       const id = m[1], f = SY.files[id]; if (id.startsWith(HONSHA_ID + "~")) continue;
       if (f && f.eTag === it.eTag) continue;
       const r = got.get(it.name); if (!r || !r.data || !r.data.現場) continue;

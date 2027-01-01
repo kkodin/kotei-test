@@ -1,0 +1,789 @@
+"use strict";
+/* 作業日報（2027-01-01 利用者：作業日報と常用日報の入り口を分ける）。画面は「普通の日報の試作」（2026-12-31 に利用者の Excel「工事日誌」の用紙の形で作ったもの）から。
+   読む＝onedrive.js、書く＝kaku.js、工程と機械の予定＝yotei.js。この端末だけに残す日報は無い。
+   日報は書く人ごとに1冊（日報[書いた人][日]）。1日に複数の現場を書ける（班ごとに現場を持つ）。現場・業者の集計は全員の日報から作る。
+   画面の中の形：日.下 の行（0名前 1始業 2終業 3工種 4残 5使用機材 6規格 7数量 12会社 13所有者 14昼夜 16班の番号 17リース№）、日.班 = [{id,現場,場所,工種,昼夜,始,終,予定,報告,手}]。
+   手＝常用の印を手で決めたとき true／false、null＝現場の「常用の期間」に従う。 */
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pad = n => String(n).padStart(2, "0"), SELF = "自社";
+const han = v => String(v ?? "").replace(/[０-９：．－]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).trim();
+function normTime(v) {   // 詳細日報と同じ：8→8:00、1730→17:30、17.5→17:30
+  v = han(v).replace(/[^\d:.]/g, ""); if (!v) return "";
+  let m = v.match(/^(\d{1,2}):(\d{1,2})$/); if (m) return +m[1] + ":" + pad(+m[2]);
+  m = v.match(/^(\d{1,2})\.(\d+)$/); if (m) return +m[1] + ":" + pad(Math.round(Number("0." + m[2]) * 60));
+  if (/^\d{1,2}$/.test(v)) return +v + ":00";
+  if (/^\d{3,4}$/.test(v)) return +v.slice(0, -2) + ":" + v.slice(-2);
+  return v;
+}
+const toMin = t => { const m = String(t || "").match(/^(\d{1,2}):(\d{2})$/); return m ? +m[1] * 60 + +m[2] : null; };
+const r2 = x => String(Math.round(x * 100) / 100);
+const ninOf = n => { const m = String(n || "").normalize("NFKC").replace(/\s/g, "").match(/^(\d+)[名人]$/); return m ? +m[1] : n ? 1 : 0; };
+const isNin = n => /^\d+[名人]$/.test(String(n || "").normalize("NFKC").replace(/\s/g, ""));
+
+const MASTER = { [SELF]: [] };   // 会社 → [[名前, 職種]]。onedrive.js の 候補() が入れる
+const P = (会社, 名前, 工種, 始 = "8:00", 終 = "17:00", 残 = "") => ({ 会社, 名前, 工種, 始, 終, 残 });
+const K = (名, 規格 = "", 所有 = "", 数 = "1", リース = "") => ({ 名, 規格, 所有, 数, リース });
+const G = (現場, 場所, 昼夜, 工種, 予定, 報告, 人, 機, 手 = null) => ({ 現場, 場所, 昼夜, 工種, 始: 昼夜 === "夜" ? "21:00" : "8:00", 終: 昼夜 === "夜" ? "5:00" : "17:00", 予定, 報告, 手, 人, 機 });
+/* 作業員は会社ごと。g.人 は「会社の行、その下に名前の行…」の並び。会社の行＝名前が空（人数の指定なし）か「N名」（名前を書いていない残りの人数）。
+   会社の人数＝名前の数＋N。4名と書いてから名前を1人ずつ足しても 4名のまま、4人を超えたら増える */
+const isHead = p => !p.名前 || isNin(p.名前);
+function norm(L, g) {   // 会社ごとにまとめ、会社の行が無ければ足す
+  const out = [];
+  L.forEach(p => { let q = [...out].reverse().find(x => x.h.会社 === p.会社);
+    if (!isHead(p)) { if (!q) out.push(q = { h: P(p.会社, "", "", g.始, g.終), n: [] }); q.n.push(p); }
+    else if (!q) out.push({ h: p, n: [] });
+    else if (!p.名前) return;
+    else if (!q.h.名前) Object.assign(q.h, p);
+    else if (["工種", "始", "終", "残"].every(f => q.h[f] === p[f])) q.h.名前 = ninOf(q.h.名前) + ninOf(p.名前) + "名";
+    else out.push({ h: p, n: [] }); });
+  return out.flatMap(x => [x.h, ...x.n]);
+}
+const coms = g => { const out = []; g.人.forEach(p => isHead(p) ? out.push({ h: p, n: [] }) : out[out.length - 1].n.push(p)); return out.map(x => ({ ...x, 計: ninOf(x.h.名前) + x.n.length })); };
+const comOf = (g, h) => coms(g).find(x => x.h === h);
+function setUn(g, h, n) { if (!h.名前) { h.始 = g.始; h.終 = g.終; } h.名前 = n > 0 ? n + "名" : ""; if (n <= 0) h.残 = ""; }   // 名前を書いていない残りの人数
+function setTotal(g, h, n) { const k = comOf(g, h).n.length; if (n && n < k) { toast(`名前が ${k}人書いてあります。減らすときは名前を消してください`); return false; } setUn(g, h, n - k); return true; }
+function addName(g, h, v) {
+  const un = ninOf(h.名前), hit = findHito(v), ok = hit && hit[0] === h.会社, p = P(h.会社, ok ? hit[1] : v, (ok && hit[2]) || (un ? h.工種 : ""), un ? h.始 : g.始, un ? h.終 : g.終, un ? h.残 : "");
+  g.人.splice(g.人.indexOf(h) + comOf(g, h).n.length + 1, 0, p); if (un) setUn(g, h, un - 1); return p;
+}
+function delName(g, p) { const h = coms(g).find(x => x.n.includes(p)).h, un = ninOf(h.名前); g.人.splice(g.人.indexOf(p), 1); if (un) setUn(g, h, un + 1); }
+function delCom(g, h) { g.人.splice(g.人.indexOf(h), comOf(g, h).n.length + 1); }
+function comFor(g, c) { let x = coms(g).filter(x => x.h.会社 === c).pop(); if (x) return x.h; const h = P(c, "", "", g.始, g.終); g.人.push(h); return h; }
+function readC(v) {   // 「甲野興業」「甲野興業(4)」「甲野興業 誘導員 4名」「4」を、会社・職種・人数に分ける
+  v = v.normalize("NFKC").replace(/\s+/g, " ").trim(); const m = v.match(/^(.*?)[\s(]*(\d+)(?:\.0)?\s*[名人]?\s*\)?$/), w = (m ? m[1] : v).split(" ").filter(Boolean);
+  return { 会社: w.filter(x => !KOU.includes(x)).join(" "), 工種: w.find(x => KOU.includes(x)) || "", 数: m ? +m[2] : null };
+}
+const listP = g => coms(g).filter(x => x.h.会社 || x.計).flatMap((x, i, L) => [[(x.h.会社 ? x.h.会社 + (x.h.工種 && L.filter(y => y.h.会社 === x.h.会社).length > 1 ? " " + x.h.工種 : "") : x.h.工種 || "（会社なし）") + (x.計 ? `（${x.計}名）` : ""), x.h.名前 ? x.h : null], ...x.n.map(p => ["　" + p.名前, p])]);   // 印刷・ほかの人の分に出す並び
+
+/* 班ごとの形 ⇔ 保存の形（人と機材を同じ行に詰める） */
+function pack(v) {
+  const 下 = [];
+  v.班.forEach(g => { const h = g.人.filter((p, i, L) => p.名前 || (p.会社 && !(L[i + 1] && !isHead(L[i + 1])))), m = g.機.filter(k => k.名);
+    for (let i = 0; i < Math.max(h.length, m.length); i++) { const r = Array(18).fill(""), p = h[i], k = m[i];
+      if (p) { r[0] = p.名前; r[1] = p.始; r[2] = p.終; r[3] = p.工種; r[4] = p.残; r[12] = p.会社; }
+      if (k) { r[5] = k.名; r[6] = k.規格; r[7] = k.数; r[13] = k.所有; r[17] = k.リース || ""; }
+      r[14] = g.昼夜; r[16] = g.id; 下.push(r); } });
+  return { ...v, 班: v.班.map(({ 人, 機, ...g }) => g), 下 };
+}
+function unpack(d) {
+  const { 下, ...v } = JSON.parse(JSON.stringify(d));
+  v.班.forEach(g => { const R = 下.filter(r => r[16] === g.id);
+    g.人 = R.filter(r => r[0] || r[12]).map(r => ({ 会社: r[12], 名前: r[0], 工種: r[3], 始: r[1], 終: r[2], 残: r[4] })); g.人 = norm(g.人, g);
+    g.機 = R.filter(r => r[5]).map(r => ({ 名: r[5], 規格: r[6], 数: r[7], 所有: r[13], リース: r[17] || "" })); });
+  return v;
+}
+let DB = { od: true, me: "", view: "f", day: new Date().toLocaleDateString("sv"), 日報: {}, 現場: [], 他現場: [], 配: {}, 手人工: {} };   // 中身は onedrive.js が入れる（入るまで ready が無い）
+const 見 = () => !V?.書 || DB.view !== "f";   // 見るだけ（ほかの人の日報・現場別・集計）
+let V = null, undo = [], redo = [];
+const siteOf = id => DB.現場.find(s => s.id === id) || (DB.他現場 || []).find(s => s.id === id) || (/^h:/.test(id) ? { id, 名前: id.slice(2), 期間: [] } : { id: "", 名前: "", 期間: [] });   // h:＝配置表だけにある現場
+const mine = () => DB.日報[DB.me] ||= {};
+const inKikan = (s, k) => s.期間.some(t => t.から && t.から <= k && (!t.まで || k <= t.まで));
+const isJou = (g, k = DB.day) => g.手 == null ? !!siteOf(g.現場).常 : g.手;
+const newG = (sh = "昼") => ({ id: Math.max(0, ...V.班.map(g => g.id)) + 1, ...G(V.班.length ? V.班[V.班.length - 1].現場 : lastSite(), "", sh, "", "", "", [], []), rid: KAKU.uid(), 人: [P(SELF, "", "", ...(sh === "夜" ? ["21:00", "5:00"] : [])), P(SELF, DB.me, "", ...(sh === "夜" ? ["21:00", "5:00"] : []))] });
+function lastSite() { const k = Object.keys(mine()).filter(x => x < DB.day).sort().pop(); return k ? mine()[k].班[0]?.現場 || "" : ""; }   // 前に書いた現場から始める
+/* 自分の日報が無い日に、ほかの人の日報に名前があれば、その分を出す（2027-01-01 利用者の指示。OneDrive の日報だけ。見るだけで、集計には足さない＝書いた人の分でもう数えている） */
+const 名日 = new WeakMap();
+function named() {
+  if (!DB.od) return {}; let C = 名日.get(DB.日報); if (!C) 名日.set(DB.日報, C = {}); if (C[DB.me]) return C[DB.me];
+  const o = {}, M = mine(), T = {}; Object.entries(DB.日報).forEach(([w, D]) => { if (w !== DB.me) Object.entries(D).forEach(([k, d]) => { if (!M[k] && d.下.some(r => r[0] === DB.me)) unpack(d).班.forEach(g => { if (g.人.some(p => p.名前 === DB.me)) (T[k] ||= []).push({ ...g, 書: w }); }); }); });
+  Object.entries(T).forEach(([k, L]) => { const 班 = [...new Set(L.map(g => g.現場))].flatMap(id => { const A = L.filter(g => g.現場 === id), B = A.filter(g => !g.影); return odMerge(B.length ? B : A); });   // 用紙のある現場は用紙のほうを出す
+    班.forEach((g, i) => { g.id = i + 1; }); o[k] = pack({ 天気: "", 班, 名: [...new Set(班.flatMap(書いた))] }); });
+  Object.entries(DB.配 || {}).forEach(([k, H]) => { if (M[k] || o[k]) return; const me = DB.me, L = H.場.filter(r => r.人.includes(me) || (r.担 === me && r.行)), 班 = [...new Set(L.map(r => r.id))].flatMap(id => 配班(id, k, L.filter(r => r.id === id), true));
+    H.他.filter(r => r.人.includes(me)).forEach(r => 班.push({ ...配G(r, r.全 ? r.人 : [me]), 札: "配置表" })); if (!班.length) return; 班.forEach((g, i) => { g.id = i + 1; }); o[k] = pack({ 天気: "", 班, 名: ["配置表"], 配: true }); });
+  return C[DB.me] = o;
+}
+/* 配置表（読むだけ）。担当の名前が黄色＝その現場に行った。黄色でない現場は、担当の現場として行った人と作業内容だけを出し、担当の名前は載せない（2027-01-01 利用者の決まり） */
+const 配G = (r, 人) => { const g = G(r.id, "", r.昼夜 || "昼", "", "", r.内容 || "", [], []); g.始 = g.終 = ""; g.人 = norm([...人.map(n => P(SELF, n, "", "", "")), ...(r.外 || []).map(([c, n]) => P(c, n ? n + "名" : "", "", "", ""))], g); return g; };
+function 配班(id, k, rows, 行) {   // 1つの現場の、その日に行った人と作業内容。日報があれば日報、無ければ配置表から
+  const me = DB.me, L = onSite(id, k), gs = L.length ? L.map(g => ({ ...g, 札: 書いた(g).join("、") + " の日報" })) : rows.map(r => ({ ...配G(r, r.人), 札: "配置表" }));
+  gs.forEach(g => { g.人 = norm(g.人.filter(p => p.名前 !== me), g); }); if (行 && gs.length) gs[0].人 = norm([P(SELF, me, "", gs[0].始, gs[0].終), ...gs[0].人], gs[0]); return gs;
+}
+function fold(v) {   // 同じ現場・同じ昼夜を用紙と工事日報の両方に書いた日は、用紙に無い文・人・機材だけを用紙に足して1つにする
+  const z = t => String(t || "").normalize("NFKC").replace(/\s/g, "");
+  v.班 = v.班.filter(g => { const o = g.添 && v.班.find(x => x.詳 && x.現場 === g.現場 && x.昼夜 === g.昼夜); if (!o) return true;
+    const T = z(o.予定 + o.報告); ["予定", "報告"].forEach(f => { const A = g[f].split("\n").filter(l => l.trim() && !T.includes(z(l))); if (A.length) o[f] = [o[f], ...A].filter(Boolean).join("\n"); });
+    g.人.forEach(p => { if (p.名前 && !o.人.some(q => q.会社 === p.会社 && (isNin(p.名前) ? q.名前 : q.名前 === p.名前))) o.人.push(p); }); o.人 = norm(o.人, o);
+    g.機.forEach(m => { if (m.名 && !o.機.some(q => z(q.名) === z(m.名))) o.機.push(m); }); return false; }); return v;
+}
+const 担日 = k => !!DB.配?.[k]?.場.some(r => r.担 === DB.me);
+function dayV(k) {   // 記入者別の1日分：自分の日報（無ければ、ほかの人の日報・配置表にある自分の行先）＋ 担当の現場
+  const M = mine()[k], N = !M && named()[k], v = M ? fold(unpack(M)) : N ? unpack(N) : { 天気: "", 班: [] }, at = new Set(v.班.map(g => g.現場)), L = (DB.配?.[k]?.場 || []).filter(r => r.担 === DB.me && !at.has(r.id));
+  [...new Set(L.map(r => r.id))].forEach(id => { const R = L.filter(r => r.id === id), 行 = R.some(r => r.行); v.班.push(...配班(id, k, R, 行).map(g => ({ ...g, 担: true }))); });
+  v.班.forEach((g, i) => { g.id = i + 1; }); return v;
+}
+function load() { if (!DB.ready) return; undo = []; redo = []; if (KAKU.can()) { V = KAKU.open(DB.day); if (!V.班.length) V.班.push(newG()); return; } V = dayV(DB.day); }   // OneDrive の日報が無い日は、何も書いていない用紙を出す
+const gEdit = g => !!(g.場所 || g.工種 || g.予定 || g.報告 || g.機.some(k => k.名) || g.人.some(p => (p.会社 && p.会社 !== SELF) || (p.名前 && p.名前 !== DB.me)));   // 書き始めた作業か（自分の名前だけなら、まだ）
+const gHas = g => !!(g.場所 || g.工種 || g.予定 || g.報告 || g.人.some(p => p.会社 || p.名前) || g.機.some(k => k.名));
+const vHas = () => !!(V.天気 || V.班.some(gEdit));
+function store() { if (DB.ready) OD.saveView(); }
+function save() { if (見()) return; KAKU.save(); if (vHas()) mine()[DB.day] = pack(V); else delete mine()[DB.day]; store(); }
+function mark() { if (見()) return; redo = []; undo.push(JSON.stringify(V)); if (undo.length > 60) undo.shift(); }
+const onSite = (id, k) => { const L = Object.entries(DB.日報).flatMap(([w, D]) => D[k] && D[k].班.some(g => g.現場 === id && !g.影) ? unpack(D[k]).班.filter(g => g.現場 === id && !g.影 && gHas(g)).map(g => ({ ...抜く(g), 書: w })) : []); return DB.od ? odMerge(L) : L; };   // その現場の、その日の全員の分
+const 抜く = g => { if (g.抜) g.人 = norm(g.人.filter(p => !g.抜.includes(p.名前)), g); return g; };
+const 書いた = g => g.書々 || [g.書];
+function odMerge(gs) {   // 同じ中身の作業が、一緒に行った全員のファイルに入っている → 1つにして、人は全員分を合わせる
+  const m = new Map(); gs.forEach(g => { const k = [g.昼夜, g.場所, g.予定, g.報告].map(x => String(x || "").normalize("NFKC").replace(/\s/g, "")).join("|"), o = m.get(k); if (!o) { m.set(k, { ...g, 書々: [g.書] }); return; }
+    o.書々.push(g.書); g.人.forEach(p => { if (!p.名前) return; const nin = isNin(p.名前), q = o.人.find(x => x.会社 === p.会社 && (nin ? isNin(x.名前) && x.工種 === p.工種 : x.名前 === p.名前)); if (!q) o.人.push(p); else if (nin && ninOf(p.名前) > ninOf(q.名前)) q.名前 = p.名前; });
+    g.機.forEach(p => { if (!o.機.some(x => x.名 === p.名 && x.規格 === p.規格 && x.所有 === p.所有)) o.機.push(p); }); });
+  return [...m.values()].map(g => ({ ...g, 人: norm(g.人, g) }));
+}
+function dayMap() {   // 日付のタブに印を付ける日。記入者別＝その人の日報、現場別＝その現場の全員の日報
+  if (DB.view !== "j") return DB.od ? { ...named(), ...mine() } : mine(); const o = {}; Object.values(DB.日報).forEach(D => Object.entries(D).forEach(([k, d]) => { const L = d.班.filter(g => (DB.zen || g.現場 === DB.sid) && !g.影); if (L.length) (o[k] ||= { 班: [] }).班.push(...L); })); return o;
+}
+function nearDay(to, quiet) {   // to＝-1 前の日報、1 次の日報、0 いちばん近い日報
+  const L = Object.keys(dayMap()).sort(), k = to > 0 ? L.find(x => x > DB.day) : L.filter(x => x < DB.day).pop() || (to ? "" : L[0]); if (!k) return toast(to > 0 ? "これより後の日報はありません" : "これより前の日報はありません");
+  DB.day = k; if (!quiet) toast(`日報のある ${jp(k)} を開きました`);
+}
+let toastT; function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 3200); }
+
+/* 人数と人工 */
+const pkey = (p, sh) => [p.会社, p.名前, sh].join("|");
+function heads(gs) {   // 同じ人は昼夜ごとに1人。人数だけの行は足す
+  const seen = new Set(), n = { 昼: 0, 夜: 0 };
+  gs.forEach(g => g.人.forEach(p => { if (!p.名前) return; if (!isNin(p.名前)) { const k = pkey(p, g.昼夜); if (seen.has(k)) return; seen.add(k); } n[g.昼夜] += ninOf(p.名前); }));
+  return n;
+}
+const headTxt = n => `${n.昼 + n.夜}名（昼${n.昼}・夜${n.夜}）`;
+const span = p => { const a = toMin(p.始), b = toMin(p.終); return a == null || b == null ? null : [a, b <= a ? b + 1440 : b]; };
+function hours(p, sh) {   // 働いた時間。昼は 12〜13 時の休みを引く。夜は 21〜5 の8時間をそのまま
+  const s = span(p); if (!s) return null;
+  const rest = sh === "昼" ? Math.max(0, Math.min(s[1], 780) - Math.max(s[0], 720)) : 0;
+  return (s[1] - s[0] - rest) / 60;
+}
+function pick(gs) {   // 同じ日・同じ現場の、全員の班から、二重に数えない行だけを取り出す。名前は1人1回（残業の多い人の書いた分）。会社の人数は、書いた人のうち多いほう
+  const m = new Map(), out = []; let two = 0;
+  gs.forEach(g => g.人.forEach((p, i) => { if (!p.名前) return; const k = g.昼夜 + "|" + p.会社, o = m.get(k) || new Map(), w = o.get(g.書) || { 名: new Map(), 無: [], 無計: 0 }, x = { g, p, i, n: ninOf(p.名前) };
+    if (isNin(p.名前)) { w.無.push(x); w.無計 += x.n; } else w.名.set(p.名前, [...(w.名.get(p.名前) || []), x]); o.set(g.書, w); m.set(k, o); }));
+  m.forEach(o => { const W = [...o.values()], N = new Set(W.flatMap(w => [...w.名.keys()])), z = L => L.reduce((a, x) => a + (Number(han(x.p.残)) || 0), 0);
+    N.forEach(n => out.push(...W.map(w => w.名.get(n)).filter(Boolean).reduce((a, b) => z(b) > z(a) ? b : a)));
+    const tot = w => w.名.size + w.無計, T = W.reduce((a, b) => tot(b) > tot(a) || (tot(b) === tot(a) && b.無計 > a.無計) ? b : a); let u = Math.max(0, tot(T) - N.size);
+    if (W.length > 1 && W.some(w => w.無計)) two++;
+    T.無.forEach(x => { const n = Math.min(u, x.n); u -= n; if (n) out.push({ ...x, n }); }); });
+  return { L: out, two };
+}
+function jouRows(gs, 手人工) {   // 渡した班を、人ごとに1行へ
+  const m = new Map();
+  pick(gs).L.forEach(({ g, p, i, n }) => {
+    const nin = isNin(p.名前), k = nin ? pkey(p, g.昼夜) + "|" + g.書 + g.id + "|" + i : pkey(p, g.昼夜), o = m.get(k) || { k, ...p, 名前: nin ? n + "名" : p.名前, 昼夜: g.昼夜, 時: 0, 時間: [], 残計: 0, 未: false };
+    const h = hours(p, g.昼夜); if (h == null) o.未 = true; else o.時 += h;
+    o.時間.push(`${p.始}〜${p.終}`); o.残計 += Number(han(p.残)) || 0; m.set(k, o); });
+  const co = [...new Set([...m.values()].map(o => o.会社))];
+  return [...m.values()].sort((a, b) => co.indexOf(a.会社) - co.indexOf(b.会社)).map(o => { const auto = o.未 ? 1 : Math.min(1, Math.max(0, o.時) / 8), n = ninOf(o.名前), 初 = auto * n, 手 = 手人工[o.k]; return { ...o, 初, 人工: 手 ?? 初, 手: 手 != null }; });
+}
+function clashes() {   // 同じ人が同じ昼夜の2つの作業で時間が重なっている
+  const seen = new Map(), out = [];
+  V.班.forEach((g, gi) => g.担 || g.人.forEach((p, pi) => { if (!p.名前 || isNin(p.名前)) return; const k = pkey(p, g.昼夜), L = seen.get(k) || [], b = span(p);
+    L.forEach(q => { const a = span(q.p); if (!a || !b || (a[0] < b[1] && b[0] < a[1])) out.push({ 名: p.名前, 前: q.gi, 後: gi, pa: q.pi, pb: pi }); });
+    L.push({ p, gi, pi }); seen.set(k, L); }));
+  return out;
+}
+
+/* 画面 */
+const WD = "日月火水木金土", ROW = 26, LINES = 37;   // 37＝元の Excel の書く行（3〜39行）
+const jp = k => { const d = new Date(k + "T00:00"); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`; };
+const wa = k => { const d = new Date(k + "T00:00"); return `令和${d.getFullYear() - 2018}年${d.getMonth() + 1}月${d.getDate()}日(${WD[d.getDay()]})`; };
+const KOU = ["世話役", "特殊運転手", "特殊作業員", "運転手", "作業員", "誘導員A", "誘導員B", "誘導員", "とび工", "溶接工"];
+const addDay = (k, n) => { const d = new Date(k + "T00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const blankK = () => K("", "", "", "");
+const findHito = n => Object.entries(MASTER).flatMap(([c, L]) => L.map(m => [c, ...m])).find(m => m[1].replace(/\s/g, "") === n.replace(/\s/g, ""));
+const inp = (d, v, c, label, more = "") => `<input ${d} data-c="${c}" value="${esc(v)}" autocomplete="off" aria-label="${label}" ${more}>`;
+const tmCell = (o, d, label, z) => `<div class="tm">${inp(d + "=始", o.始, "始", label + "の始まり", 'inputmode="numeric"')}～${inp(d + "=終", o.終, "終", label + "の終わり", 'inputmode="numeric"')}${z ? inp(d + "=残", o.残, "残", label + "の残業時間", 'class="z" inputmode="decimal" placeholder="残"') : ""}</div>`;
+/* 1行分の欄。r＝班の中の行。左：工種と班の時間 → 会社（人数）→ その下に作業員名 → 次の名前を書く空き行 …… → 次の会社を書く空き行。右：0行目から機材 */
+const desc = g => [{ t: "工" }, ...coms(g).flatMap(x => [{ t: "会", p: x.h }, ...x.n.map(p => ({ t: "名", p, h: x.h })), { t: "空", h: x.h }]), { t: "新" }];
+function leftCells(g, r, D = desc(g)) {
+  const d = D[r], same = p => p.始 === g.始 && p.終 === g.終 ? "same" : ""; if (!d) return ["", "", ""];
+  if (d.t === "工") return [inp("data-gf=工種", g.工種, "人", "工種", 'class="kou" lang="ja" placeholder="工種"'), tmCell(g, "data-gf", "作業時間"), ""];
+  const co = (v, n) => `${inp("data-ld=会", v, "人", "会社名", 'class="co" lang="ja" list="lCo" placeholder="会社名"')}<span class="nn">（${inp("data-ld=数", n || "", "数", (v || "会社") + "の人数", 'inputmode="numeric" placeholder="人数"')}）</span>`;
+  if (d.t === "新") return [`<div class="who new">${co("", "")}</div>`, "", ""];
+  if (d.t === "空") return [`<div class="who na">${inp("data-ld=名", "", "人", d.h.会社 + "の作業員名", 'lang="ja" placeholder="作業員名"')}</div>`, "", ""];
+  const p = d.p; if (d.t === "名") return [`<div class="who na">${inp("data-ld=名", p.名前, "人", "作業員名", 'lang="ja"')}<button data-who title="会社・職種を直す">${esc(p.工種 || (見() ? "" : "職種"))}</button></div>`, tmCell(p, "data-ld", p.名前, true), same(p)];
+  const x = comOf(g, p), un = ninOf(p.名前);
+  return [`<div class="who">${co(p.会社, x.計)}${un ? `<button data-who title="名前を書いていない ${un}名の職種を直す">${x.n.length ? `ほか${un}名 ` : ""}${esc(p.工種 || (見() ? "" : "職種"))}</button>` : ""}</div>`, un ? tmCell(p, "data-ld", `${p.会社}の${x.n.length ? "ほか" : ""}${un}名`, true) : "", un ? same(p) : ""];
+}
+function rightCells(g, r) {
+  if (r > g.機.length) return ["", "", "", "", ""]; const k = g.機[r] || blankK(), n = !g.機[r];
+  return [["名", "使用機材"], ["規格", "型式番号"], ["数", "台数"], ["リース", "リース№"], ["所有", "備考（リース会社等）"]].map(([f, t]) => n && f !== "名" ? "" : inp(`data-k="${r}" data-kf=${f}`, k[f], "機" + f, t, f === "数" ? 'inputmode="decimal"' : 'lang="ja"'));
+}
+const restRow = (g, r) => { const L = leftCells(g, r), R = rightCells(g, r); return `<td data-x="b">${L[0]}</td><td data-x="t" class="${L[2]}">${L[1]}</td>§<td class="gap"></td>${R.map((h, i) => `<td data-x="${i}" class="${i === 0 ? "l1" : i === 4 ? "r1" : i === 2 ? "n" : ""}">${h}</td>`).join("")}`; };
+const needRows = g => Math.max(4, desc(g).length, g.機.length + 1, (g.報告 || "").split("\n").length + 1 + 予行(g));
+const 予行 = g => Math.max(1, (g.予定 || "").split("\n").length);
+function render() {
+  if (!DB.ready) return; if (DB.view !== "f" && OD.old) { OD.直す(); load(); }
+  document.body.classList.toggle("od", 見());
+  const top = $("body").scrollTop, left = $("body").scrollLeft;
+  $("me").innerHTML = Object.keys(DB.日報).map(x => `<option value="${esc(x)}"${x === DB.me ? " selected" : ""}>${esc(x)}${DB.日報[x][DB.day] ? "　●" : ""}</option>`).join("");
+  if (!DB.現場.some(s => s.id === DB.sid)) DB.sid = (DB.現場.find(s => onSite(s.id, DB.day).length) || DB.現場[0]).id;
+  const at = new Set(Object.values(DB.日報).flatMap(D => D[DB.day] ? D[DB.day].班.map(g => g.現場) : []));
+  $("sid").innerHTML = DB.現場.map(s => `<option value="${esc(s.id)}"${s.id === DB.sid ? " selected" : ""}>${esc(s.名前)}${at.has(s.id) ? "　●" : ""}</option>`).join("");
+  document.querySelectorAll("[name=mi]").forEach(r => { r.checked = r.value === DB.view; }); $("lMe").hidden = DB.view !== "f"; $("lSid").hidden = DB.view !== "j";
+  document.querySelectorAll("header [data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === DB.view));
+  renderDays();
+  if (V?.本 && DB.view === "f") load(); 名札();
+  if (DB.view === "j") renderJ(); else if (DB.view === "s") renderS(); else renderF();
+  if (見()) { $("body").querySelectorAll("input,textarea").forEach(x => { x.readOnly = true; }); $("body").querySelectorAll("select").forEach(x => { x.disabled = true; }); }   // 見るだけ
+  $("body").scrollTop = top; $("body").scrollLeft = left;
+}
+const monthDays = ym => Array.from({ length: new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate() }, (_, i) => ym + "-" + pad(i + 1));
+const wdCls = k => ["sun", "", "", "", "", "", "sat"][new Date(k + "T00:00").getDay()];
+function renderDays() {   // 上＝年と月、下＝その月の日付のタブ（Excel のシートと同じ並び）
+  const D = dayMap(), y = +DB.day.slice(0, 4), ym = DB.day.slice(0, 7), at = $("tabs").scrollLeft;
+  $("months").innerHTML = `<button class="sub" data-year="-1" aria-label="前の年">◀</button><b>${y}年（令和${y - 2018}年）</b><button class="sub" data-year="1" aria-label="次の年">▶</button>` + Array.from({ length: 12 }, (_, i) => { const m = `${y}-${pad(i + 1)}`; return `<button class="m${Object.keys(D).some(k => k.startsWith(m)) ? " w" : ""}" data-mon="${m}" aria-pressed="${m === ym}">${i + 1}月</button>`; }).join("") + `<button class="sub" data-today>今日</button><span class="note">太字＝書いた月・日　下線（橙）＝常用</span>`;
+  $("tabs").innerHTML = monthDays(ym).map(k => { const d = D[k], j = d && d.班.some(g => isJou(g, k)); return `<button data-day="${k}" class="d ${wdCls(k)}${d ? (d.名 ? " na" : " w") : ""}${j ? " j" : ""}" aria-pressed="${k === DB.day}">${+k.slice(8)}日(${WD[new Date(k + "T00:00").getDay()]})</button>`; }).join("");
+  $("tabs").scrollLeft = at; const a = $("tabs").querySelector("[aria-pressed=true]"), T = $("tabs"); if (a && (a.offsetLeft < T.scrollLeft || a.offsetLeft + a.offsetWidth > T.scrollLeft + T.clientWidth)) T.scrollLeft = a.offsetLeft - T.clientWidth / 2;
+}
+function renderF() {
+  $("info").innerHTML = `<button class="sub" data-step="-1" title="Alt+PageUp">◀ 前の日</button><button class="sub" data-step="1" title="Alt+PageDown">次の日 ▶</button><b id="nin"></b><span class="right">${見() ? "" : `<button id="bYotei">予定を取り込む<span id="yotN"></span></button><button class="sub" id="bUndo">元に戻す</button>`}<button class="sub" id="bCopy">前の日報を写す</button><button class="sub" id="bPrint">この日を印刷</button><button class="sub" id="bPrintM">この月をまとめて印刷</button></span>`;
+  $("body").innerHTML = `<div id="warn"></div><table class="nis"><colgroup><col style="width:112px"><col style="width:8%"><col style="width:16%"><col style="width:142px"><col><col style="width:12px"><col style="width:12%"><col style="width:9%"><col style="width:44px"><col style="width:7%"><col style="width:12%"></colgroup>
+    <thead><tr class="ttl"><td class="tool"></td><td class="l1" colspan="2">${dayBtn(wa(DB.day))}</td><td><label style="display:flex;align-items:center">天候 ${inp("data-v=天気", V.天気, "v", "天候", 'lang="ja"')}</label></td><td class="r1"><label style="display:flex;align-items:center;justify-content:flex-end">記入者　<b>${esc(記入(V))}</b></label></td><td class="gap"></td><td class="l1" colspan="4"></td><td class="r1" style="text-align:right">${dayBtn(wa(DB.day))}</td></tr>
+    <tr class="col"><th class="tool"></th><th class="l1">施工箇所</th><th>工種・会社（人数）・作業員名</th><th>作業時間</th><th class="r1">作業内容</th><th class="gap"></th><th class="l1">使用機材</th><th>型式番号</th><th>台数</th><th>リース№</th><th class="r1">備考　リース会社等</th></tr></thead>
+    ${V.班.map(block).join("")}<tbody class="fill" id="fill"></tbody></table><div id="others"></div>`;
+  document.querySelectorAll("tbody.han").forEach(el => { keep(el); fit(el); }); filler(); derive();
+}
+/* 日報が無い日も用紙は空のまま出し（2027-01-01 利用者の指示）、上の帯で知らせる */
+const 記入 = v => v.配 ? "（配置表）" : !v.名 ? v.本 ? "" : DB.me : v.名[0] + (v.名.length > 1 ? ` ほか${v.名.length - 1}名` : "");   // 用紙の記入者。ほかの人の日報を出しているときは、書いた人
+const none = t => `<b class="nai0">${t}はありません</b>${DB.od ? `<button class="sub" data-near="-1">◀ 前の日報へ</button><button class="sub" data-near="1">次の日報へ ▶</button>` : ""}`;
+function block(g, gi) {
+  const n = needRows(g);
+  return `<tbody class="han${g.昼夜 === "夜" ? " yoru" : ""}" data-g="${gi}">${Array.from({ length: n }, (_, r) => { const [a, b] = restRow(g, r).split("§"); return `<tr data-r="${r}">${r ? "" : `<td class="tool" rowspan="${n}"><span class="no">作業${gi + 1}</span>${g.担 ? `<span class="kaki"><b>担当の現場</b><br>${esc(g.札)}</span>` : V.名 ? `<span class="kaki">${esc(g.札 || 書いた(g).join("、") + " の日報")}</span>` : ""}<span class="sw" role="group" aria-label="昼夜">${["昼", "夜"].map(v => `<button data-sh data-v="${v}" aria-pressed="${g.昼夜 === v}">${v}</button>`).join("")}</span><button class="jb" data-jou></button><button data-pick>名簿</button>${g.詳 || g.用紙 ? "" : `<button data-gdel title="この作業を消す">消す</button>`}<br><button data-up aria-label="上へ">↑</button><button data-dn aria-label="下へ">↓</button>${常札(g)}</td><td class="l1 big" rowspan="${n}"><select class="gen" data-gf="現場" aria-label="現場"${g.詳 || g.用紙 ? " disabled" : ""}><option value="">現場を選ぶ</option>${/^h:/.test(g.現場) ? `<option value="${esc(g.現場)}" selected>${esc(g.現場.slice(2))}</option>` : ""}${DB.現場.map(s => `<option value="${s.id}"${s.id === g.現場 ? " selected" : ""}>${esc(s.名前)}</option>`).join("")}${DB.他現場.length ? `<optgroup label="ほかの現場（現場一覧）">${DB.他現場.map(s => `<option value="${esc(s.id)}"${s.id === g.現場 ? " selected" : ""}>${esc(s.名前)}</option>`).join("")}</optgroup>` : ""}</select><textarea class="nai" data-gf="場所" lang="ja" placeholder="施工箇所" aria-label="施工箇所">${esc(g.場所)}</textarea></td>`}${a}${r ? "" : `<td class="r1 big" rowspan="${n}"><textarea class="yotei" data-gf="予定" lang="ja" style="--yl:${予行(g)}" placeholder="作業予定（印刷には出ません）" aria-label="作業予定"${g.部 ? " readonly" : ""}>${esc(g.予定)}</textarea>${変札(g, gi)}<textarea class="nai" style="--yl:${予行(g)}" data-gf="報告" lang="ja" placeholder="作業内容" aria-label="作業内容">${esc(g.報告)}</textarea></td>`}${b}</tr>`; }).join("")}</tbody>`;
+}
+function keep(el) {   // どの行が、だれ（どの会社）の行かを覚えておく
+  const g = V.班[+el.dataset.g]; el._d = desc(g); [...el.rows].forEach((tr, r) => { const L = leftCells(g, r, el._d); tr.querySelector('[data-x="b"]')._h = L[0]; tr.querySelector('[data-x="t"]')._h = L[1]; });
+}
+function redraw(el) {   // 会社・名前の行を並べ直す。変わった欄だけを作り直し、いま居る欄からは動かない
+  const g = V.班[+el.dataset.g], D = desc(g), a = document.activeElement, f = el.contains(a) && a.dataset.ld, o = f && el._d[+a.closest("tr").dataset.r]; rows(el, D.length);
+  [...el.rows].forEach((tr, r) => { const L = leftCells(g, r, D); ["b", "t"].forEach((x, i) => { const td = tr.querySelector(`[data-x="${x}"]`); if (td._h !== L[i]) { td.innerHTML = L[i]; td._h = L[i]; } else td.querySelectorAll("input").forEach(q => { if (q !== document.activeElement) q.value = q.getAttribute("value"); }); if (i) td.className = L[2]; }); });
+  el._d = D; if (!o) return;
+  const r = o.t === "新" && el._new ? D.findIndex(x => x.p === el._new) : D.findIndex(x => x.t === o.t && x.p === o.p && x.h === o.h), n = r >= 0 && el.rows[r].querySelector(`[data-ld=${f}]`); if (n && n !== document.activeElement) { n.focus(); n.select(); }
+}
+let wait = new Set(), held = false, gone = false;   // 並べ直しは、次の欄へ移り終わってから（ボタンを押している間は、離してから）
+function flush() { const L = [...wait]; wait.clear(); L.forEach(el => { if (el.isConnected) redraw(el); el._new = null; }); }
+function later(el) { wait.add(el); if (!held) setTimeout(flush); }
+addEventListener("pointerdown", () => { held = true; }, true);
+["pointerup", "pointercancel"].forEach(n => addEventListener(n, () => { held = false; if (wait.size) setTimeout(flush); }, true));
+function writeP(el, g, d, f, v) {   // 会社・人数・名前の欄。false＝何も変えなかった
+  const c = readC(v);
+  if (d.t === "新") { if (!v) return false; const hit = f === "会" && c.数 == null && findHito(v);
+    if (hit) { el._new = comFor(g, hit[0]); addName(g, el._new, hit[1]); return true; }
+    if (f === "数" && c.数 == null) { toast("人数は数字で入れてください"); return false; }
+    const old = coms(g).filter(x => x.h.会社 === c.会社); if (c.会社 && old.length && !(c.数 && c.工種 && old.every(x => x.h.工種 !== c.工種))) { toast(`${c.会社} は、この作業にもう書いてあります。その行で直してください`); return false; }
+    const h = P(c.会社, "", c.工種, g.始, g.終); g.人.push(h); if (c.数) setUn(g, h, c.数); el._new = h; return true; }
+  if (f === "数") { if (v && c.数 == null) { toast("人数は数字で入れてください"); return false; } return setTotal(g, d.p, c.数 || 0); }
+  if (f === "会") { const x = comOf(g, d.p); if (!v) { delCom(g, d.p); gone = true; if (x.計) toast("この会社の行を消しました（「元に戻す」で戻せます）"); return true; }
+    if (c.数 != null && !setTotal(g, d.p, c.数)) return false; if (c.会社) [x.h, ...x.n].forEach(p => { p.会社 = c.会社; }); if (c.工種) d.p.工種 = c.工種; return true; }
+  if (d.t === "名" && !v) { delName(g, d.p); gone = true; return true; }
+  if (!v) return false;
+  if (c.数 != null) { if (d.t === "名") delName(g, d.p); setUn(g, d.h, c.数); if (c.工種) d.h.工種 = c.工種; return true; }   // 名前の欄に「3名」と書いたら、名前なしの人数にする
+  v = v.normalize("NFKC").replace(/\s+/g, " "); if (d.t === "空") { addName(g, d.h, v); return true; }
+  const hit = findHito(v), ok = hit && hit[0] === d.p.会社; d.p.名前 = ok ? hit[1] : v; if (ok) d.p.工種 = hit[2]; return true;
+}
+function rows(el, n) {   // 班の行を n 行まで増やす
+  const g = V.班[+el.dataset.g]; let k = el.rows.length; if (k >= n) return;
+  for (; k < n; k++) { const tr = document.createElement("tr"); tr.dataset.r = k; tr.innerHTML = restRow(g, k).replace("§", ""); el.append(tr); }
+  el.querySelectorAll("[rowspan]").forEach(td => td.rowSpan = n); filler();
+}
+function fit(el) {   // 作業内容・施工箇所が長ければ行を足す
+  let n = 0; el.querySelectorAll("textarea").forEach(t => { const a = t.style.cssText; t.style.cssText = "bottom:auto;height:0"; n = Math.max(n, Math.ceil((t.scrollHeight - 2) / ROW) + (t.classList.contains("nai") ? (t.dataset.gf === "報告" ? 予行(V.班[+el.dataset.g]) : 1) : 0)); t.style.cssText = a; });
+  rows(el, n);
+}
+function filler() {   // 残りの行。押すと次の作業になる
+  const f = $("fill"); if (!f) return; const used = [...document.querySelectorAll("tbody.han")].reduce((a, e) => a + e.rows.length, 0), n = Math.max(2, LINES - used);
+  if (f.rows.length === n) return;
+  f.innerHTML = Array.from({ length: n }, (_, i) => `<tr><td class="tool">${i ? "" : `<button data-add="昼">＋昼</button><button data-add="夜">＋夜</button>`}</td><td class="l1"></td><td>${i ? "" : `<span class="hint">ここを押すと次の作業</span>`}</td><td></td><td class="r1"></td><td class="gap"></td><td class="l1"></td><td></td><td></td><td></td><td class="r1"></td></tr>`).join("");
+}
+function derive() {   // 打っている欄を作り直さずに、人数・印・注意だけを直す
+  if (DB.view !== "f") return;
+  const 本 = V.班.filter(g => !g.担), 担 = new Set(V.班.filter(g => g.担).map(g => g.現場)).size;
+  if (見() && DB.od && !本.length) $("nin").innerHTML = none("この日の日報"); else if (V.配) $("nin").innerHTML = `<b class="nai0">自分の日報はありません。配置表にある行先を出しています</b>`; else if (V.名) $("nin").innerHTML = `<b class="nai0">自分の日報はありません。${esc(V.名.join("、"))} さんの日報に名前があるので、その分を出しています</b>`; else $("nin").textContent = "この日 " + headTxt(heads(本));
+  if (担) $("nin").insertAdjacentHTML("beforeend", `<span class="tan">ほかに担当の現場 ${担}つ（下に出しています）</span>`);
+  document.querySelectorAll("tbody.han").forEach((el, i) => { const g = V.班[i], j = isJou(g), b = el.querySelector("[data-jou]");
+    el.classList.toggle("jou", j); b.textContent = j ? "常用 ✓" : "常用にする"; b.setAttribute("aria-pressed", j); b.title = g.手 == null ? "常用の期間に合わせています。押すとこの作業だけ変わります" : "手で決めた印です。期間を直しても変わりません"; });
+  if (V.名) { $("others").innerHTML = $("warn").innerHTML = ""; return; }
+  renderOthers(); 予定数();
+  if (!見()) document.querySelectorAll("tbody.han").forEach((el, i) => { const x = el.querySelector(".hen"), h = 変札(V.班[i], i); if (x) x.remove(); if (h) el.querySelector(".yotei")?.insertAdjacentHTML("afterend", h); });
+  $("warn").innerHTML = clashes().map(x => x.前 === x.後 ? `<p class="warn">${esc(x.名)} さんが、作業${x.後 + 1}に2回入っています</p>` : `<p class="warn">${esc(x.名)} さんの時間が「作業${x.前 + 1}」と「作業${x.後 + 1}」で重なっています${V.班[x.後].昼夜 === "昼" ? `<button data-split="${[x.前, x.pa, x.後, x.pb]}">午前と午後に分ける</button>` : ""}</p>`).join("");
+}
+function renderOthers() {   // 同じ日・同じ現場を、ほかの人が書いた分（見るだけ。直すのは書いた人の日報）
+  const ids = [...new Set(V.班.filter(g => !g.担).map(g => g.現場).filter(Boolean))], L = ids.map(id => [siteOf(id), onSite(id, DB.day).filter(g => !書いた(g).includes(DB.me))]).filter(x => x[1].length);
+  $("others").innerHTML = 取札() + 担札() + (L.length ? `<h3>同じ現場を、ほかの人が書いた分 <span class="note">自動で出ます。直すときは書いた人の日報で</span></h3>` + L.map(([s, gs]) => `<table class="oth"><tr><th colspan="6">${esc(s.名前)}</th></tr>${gs.map(g => `<tr><td class="w"><b>${esc(書いた(g).join("、"))}</b><br>${g.昼夜}　${esc(g.始)}～${esc(g.終)}</td><td>${esc(g.場所)}</td><td>${esc(g.工種)}</td><td class="n">${esc(g.報告 || g.予定)}</td><td>${esc(listP(g).map(x => x[0]).join("\n"))}</td><td>${esc(g.機.filter(m => m.名).map(m => [m.名, m.規格, +m.数 > 1 ? m.数 + "台" : ""].filter(Boolean).join(" ")).join("\n"))}</td></tr>`).join("")}</table>`).join("") : "");
+}
+function fillLists() { $("lCo").innerHTML = Object.keys(MASTER).map(c => `<option value="${esc(c)}">`).join(""); $("lKo").innerHTML = KOU.map(c => `<option value="${c}">`).join(""); }
+
+/* 印刷：元の Excel と同じ B5 縦・左右2ページ・37行。多い日は次の組へ続ける */
+const cv = document.createElement("canvas").getContext("2d"), MM = 96 / 25.4;
+const wid = (t, pt) => { cv.font = `${pt * 96 / 72}px "MS PGothic","Yu Gothic UI",Meiryo,sans-serif`; return cv.measureText(t).width; };
+function wrap(t, mm, pt) { const out = [], W = mm * MM; String(t || "").split("\n").forEach(l => { let c = ""; for (const x of l) { if (c && wid(c + x, pt) > W) { out.push(c); c = ""; } c += x; } out.push(c); }); return out; }
+const CW = [20, 38, 31, 73], CR = [44, 31, 12, 26, 49];   // 列の幅（mm。足すと 162）
+function pcell(t, mm, pt = 9, cls = "") { t = String(t ?? ""); const w = wid(t, pt), W = (mm - 2.6) * MM; return `<td class="${cls}"${w > W ? ` style="font-size:${Math.max(4, Math.floor(pt * W / w * 10) / 10)}pt"` : ""}>${esc(t)}</td>`; }
+function sheets(k, d) {
+  const v = unpack(d), R = [];
+  v.班.filter(gHas).forEach((g, gi) => { if (gi) R.push([]);
+    const A = [...wrap(siteOf(g.現場).名前, CW[0] - 3, 8), ...(g.場所 ? wrap(g.場所, CW[0] - 3, 8) : [])], F = wrap(g.報告, CW[3] - 3, 9), B = [[g.工種, `${g.始}～${g.終}`], ...listP(g).map(([s, p]) => [s, p ? `${p.始}～${p.終}${+han(p.残) ? " 残" + r2(+han(p.残)) + "H" : ""}` : ""])], M = g.機.filter(m => m.名);
+    if (isJou(g, k)) A.push("【常用】"); if (g.担) A.push("【担当の現場】");
+    for (let i = 0; i < Math.max(A.length, F.length, B.length, M.length); i++) R.push([A[i], B[i]?.[0], B[i]?.[1], F[i], M[i]]); });
+  const out = [];
+  for (let p = 0; p === 0 || p < R.length; p += LINES) { const L = Array.from({ length: LINES }, (_, i) => R[p + i] || []), more = R.length > LINES ? `（${p / LINES + 1}/${Math.ceil(R.length / LINES)}）` : "", tb = (w, h, f) => `<table><colgroup>${w.map(x => `<col style="width:${x}mm">`).join("")}</colgroup><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr>${L.map(r => `<tr>${f(r)}</tr>`).join("")}</table>`;
+    out.push(`<section class="pg"><div class="t"><b>${wa(k)}</b><span>天候　${esc(v.天気)}</span><span>${esc("記入者　" + 記入(v))}${more}</span></div>${tb(CW, ["施工箇所", "工種・会社・作業員名", "作業時間", "作業内容"], r => pcell(r[0], CW[0], 8) + pcell(r[1], CW[1]) + pcell(r[2], CW[2], 9, "c") + pcell(r[3], CW[3]))}</section>`,
+      `<section class="pg"><div class="t"><span></span><span>${wa(k)}${more}</span></div>${tb(CR, ["使用機材", "型式番号", "台数", "リース№", "備考　リース会社等"], r => { const m = r[4] || {}; return pcell(m.名, CR[0]) + pcell(m.規格, CR[1], 8) + pcell(m.数, CR[2], 9, "c") + pcell(m.リース, CR[3], 8) + pcell(m.所有, CR[4], 8); })}</section>`); }
+  return out.join("");
+}
+let MONTH = false;
+function buildPrint() {
+  if (MONTH && OD.old) { OD.直す(); }
+  const 本 = is本(); document.body.classList.toggle("pd", DB.view === "f" || 本); if (本) { $("print").innerHTML = sheets(DB.day, pack(honV(DB.day))); return 1; } if (DB.view !== "f") return 0;
+  const D = DB.od ? { ...named(), ...mine() } : mine(), days = MONTH ? monthDays(DB.day.slice(0, 7)).filter(k => D[k]) : [DB.day];
+  $("print").innerHTML = days.map(k => sheets(k, DB.od ? pack(!見() && k === DB.day ? { ...V, 班: V.班.filter(gEdit) } : dayV(k)) : D[k] || pack(V))).join(""); return days.length;
+}
+addEventListener("beforeprint", buildPrint);
+addEventListener("afterprint", () => { MONTH = false; });
+
+/* 月の集計・さがす */
+const MODE = { 人: ["作業員ごと", "会社", "名前"], 業者: ["業者ごと", "会社", "現場"], 現場: ["現場ごと", "現場", "会社"] };
+/* 誘導員（2027-01-01 利用者の決まり）：A（有資格者）と B、昼・夜・休日で単価が違うので分けて数える。誘導員の業者は、職種が書いてなくても全員を誘導員とする。公開する場所に会社名を書かないよう番号で持つ（番号の作り方は README） */
+const 番号 = v => { let x = 2166136261; for (const c of String(v || "").normalize("NFKC").replace(/\s/g, "")) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0; return x.toString(16); };
+const 誘業 = new Set(["9cd374fa", "1b35c971"]), is誘業 = c => !!c && (/警備/.test(c) || 誘業.has(番号(String(c).replace(/株式会社|有限会社|[(（][株有][)）]|[㈱㈲]/g, ""))));
+const 誘区 = k => { const m = String(k || "").normalize("NFKC").replace(/\s/g, "").match(/誘導員[^AB]*([AB])/i); return m ? m[1].toUpperCase() : ""; }, is誘 = e => /誘導員/.test(e.工種) || is誘業(e.co);
+const 祝表 = {};   // 祝日（常用日報の link.js と同じ計算）
+function 祝日(k) {
+  const y = +k.slice(0, 4); if (祝表[y]) return 祝表[y][k] || ""; const h = {}, dw = x => new Date(x + "T00:00").getDay(), add = (m, d, n) => { h[`${y}-${pad(m)}-${pad(d)}`] = n; }, mon = (m, n) => 1 + ((8 - new Date(y, m - 1, 1).getDay()) % 7) + (n - 1) * 7, eq = b => Math.floor(b + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4));
+  [[1, 1, "元日"], [1, mon(1, 2), "成人の日"], [2, 11, "建国記念の日"], [2, 23, "天皇誕生日"], [3, eq(20.8431), "春分の日"], [4, 29, "昭和の日"], [5, 3, "憲法記念日"], [5, 4, "みどりの日"], [5, 5, "こどもの日"], [7, mon(7, 3), "海の日"], [8, 11, "山の日"], [9, mon(9, 3), "敬老の日"], [9, eq(23.2488), "秋分の日"], [10, mon(10, 2), "スポーツの日"], [11, 3, "文化の日"], [11, 23, "勤労感謝の日"]].forEach(a => add(...a));
+  Object.keys(h).forEach(x => { const n = addDay(x, 2), m = addDay(x, 1); if (h[n] && !h[m] && dw(m) !== 0) h[m] = "国民の休日"; });
+  Object.keys(h).sort().forEach(x => { if (dw(x) !== 0) return; let n = addDay(x, 1); while (h[n]) n = addDay(n, 1); if (+n.slice(0, 4) === y) h[n] = "振替休日"; });
+  return (祝表[y] = h)[k] || "";
+}
+const is休 = k => new Date(k + "T00:00").getDay() === 0 || !!祝日(k);
+const 誘列 = [["昼", "昼", false], ["夜", "夜", false], ["休昼", "昼", true], ["休夜", "夜", true]].flatMap(([t, sh, h]) => [["A", "A"], ["B", "B"], ["不明", ""]].map(([u, r]) => [t + u, e => e.sh === sh && is休(e.k) === h && 誘区(e.工種) === r]));
+function 誘表(E) {   // 業者・現場・日ごとに1行。業者ごとの小計と合計
+  const z = x => x ? r2(x) : "", L = E.filter(is誘), m = new Map(), 残 = (X, sh) => z(X.filter(e => e.sh === sh).reduce((a, e) => a + e.z, 0));
+  const nums = X => [...誘列.map(([, f]) => z(cnt(X.filter(f)))), z(cnt(X)), z(cnt(X.filter(e => e.sh === "昼" && e.half))), 残(X, "昼"), 残(X, "夜"), z(cnt(X.filter(e => e.無印)))];
+  L.forEach(e => { const q = [e.会社, e.現場, e.k].join("|"); if (!m.has(q)) m.set(q, []); m.get(q).push(e); });
+  const R = [...m.values()].sort((a, b) => a[0].会社.localeCompare(b[0].会社, "ja") || a[0].現場.localeCompare(b[0].現場, "ja") || a[0].k.localeCompare(b[0].k)), T = [{ t: "見", v: ["業者", "現場", "日", ...誘列.map(x => x[0]), "計", "うち半日", "残業", "夜残業", "昼夜の印なし"] }];
+  R.forEach((X, i) => { const e = X[0], h = 祝日(e.k); T.push({ t: "行", v: [e.会社, e.現場, `${+e.k.slice(8)}日(${WD[new Date(e.k + "T00:00").getDay()]}${h ? "・祝" : ""})`, ...nums(X)] }); if (R[i + 1]?.[0].会社 !== e.会社) T.push({ t: "計", v: [e.会社, "小計", "", ...nums(L.filter(x => x.会社 === e.会社))] }); });
+  T.push({ t: "計", v: ["合計", "", "", ...nums(L)] }); return T;
+}
+const 休日行 = id => siteOf(id).名前 === "休み", 空文 = () => DB.fs && 休日行(DB.fs) ? "「休み」の日は、人数に数えません。" : "この月の日報はまだありません。";   // 「休み」は出た日に数えない（2027-01-01 利用者の指示。4つの集計とも）
+function entries(days = monthDays(DB.day.slice(0, 7))) {   // 全員の日報から。二重に数えないのは pick
+  const E = []; let two = 0;
+  days.forEach(k => { const S = new Map(); Object.entries(DB.日報).forEach(([w, D]) => { if (D[k]) unpack(D[k]).班.forEach(g => { if (!g.影 && (!DB.fs || g.現場 === DB.fs)) S.set(g.現場, [...(S.get(g.現場) || []), { ...抜く(g), 書: w }]); }); });
+    S.forEach((gs, id) => { if (休日行(id)) return; const r = pick(gs), m = new Map(); two += r.two; r.L.forEach(({ g, p, n }) => { const nin = isNin(p.名前), h = hours(p, g.昼夜), z = (Number(han(p.残)) || 0) * n, q = pkey(p, g.昼夜); if (!nin && m.has(q)) { m.get(q).z += z; return; }
+      const e = { k, sh: g.昼夜, sid: id, co: p.会社, 現場: siteOf(id).名前 || "（現場なし）", 会社: p.会社 || "（会社なし）", 工種: p.工種, 名: nin ? "" : p.名前, half: h != null && h <= 4, n, z, 無印: !!g.無印 }; E.push(e); if (!nin) m.set(q, e); }); }); });
+  return { E, two };
+}
+const cnt = L => { const s = new Set(); let n = 0; L.forEach(e => { if (!e.名) { n += e.n; return; } const k = [e.k, e.sh, e.会社, e.名].join("|"); if (!s.has(k)) { s.add(k); n++; } }); return n; };
+/* 集計表は、詳細日報と同じ Excel のように動く表（grid.js。中身は変えずに写したもの）。1行目が見出しなので、全部を選んで写せば見出しごと Excel に貼れる。
+   直した数字・名前は、書いた人の日報のほうへ書き戻す（集計だけの数字は持たない）。直したあとに数え直して、打った数にならなければ元へ戻して知らせる */
+const SG = {}, letter = i => (i > 25 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") + String.fromCharCode(65 + i % 26);
+let ST = [], YT = [], gKey = "", gRows = [];   // ST＝集計表の行、YT＝誘導員の表の行。gRows＝この画面で出ていた行（全部消しても、画面を移るまで行を残す）
+const sMode = () => MODE[DB.mode] ? DB.mode : "人";
+const labOf = e => { const mo = sMode(); return mo === "人" ? [e.会社, e.名 || `（人数だけ）${e.工種}`] : mo === "業者" ? [e.会社, e.現場] : [e.現場, e.会社]; };
+const cellTxt = L => { const a = cnt(L.filter(e => e.sh === "昼")), b = cnt(L.filter(e => e.sh === "夜")); return (a || "") + (b ? "夜" + b : ""); };
+function sumTable(X) {
+  const ym = DB.day.slice(0, 7), D = monthDays(ym), E = X.E, mo = sMode(), z = x => x ? r2(x) : "", m = new Map();
+  if (gKey !== (gKey = [ym, mo, DB.fs, DB.me].join("|"))) gRows = [];
+  E.forEach(e => { const l = labOf(e), k = l.join("|"); if (!m.has(k)) m.set(k, { l, L: [], co: e.co, 名: e.名, 工種: e.工種, sid: e.sid }); m.get(k).L.push(e); });
+  gRows.forEach(r => { const k = r.l.join("|"); if (!m.has(k)) m.set(k, { ...r, L: [] }); });
+  const R = [...m.values()].sort((a, b) => (b.l[0] === SELF) - (a.l[0] === SELF) || a.l[0].localeCompare(b.l[0], "ja") || a.l[1].localeCompare(b.l[1], "ja")); gRows = R;
+  const nums = L => [...D.map(k => cellTxt(L.filter(e => e.k === k))), z(cnt(L.filter(e => e.sh === "昼"))), z(cnt(L.filter(e => e.sh === "夜"))), z(L.reduce((a, e) => a + e.z, 0))];
+  ST = [{ t: "見", v: [MODE[mo][1], MODE[mo][2], ...D.map(k => String(+k.slice(8))), "昼", "夜", "残業"] }];
+  R.forEach((r, i) => { const G = R.filter(x => x.l[0] === r.l[0]), first = R[i - 1]?.l[0] !== r.l[0];
+    ST.push({ t: "行", r, first, v: [first ? r.l[0] : "", r.l[1], ...nums(r.L)] });
+    if (G.length > 1 && R[i + 1]?.l[0] !== r.l[0]) ST.push({ t: "計", v: ["", "小計", ...nums(G.flatMap(x => x.L))] }); });
+  ST.push({ t: "計", v: ["合計", "", ...nums(E)] }); return D;
+}
+/* どこを直せるか。直せない所は、理由を返す */
+function sumNo(r, c) {
+  const x = ST[r], mo = sMode(), n = ST[0].v.length; if (!x || x.t !== "行") return x && x.t === "見" ? "見出しは直せません" : "小計・合計は自動で出ます";
+  if (c >= n - 3) return "昼・夜・残業の合計は自動で出ます。残業は日報で直してください";
+  if (c >= 2) return "";
+  if ((mo === "業者" && c === 1) || (mo === "現場" && c === 0)) return "現場の名前は、ここでは直せません";
+  if (c === 0 && !x.first) return "会社の名前は、その会社のいちばん上の行で直してください（全部の行が変わります）";
+  if (mo === "人" && c === 1 && !x.r.名) return "名前の無い人数の行です。人の名前は日報で入れてください"; return "";
+}
+const readN = v => { const m = String(v).normalize("NFKC").replace(/[\s昼名人]/g, "").match(/^(\d*)(夜(\d*))?$/); return m && { 昼: +m[1] || 0, 夜: m[2] ? (m[3] === "" ? 1 : +m[3]) : 0 }; };
+const showN = n => (n.昼 || "") + (n.夜 ? "夜" + n.夜 : "");
+const putDay = (w, k, v) => { if (v.天気 || v.班.some(gHas)) DB.日報[w][k] = pack(v); else delete DB.日報[w][k]; };
+function setNin(r, k, sh, n) {   // 集計の1セル（昼か夜）を n にする。戻り値＝直せない理由
+  const mo = sMode(), per = mo === "人", sid = per ? DB.fs : r.sid, inS = g => g.昼夜 === sh && (per && !sid ? true : g.現場 === sid);
+  const A = Object.keys(DB.日報).filter(w => DB.日報[w][k]).map(w => { const v = unpack(DB.日報[w][k]); return { w, v, G: v.班.filter(inS) }; });
+  const same = p => p.会社 === r.co && (!per ? isHead(p) : r.名 ? p.名前 === r.名 : isNin(p.名前) && p.工種 === r.工種);
+  const F = A.flatMap(x => x.G.flatMap(g => g.人.filter(same).map(p => ({ x, g, p }))));
+  if (per && r.名 && n > 1) return `${r.名} さんは1人なので、1 か空にしてください`;
+  const drop = ({ g, p }) => { if (!per) return delCom(g, p); const h = isHead(p) ? p : coms(g).find(c => c.n.includes(p)).h; if (p === h) p.名前 = ""; else g.人.splice(g.人.indexOf(p), 1); if (!comOf(g, h).計) g.人.splice(g.人.indexOf(h), 1); };
+  if (!n) F.forEach(drop);
+  else if (F.length) { if (per && r.名) return "";
+    if (F.some((f, i) => F.findIndex(q => q.x === f.x) !== i)) return "この日は2つ以上の作業に分けて書いてあります。日報で直してください";
+    for (const { g, p } of F) { const k2 = comOf(g, p).n.length; if (!per && n < k2) return `名前が ${k2}人書いてあります。減らすときは「作業員ごと」で名前を消してください`; setUn(g, p, per ? n : n - k2); } }
+  else {   // まだ書いていない：入れる作業を1つに決められるときだけ入れる
+    const my = A.find(x => x.w === DB.me), all = A.flatMap(x => x.G.map(g => ({ x, g }))); let t = my && my.G.length ? (my.G.length === 1 ? { x: my, g: my.G[0] } : null) : all.length === 1 ? all[0] : all.length ? null : undefined;
+    if (t === null) return `この日は${sh}の作業が2つ以上あります。${sid ? "日報で" : "上の「現場」でしぼってから"}入れてください`;
+    if (!t) { const id = sid || (DB.現場.length === 1 ? DB.現場[0].id : ""); if (!id) return "この日はまだ作業がありません。上の「現場」でしぼってから入れてください";
+      const x = my || { w: DB.me, v: { 天気: "", 班: [] }, G: [] }, g = { id: Math.max(0, ...x.v.班.map(q => q.id)) + 1, ...G(id, "", sh, "", "", "", [], []) }; x.v.班.push(g); if (!my) A.push(x); t = { x, g }; }
+    const g = t.g; if (per && r.名) { const h = comFor(g, r.co); g.人.splice(g.人.indexOf(h) + comOf(g, h).n.length + 1, 0, P(r.co, r.名, r.工種, g.始, g.終)); }
+    else { const h = coms(g).find(c => c.h.会社 === r.co && !c.h.名前)?.h; if (h) { setUn(g, h, n); h.工種 = r.工種; } else g.人.push(P(r.co, n + "名", r.工種, g.始, g.終)); } }
+  A.forEach(x => putDay(x.w, k, x.v)); return "";
+}
+function rename(r, f, to) {   // この月（しぼっている現場）の、この会社・この人の名前をまとめて変える
+  const ym = DB.day.slice(0, 7), mo = sMode(), sid = mo === "現場" ? r.sid : DB.fs, hit = p => p.会社 === r.co && (f === "会社" || p.名前 === r.名);
+  Object.keys(DB.日報).forEach(w => Object.keys(DB.日報[w]).filter(k => k.startsWith(ym)).forEach(k => { const v = unpack(DB.日報[w][k]); let n = 0;
+    v.班.forEach(g => { if ((mo === "現場" || sid) && g.現場 !== sid) return; g.人.forEach(p => { if (hit(p)) { p[f] = to; n++; } }); }); if (n) DB.日報[w][k] = pack(v); }));
+  Object.entries(DB.手人工).forEach(([q, o]) => { const [s, k] = q.split("|"); if (!k.startsWith(ym) || ((mo === "現場" || sid) && s !== sid)) return;   // 手で直した人工も付いていく
+    Object.keys(o).forEach(x => { const a = x.split("|"); if (a[0] !== r.co || (f === "名前" && a[1] !== r.名)) return; a[f === "会社" ? 0 : 1] = to; const v = o[x]; delete o[x]; o[a.join("|")] = v; }); });
+}
+function sumApply(ch, o) {   // 表で直した・貼った・消した分
+  const D = monthDays(DB.day.slice(0, 7)), T = ST, before = JSON.stringify(DB); let ok = 0, ng = 0, why = ""; const no = m => { ng++; why ||= m; };
+  const J = ch.filter(x => T[x.r] && x.v !== T[x.r].v[x.c]).map(x => ({ ...x, row: T[x.r], m: sumNo(x.r, x.c) })); ch.filter(x => !T[x.r]).forEach(() => no("表の行が足りません"));
+  mark(); const u = undo.length;
+  J.filter(x => x.c < 2 || x.m).forEach(x => { if (x.m) return no(x.m); const r = x.row.r, f = sMode() === "人" && x.c === 1 ? "名前" : "会社", to = x.v.normalize("NFKC").replace(/\s+/g, " ").trim();
+    if (!to) return no("名前は空にできません"); if (/\|/.test(to) || isNin(to)) return no("その名前は使えません");
+    rename(r, f, to); const o = r.co, n = r.名, s = r.sid; T.forEach(q => { if (q.t === "行" && q.r.co === o && (f === "会社" ? sMode() !== "現場" || q.r.sid === s : q.r.名 === n)) { if (f === "会社") q.r.co = to; else q.r.名 = to; } }); gRows = []; ok++; });
+  J.filter(x => x.c >= 2 && !x.m).forEach(x => { const r = x.row.r, k = D[x.c - 2], want = readN(x.v); if (!want) return no("数字か「夜1」「2夜3」の形で入れてください");
+    const old = Object.fromEntries(Object.keys(DB.日報).map(w => [w, DB.日報[w][k]])), back = () => Object.keys(old).forEach(w => { if (old[w]) DB.日報[w][k] = old[w]; else delete DB.日報[w][k]; });
+    const now = () => { const L = entries([k]).E.filter(e => e.co === r.co && (sMode() === "人" ? e.名 === r.名 && (r.名 || e.工種 === r.工種) : e.sid === r.sid)); return { 昼: cnt(L.filter(e => e.sh === "昼")), 夜: cnt(L.filter(e => e.sh === "夜")) }; };
+    const n0 = now(); let m = ""; ["昼", "夜"].forEach(sh => { if (!m && want[sh] !== n0[sh]) m = setNin(r, k, sh, want[sh]); });
+    if (!m && showN(now()) !== showN(want)) m = "ほかの人の日報にも書いてあるので、ここでは直せません。日報で直してください";
+    if (m) { back(); no(`${+k.slice(8)}日：${m}`); } else ok++; });
+  const q = o?.grow && SG["sum" + D.length].g.selection();   // 切り取って貼ったとき、入れられない所があれば全部やめる（元だけ消えないように）
+  if (q && ng && ch.some(x => x.r < q.r0 || x.r > q.r1 || x.c < q.c0 || x.c > q.c1)) { undo.pop(); DB = JSON.parse(before); gRows = []; load(); render(); return toast(`移せないので、切り取りをやめました：${why}`); }
+  if (JSON.stringify(DB) === before && undo.length === u) undo.pop(); else { load(); store(); }
+  render(); if (ng) toast(`${ok ? ok + "か所を直しました。" : ""}直せない所が ${ng}か所：${why}`); else if (ok) toast(`${ok}か所を直しました（日報も変わっています）`);
+}
+function xlMenu(g, x, y, rw) {
+  document.querySelector(".ctx")?.remove(); const d = document.createElement("div"); d.className = "ctx noprint";
+  [["コピー", "Ctrl+C", () => doCopy(g(), "copy")], ...(rw ? [["切り取り", "Ctrl+X", () => doCopy(g(), "cut")], ["貼り付け", "Ctrl+V", () => g().menuPaste()], ["消去", "Delete", () => { const s = g().selection(), ch = []; for (let r = s.r0; r <= s.r1; r++) for (let c = s.c0; c <= s.c1; c++) if (!sumNo(r, c) && c > 1) ch.push({ r, c, v: "" }); sumApply(ch); }]] : []), ["表を全部コピー（見出しも）", "", () => copyAll(g())]].forEach(([t, k, f]) => { const b = document.createElement("div"); b.innerHTML = `<span>${t}</span><kbd>${k}</kbd>`; b.onmousedown = e => e.preventDefault(); b.onclick = () => { d.remove(); f(); }; d.append(b); });
+  document.body.append(d); d.style.left = Math.min(x, innerWidth - d.offsetWidth - 4) + "px"; d.style.top = Math.min(y, innerHeight - d.offsetHeight - 4) + "px";
+}
+document.addEventListener("pointerdown", e => { if (!e.target.closest(".ctx")) document.querySelector(".ctx")?.remove(); }, true);
+function copyAll(g) { const s = g.selection(); g.setSelection({ r: 1e6, c: 1e6, ar: 0, ac: 0 }); if (doCopy(g, "copy")) toast("表を全部コピーしました。Excel で貼り付けてください"); }
+function doCopy(g, how) { g.focus(); let ok = false; try { ok = document.execCommand(how); } catch { } if (!ok) toast(`コピーできませんでした。Ctrl+${how === "cut" ? "X" : "C"} を使ってください`); return ok; }
+function sheet(key, rows, cols, more) {   // 表は列の数ごとに1つだけ作り、使い回す
+  if (!SG[key]) { const host = document.createElement("div"); SG[key] = { host, g: null }; const o = SG[key];
+    o.g = createGrid({ host, cols: cols.map((c, i) => ({ letter: letter(i), ...c })), rows: () => rows().length, rowBase: 1, headRows: 1, rowHeadW: 30, head: () => "", get: (r, c) => rows()[r]?.v[c] ?? "", toast, redo: redoS, undo: () => $("bUndo").click(), print: () => print(),
+      menu: (x, y) => xlMenu(() => o.g, x, y, !!more.apply), onSelect: (n, v, s) => { const f = host.contains(document.activeElement), t = document.getElementById(more.stat); if (t) t.textContent = f ? s : ""; if (f) host.querySelector(".xlact")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, ...more }); }
+  return SG[key];
+}
+function redoS() { if (!redo.length) return toast("やり直すものはありません"); const at = [DB.me, DB.day, DB.view], q = redo; undo.push(JSON.stringify(DB)); gRows = []; DB = JSON.parse(q.pop()); [DB.me, DB.day, DB.view] = at; load(); store(); render(); toast("やり直しました"); }
+/* 現場の用紙がある日は用紙の人数で数えるが、用紙に載っていない「本人の日報にだけある人」と「短い記録にだけある誘導員の業者」が漏れる。出面（4行の集計）と誘導員の表では、それを足す */
+function 漏れ(E, days) {
+  const o = [], g会 = new Map(); Object.entries(DB.日報).forEach(([w, D]) => days.forEach(k => { if (!D[k]?.班.some(g => g.影)) return; unpack(D[k]).班.forEach(g => { if (!g.影 || (DB.fs && g.現場 !== DB.fs)) return;
+    const e = (p, n, 名) => { const h = hours(p, g.昼夜); return { k, sh: g.昼夜, sid: g.現場, co: p.会社, 現場: siteOf(g.現場).名前 || "（現場なし）", 会社: p.会社 || "（会社なし）", 工種: p.工種, 名, half: h != null && h <= 4, n, z: (Number(han(p.残)) || 0) * n, 無印: !!g.無印 }; };
+    const me = g.人.find(p => p.会社 === SELF && p.名前 === w); if (me && ![...E, ...o].some(x => x.k === k && x.sid === g.現場 && x.名 === w)) o.push(e(me, 1, w));
+    g.人.filter(p => is誘業(p.会社) && isNin(p.名前)).forEach(p => { if (E.some(x => x.k === k && x.sid === g.現場 && x.co === p.会社)) return; const q = [k, g.現場, g.昼夜, p.会社, p.工種].join("|"), n = ninOf(p.名前), x = g会.get(q); if (!x || x.n < n) g会.set(q, e(p, n, "")); }); }); }));
+  return [...o, ...g会.values()];
+}
+/* 作業員1人につき 昼・昼残・夜・夜残 の4行（2027-01-01 利用者の指示）。昼・夜＝出た日を1、昼残・夜残＝残業の時間。名前のある人だけ。同じ日に2つの現場へ出ても1 */
+const 四 = [["昼", "昼", 0], ["昼残", "昼", 1], ["夜", "夜", 0], ["夜残", "夜", 1]];
+function 四表(E, D) {
+  const z = x => x ? r2(x) : "", L = E.filter(e => e.名 && !休日行(e.sid)), key = e => e.会社 + "|" + e.名, m = new Map(), 値 = (X, sh, 残) => { const Y = X.filter(e => e.sh === sh); return 残 ? Y.reduce((a, e) => a + e.z, 0) : cnt(Y); };
+  L.forEach(e => { if (!m.has(key(e))) m.set(key(e), []); m.get(key(e)).push(e); });
+  const R = [...m.values()].sort((a, b) => (b[0].会社 === SELF) - (a[0].会社 === SELF) || a[0].会社.localeCompare(b[0].会社, "ja") || a[0].名.localeCompare(b[0].名, "ja")), T = [{ t: "見", v: ["会社", "名前", "区分", ...D.map(k => String(+k.slice(8))), "計"] }];
+  const put = (t, a, b, X) => 四.forEach(([n, sh, 残], i) => T.push({ t, 夜: i > 1, v: [i ? "" : a, i ? "" : b, n, ...D.map(k => z(値(X.filter(e => e.k === k), sh, 残))), z(値(X, sh, 残))] }));
+  R.forEach((X, i) => { const c = X[0].会社; put("行", c, X[0].名, X); if (R[i + 1]?.[0].会社 !== c && R.filter(x => x[0].会社 === c).length > 1) put("計", c, "小計", L.filter(e => e.会社 === c)); });
+  if (R.length) put("計", "合計", "", L); return T;
+}
+function 残文(D) {   // 作業内容に「残業」と書いてある所。だれの何時間かは決めつけず、表には入れない
+  const o = new Map(); Object.entries(DB.日報).forEach(([w, X]) => D.forEach(k => { if (X[k]) unpack(X[k]).班.forEach(g => { if (g.影 || (DB.fs && g.現場 !== DB.fs)) return; (g.予定 + "\n" + g.報告).split("\n").filter(t => /残業/.test(t)).forEach(t => { o.set([k, w, g.現場, t.trim()].join("|"), { k, w, sh: g.昼夜, s: siteOf(g.現場).名前, t: t.trim() }); }); }); })); return [...o.values()].sort((a, b) => a.k.localeCompare(b.k));
+}
+const 集帯 = ym => `<span class="big">${+ym.slice(5)}月の集計</span><span class="seg" role="group" aria-label="まとめ方">${[...Object.entries(MODE).map(([k, v]) => [k, v[0]]), ["四", "昼・昼残・夜・夜残"]].map(([k, t]) => `<button data-mode="${k}" aria-pressed="${k === (DB.mode === "四" ? "四" : sMode())}">${t}</button>`).join("")}</span><label>現場 <select id="fs"><option value="">全部の現場</option>${DB.現場.map(s => `<option value="${s.id}"${s.id === DB.fs ? " selected" : ""}>${esc(s.名前)}</option>`).join("")}</select></label><label>さがす <input id="q" type="search" lang="ja" autocomplete="off" placeholder="名前・機材・作業内容など" value="${esc(DB.q || "")}" style="width:220px"></label><button class="sub" id="bPrint">印刷</button>`;
+let QT = [];
+function render四() {
+  const ym = DB.day.slice(0, 7), D = monthDays(ym), left = $("yonP")?.scrollLeft || 0, W = 残文(D), E = entries().E; QT = 四表([...E, ...漏れ(E, D)], D); $("info").innerHTML = 集帯(ym);
+  $("body").innerHTML = `<div class="paper wide noprint" id="hits" hidden></div><div class="paper wide sm" id="yonP"><h3>作業員の 昼・昼残・夜・夜残（${DB.fs ? esc(siteOf(DB.fs).名前) : "全部の現場"}　${+ym.slice(0, 4)}年${+ym.slice(5)}月）${QT.length > 1 ? `<button class="sub noprint" data-all="yon">表を全部コピー</button><span class="note noprint" id="yonStat"></span>` : ""}</h3>${QT.length > 1 ? `<div id="yonT"></div><p class="note">昼・夜＝出た日を1と数えます（同じ日に2つの現場へ出ても1）。昼残・夜残＝日報の「残」の欄に書いた時間。名前のある人だけです。「休み」は数えません。現場の用紙に名前が無くても、本人の日報にあれば数えます。</p>` : `<p>${空文()}</p>`}${W.length ? `<p class="note"><b>作業内容に「残業」と書いてある所（この表には入っていません）</b><br>${W.map(x => `${+x.k.slice(8)}日 ${x.sh}　${esc(x.s)}　${esc(x.w)}：${esc(x.t)}`).join("<br>")}</p>` : ""}</div>`;
+  if (QT.length > 1) { const y = sheet("yon" + D.length, () => QT, [{ w: 90, ro: true }, { w: 110, ro: true }, { w: 44, cls: "c", ro: true }, ...D.map(() => ({ w: 27, cls: "c", ro: true })), { w: 44, cls: "r", ro: true }], { stat: "yonStat", apply: null, deco: (r, c) => ({ cls: [{ 見: "hd", 計: "st" }[QT[r]?.t], QT[r]?.夜 && QT[r].t === "行" ? "yr" : "", r === 0 && c > 2 && c < QT[0].v.length - 1 ? wdCls(D[c - 3]) : ""].filter(Boolean).join(" ") }) }); $("yonT").append(y.host); y.g.render(); $("yonP").scrollLeft = left; document.querySelector("[data-all]").onclick = () => copyAll(y.g); }
+  search();
+}
+function renderS() {
+  if (DB.mode === "四") return render四();
+  const ym = DB.day.slice(0, 7), X = entries(), E = X.E, mo = sMode(), z = x => x ? r2(x) : "", D = sumTable(X), left = $("sumP")?.scrollLeft || 0, on = Object.values(SG).find(o => o.host.contains(document.activeElement));
+  YT = 誘表([...E, ...漏れ(E, D)]); const yk = YT.length > 2;
+  $("info").innerHTML = 集帯(ym);
+  $("body").innerHTML = `<div class="paper wide noprint" id="hits" hidden></div><div class="paper wide sm" id="sumP"><h3>${MODE[mo][0]}の人数（${DB.fs ? esc(siteOf(DB.fs).名前) : "全部の現場"}　${+ym.slice(0, 4)}年${+ym.slice(5)}月）${E.length ? `<button class="sub noprint" data-all="sum">表を全部コピー</button><span class="note noprint" id="sumStat"></span>` : ""}</h3>${ST.length > 2 ? `<div id="sumT"></div><p class="note">全員の日報から集めています。数字＝昼の人数、「夜」の付いた数字＝夜の人数。同じ人が同じ日に2つの現場に出たときは、現場ごとには1人ずつ、小計・合計では1人と数えます。「休み」は数えません。<span class="noprint noOd"><br>Excel と同じように、セルを選んで打つ・消す・コピー・貼り付けができます。直すと、書いた人の日報も変わります（Ctrl+Z で戻せます）。会社や人の名前を直すと、この月の分が全部変わります。</span>${X.two ? `<br><b>同じ現場・同じ会社を2人以上が書いた所が ${X.two}か所あり、会社の人数は多いほうで数えています。</b>` : ""}</p>` : `<p>${空文()}</p>`}</div>
+    <div class="paper wide sm" id="yuP"><h3>誘導員の人数（${DB.fs ? esc(siteOf(DB.fs).名前) : "全部の現場"}　${+ym.slice(0, 4)}年${+ym.slice(5)}月）${yk ? `<button class="sub noprint" data-all="yu">表を全部コピー</button><span class="note noprint" id="yuStat"></span>` : ""}</h3>${yk ? `<div id="yuT"></div><p class="note">誘導員の業者の人と、職種が「誘導員」の人を数えます。A＝有資格者。不明＝日報に A・B が書いていない人数。休＝日曜と祝日（土曜は平日に入れています）。昼夜の印なし＝日報に昼・夜の印が無く、昼として数えた人数。うち半日＝昼で4時間以下。</p>` : `<p>この月に誘導員はいません。</p>`}</div>`;
+  const deco = rows => (r, c) => ({ cls: ({ 見: "hd", 計: "st" }[rows()[r]?.t] || "") });
+  let s = null, y = null;
+  if (ST.length > 2) { s = sheet((DB.od ? "od" : "sum") + D.length, () => ST, [{ w: 100 }, { w: 140 }, ...D.map(() => ({ w: 27, cls: "c" })), { w: 40, cls: "r" }, { w: 40, cls: "r" }, { w: 44, cls: "r" }], { stat: "sumStat", apply: DB.od ? null : sumApply, normalize: (c, v) => c < 2 ? v.trim() : readN(v) ? String(showN(readN(v))) : v.trim(), bad: (c, raw, v) => c >= 2 && !readN(v) ? "数字か「夜1」「2夜3」の形で入れてください" : "",
+      pick: () => { const q = Object.values(SG).find(o => o.host.contains(document.activeElement)).g.selection(), m = sumNo(q.r, q.c); if (m) toast(m); return !!m; },
+      deco: (r, c) => ({ cls: (deco(() => ST)(r, c).cls + (r === 0 && c >= 2 && c < ST[0].v.length - 3 ? " " + wdCls(DB.day.slice(0, 7) + "-" + pad(c - 1)) : "")).trim() }) }); $("sumT").append(s.host); s.g.render(); $("sumP").scrollLeft = left; }
+  if (yk) { y = sheet("yu", () => YT, [{ w: 110, ro: true }, { w: 140, ro: true }, { w: 84, ro: true }, ...YT[0].v.slice(3).map((t, i) => ({ w: [...Array(12).fill(0).map((_, j) => j % 3 === 2 ? j > 5 ? 62 : 50 : 40), 40, 64, 44, 56, 92][i], cls: "r", ro: true }))], { stat: "yuStat", deco: deco(() => YT), apply: null }); $("yuT").append(y.host); y.g.render(); }
+  document.querySelectorAll("[data-all]").forEach(b => { b.onclick = () => copyAll((b.dataset.all === "sum" ? s : y).g); });
+  if (on && on.host.isConnected) on.g.focus();
+  search();
+}
+function search() {
+  const q = (DB.q || "").normalize("NFKC").replace(/\s/g, "").toLowerCase(), h = $("hits"); if (!h) return; h.hidden = !q; if (!q) return;
+  const L = []; Object.entries(DB.日報).forEach(([w, D]) => Object.keys(D).forEach(k => unpack(D[k]).班.forEach((g, i) => { if (DB.fs && g.現場 !== DB.fs) return; const f = [siteOf(g.現場).名前, g.場所, g.工種, g.予定, g.報告, ...g.人.map(p => [p.会社, p.名前, p.工種].filter(Boolean).join(" ")), ...g.機.map(m => [m.名, m.規格, m.リース, m.所有].filter(Boolean).join(" "))].filter(x => x && x.normalize("NFKC").replace(/\s/g, "").toLowerCase().includes(q)); if (f.length) L.push([w, k, i, f, g]); })));
+  L.sort((a, b) => b[1].localeCompare(a[1])); h.innerHTML = `<h3>見つかった所 ${L.length}件（全部の月・全員の日報から）</h3>` + L.map(([w, k, i, f, g]) => `<button class="hit" data-jump="${k}" data-w="${esc(w)}"><b>${jp(k)}</b>　${esc(w)}　${esc(siteOf(g.現場).名前)}：${esc(f.join(" ／ "))}</button>`).join("");
+}
+const jKey = () => DB.sid + "|" + DB.day;
+/* 現場の日報＝常用日報（詳細日報）の「作業日報」と同じ用紙。A4 横・16列・作業5段・作業員と機材16行・燃料と ETC 3行。多い日は（1／2）と次のページへ。
+   左の「作業予定」＝施工箇所・工種・作業予定、「完了報告」＝作業内容。材料・燃料・ETC は普通の日報に欄が無いので空けておく */
+const JP = { up: 5, dn: 16, car: 3 }, sq = (v, cs = 1) => {   // はみ出る字は横に縮める（常用日報と同じ見積もり。1列 17.86mm）
+  v = String(v ?? ""); if (!v) return ""; const room = roomOf(cs), est = estOf(v); return est <= room ? esc(v) : `<span class="sq" style="width:${est.toFixed(1)}mm;margin-right:${(room - est).toFixed(1)}mm;transform:scaleX(${(room / est).toFixed(3)})">${esc(v)}</span>`; };
+const roomOf = cs => cs * 17.86 - (cs >= 2 ? 8.7 : 0) - 2.5, estOf = v => [...v].reduce((a, c) => a + (c.charCodeAt(0) > 0xff ? 3.53 : 1.95), 0);
+const abbrOf = o => !o ? "" : `（${o === SELF ? "ハ" : o.charAt(0)}）`;
+function upRows(gs) {   // 作業ごとに、左＝どこで何を・予定、右＝作業内容。5段に入らないときは、短い行を1行につなぐ
+  const one = g => ({ L: [[g.昼夜 === "夜" ? "【夜】" : "", [g.場所.replace(/\s*\n\s*/g, " "), g.工種].filter(Boolean).join("　")].join(""), ...String(g.予定 || "").split("\n")].filter(x => x.trim()), R: String(g.報告 || "").split("\n").filter(x => x.trim()) });
+  const join = R => R.reduce((o, x) => { const p = o[o.length - 1]; if (p && estOf(p + "、" + x) <= roomOf(5) * 1.35) o[o.length - 1] = p + "、" + x; else o.push(x); return o; }, []);
+  const out = G => G.flatMap(({ L, R }) => Array.from({ length: Math.max(L.length, R.length) }, (_, i) => [L[i] || "", R[i] || ""])); const G = gs.map(one), r = out(G);
+  return r.length > JP.up ? out(G.map(x => ({ L: x.L, R: join(x.R) }))) : r;
+}
+function manRows(gs) {   // 作業員。二重に数えないのは pick。会社ごとに並べる
+  const seen = new Set(), L = pick(gs).L.filter(({ p, g }) => { if (isNin(p.名前)) return true; const k = [pkey(p, g.昼夜), p.始, p.終].join("|"); return !seen.has(k) && seen.add(k); }), co = [...new Set(L.map(x => x.p.会社))]; return L.sort((a, b) => co.indexOf(a.p.会社) - co.indexOf(b.p.会社) || (a.g.昼夜 === "夜") - (b.g.昼夜 === "夜")).map(({ p, n }) => [isNin(p.名前) ? `${p.会社} ${n}名`.trim() : p.名前, p.始, p.終, p.工種, p.残]);
+}
+function macRows(gs) {   // 使用機材。同じ物を2つの作業（2人）が書いたときは、多いほうを1回だけ
+  const m = new Map(); gs.forEach(g => { const o = new Map(); g.機.filter(k => k.名).forEach(k => { const q = [k.名, k.規格, k.所有, k.リース].join("|"), n = Number(han(k.数)), x = o.get(q); if (x && x.n && n) { x.n += n; x.数 = r2(x.n); } else if (!x) o.set(q, { ...k, n }); }); o.forEach((k, q) => { const x = m.get(q); if (!x || (k.n || 0) > (x.n || 0)) m.set(q, k); }); });
+  return [...m.values()].map(k => [abbrOf(k.所有) + k.名, k.規格, k.数]);
+}
+function sumBox(R) {   // 右上の集計。会社ごと／工種ごとを切り替える
+  const co = DB.jsum !== "工種", m = new Map(); R.forEach(r => { const k = co ? r.会社 || "（会社なし）" : r.工種 || "（工種なし）", x = m.get(k) || { 昼: 0, 夜: 0 }; x[r.昼夜] += ninOf(r.名前); m.set(k, x); });
+  const L = [...m], yo = L.some(x => x[1].夜), t = L.reduce((a, [, x]) => ({ 昼: a.昼 + x.昼, 夜: a.夜 + x.夜 }), { 昼: 0, 夜: 0 }), tr = (k, x) => `<tr><td>${esc(k)}</td>${yo ? `<td class="r">${x.昼 || ""}</td><td class="r">${x.夜 || ""}</td>` : ""}<td class="r">${x.昼 + x.夜}名</td></tr>`;
+  return L.length ? `<table class="ksum" style="zoom:${Math.min(1, 7 / (L.length + 2)).toFixed(2)}"><tr><th>${co ? "会社" : "工種"}</th>${yo ? "<th>昼</th><th>夜</th>" : ""}<th>人員</th></tr>${L.map(x => tr(...x)).join("")}${tr("計", t)}</table>` : "";
+}
+function joyoHTML(gs, R, 天) {
+  const U = upRows(gs), M = manRows(gs), K = macRows(gs), Z = gs.flatMap(g => g.材 || []), C = gs.flatMap(g => g.車 || []), en = v => v !== "" && v != null && !isNaN(Number(v)) ? Number(v).toLocaleString("ja-JP") : v, n = Math.max(1, Math.ceil(U.length / JP.up), Math.ceil(Math.max(M.length, K.length, Z.length) / JP.dn), Math.ceil(C.length / JP.car)), s = siteOf(DB.sid), h = [], d = new Date(DB.day + "T00:00");
+  const sp = (cs, rs) => (cs > 1 ? ` colspan="${cs}"` : "") + (rs > 1 ? ` rowspan="${rs}"` : ""), c = (v, cs = 1, rs = 1, cls = "") => `<td${cls ? ` class="${cls}"` : ""}${sp(cs, rs)}>${sq(v, cs)}</td>`, 気 = (DB.気温 || {})[jKey()] ?? "";
+  for (let p = 0; p < n; p++) {
+    h.push(`<div class="jn"><table class="pt"><colgroup>${Array.from({ length: 16 }, (_, i) => `<col style="width:${i === 12 ? 9.2 : 17.86}mm">`).join("")}</colgroup><tr><td class="t" colspan="16">作　業　日　報${n > 1 ? `（${p + 1}／${n}）` : ""}</td></tr><tr class="b"><td class="nb" colspan="16"></td></tr>
+      <tr class="a">${c("元請業者")}<td colspan="3"><input data-gx="元請" value="${esc(s.元請 || "")}" lang="ja" autocomplete="off" aria-label="元請業者"></td>${c("日　　付", 2)}<td colspan="2">${dayBtn(`${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`)}</td>${c(WD[d.getDay()])}${c("天気")}${c("気温")}${c("記入者", 1, 2)}${c([...new Set(gs.flatMap(書いた))].join("、"), 4, 2)}</tr>
+      <tr class="a">${c("現場名")}${c(s.正式 && s.正式 !== s.名前 ? `${s.正式}（${s.名前}）` : s.名前, 8)}${c(天)}<td><input data-gx="気温" value="${esc(気)}" inputmode="decimal" autocomplete="off" aria-label="気温" class="ki">℃</td></tr>
+      <tr class="a2">${c("作　業　予　定", 6)}${c("完　了　報　告", 5)}<td colspan="5">${DB.jsum === "工種" ? "工種別の集計" : "外注別の集計"}<span class="seg noprint" role="group" aria-label="集計の分け方">${[["会社", "外注別"], ["工種", "工種別"]].map(([v, t]) => `<button data-jsum="${v}" aria-pressed="${(DB.jsum || "会社") === v}">${t}</button>`).join("")}</span></td></tr>`);
+    for (let i = 0; i < JP.up; i++) { const u = U[p * JP.up + i] || []; h.push(`<tr class="a2">${c(u[0], 6, 1, "wk")}${c(u[1], 5, 1, "wk")}${i ? "" : `<td class="ks" colspan="5" rowspan="${JP.up}">${sumBox(R)}</td>`}</tr>`); }
+    h.push(`<tr class="b2">${c("作業員名", 2)}${["始業時間", "終業時間", "工種", "残業時間"].map(x => c(x)).join("")}${c("使用機材", 2)}${c("規格・形式")}${c("数量")}${c("材料名", 3)}${c("数量")}${c("実費", 2)}</tr>`);
+    for (let i = 0; i < JP.dn; i++) { const m = M[p * JP.dn + i] || [], k = K[p * JP.dn + i] || [], z = Z[p * JP.dn + i] || []; h.push(`<tr class="a">${c(m[0], 2)}${c(m[1])}${c(m[2])}${c(m[3])}${c(m[4], 1, 1, "ot")}${c(k[0], 2)}${c(k[1])}${c(k[2])}${c(z[0], 3)}${c(z[1])}${c(en(z[2]), 2)}</tr>`); }
+    h.push(`<tr class="b2">${c("会社名", 2)}${c("名前", 2)}${c("車両名", 2)}${c("所有者", 2)}${c("車番")}${c("燃料(L)")}${c("ETC 使用区間", 3)}${c("ETC 金額")}${c("メモ", 2)}</tr>` + Array.from({ length: JP.car }, (_, i) => { const r = C[p * JP.car + i] || []; return `<tr class="a">${[[r[5], 2], [r[6], 2], [r[7], 2], [r[10], 2], [r[8], 1], [r[3], 1], [r[2], 3], [en(r[11]), 1], [r[9], 2]].map(([v, w]) => c(v, w)).join("")}</tr>`; }).join("") + `</table></div>`);
+  }
+  return h.join("");
+}
+/* その日の全部の現場（2027-01-01 利用者の依頼）。1現場1行の表と、1現場1かたまりの形を切り替える。人数の数え方は現場別の用紙と同じ（pick）。日報が無い現場は配置表から */
+const 事務 = n => /^(本社|機材センター|休み|（現場なし）)$/.test(n);
+function 姓(n) { const s = String(n).trim().split(/\s+/), all = 姓.all && 姓.src === DB.日報 ? 姓.all : (姓.src = DB.日報, 姓.all = [...new Set([...Object.keys(DB.日報), ...Object.values(DB.日報).flatMap(D => Object.values(D).flatMap(d => d.下.filter(r => r[12] === SELF).map(r => r[0])))])].filter(x => /\s/.test(x)).map(x => x.trim().split(/\s+/))); if (s.length < 2) return n;
+  const L = all.filter(x => x[0] === s[0] && x[1] !== s[1]); if (!L.length) return s[0]; let i = 1; while (i < s[1].length && L.some(x => x[1].slice(0, i) === s[1].slice(0, i))) i++; return s[0] + s[1].slice(0, i); }   // 名字だけ。同じ名字の人がいれば名前の頭も付ける
+function zenRows(k) {
+  const H = DB.配?.[k], ids = new Set(), 出 = new Set(), out = [], 他 = new Map(); Object.values(DB.日報).forEach(D => D[k]?.班.forEach(g => { if (!g.影) ids.add(g.現場); })); (H?.場 || []).forEach(r => { if (r.人.length || r.外.length || r.行) ids.add(r.id); });
+  const z = t => String(t || "").normalize("NFKC").replace(/\s/g, "");
+  ids.forEach(id => { const 名 = siteOf(id).名前, L = onSite(id, k), P0 = (H?.場 || []).filter(r => r.id === id), 担 = [...new Set(P0.map(r => r.担).filter(Boolean))], src = L.length ? L : P0.filter(r => r.人.length || r.外.length || r.行).map(r => 配G(r, r.人)), 済 = new Set();
+    ["昼", "夜"].forEach(sh => { const gs = src.filter(g => g.昼夜 === sh); if (!gs.length) return; const R = pick(gs).L, 人 = [...new Set(R.filter(x => x.p.会社 === SELF && !isNin(x.p.名前)).map(x => x.p.名前))], 社 = R.filter(x => x.p.会社 === SELF && isNin(x.p.名前)).reduce((a, x) => a + x.n, 0), 外 = new Map(), 見 = new Set();
+      担.forEach(n => { if (!済.has(n) && !人.includes(n) && P0.some(r => r.担 === n && r.行 && (r.昼夜 === sh || !src.some(g => g.昼夜 === r.昼夜)))) 人.push(n); }); 人.forEach(n => { 済.add(n); 出.add(n); });
+      R.forEach(x => { if (x.p.会社 === SELF) return; if (!isNin(x.p.名前)) { const q = x.p.会社 + "|" + x.p.名前; if (見.has(q)) return; 見.add(q); } 外.set(x.p.会社, (外.get(x.p.会社) || 0) + x.n); });
+      const 文 = []; gs.flatMap(g => (g.報告 || g.予定).split("\n")).forEach(t => { t = t.replace(/\s+/g, " ").trim(); if (!t || /^(作業)?(終了)?報告$|^作業終了$/.test(z(t)) || 文.some(y => z(y) === z(t))) return; let r = z(t); 外.forEach((n, c) => { r = r.replace(z(c) + n + "名", ""); }); if (r) 文.push(t); });   // 外注の欄に出した「会社名＋人数」だけの行は省く
+      const 機 = new Map(); gs.forEach(g => g.機.forEach(m => { if (m.名) 機.set(m.名, Math.max(機.get(m.名) || 0, Number(han(m.数)) || 1)); }));
+      if (事務(名)) { const o = 他.get(名) || { 人: [], 文: [] }; 他.set(名, o); 人.forEach(n => { if (!o.人.includes(n)) o.人.push(n); }); 文.forEach(t => { if (!o.文.includes(t)) o.文.push(t); }); return; }
+      out.push({ id, 名, sh, 担: 担.map(n => [n, 人.includes(n)]), 人: 人.filter(n => !担.includes(n)), 社, 自: 人.length + 社, 外: [...外], 外計: [...外.values()].reduce((a, n) => a + n, 0), 文, 機: [...機].map(([m, n]) => m + (n > 1 ? "×" + n : "")), 配: !L.length }); }); });
+  (H?.他 || []).forEach(r => { const 名 = siteOf(r.id).名前 || r.id.replace(/^n/, ""), L = r.人.filter(n => n && !/[【】]/.test(n) && !出.has(n)); if (!L.length) return; const o = 他.get(名) || { 人: [], 文: [] }; 他.set(名, o); L.forEach(n => { if (!o.人.includes(n)) o.人.push(n); 出.add(n); }); if (!o.文.length && r.内容) o.文.push(r.内容.replace(/\n/g, "／")); });
+  return { L: out.sort((a, b) => (a.sh === "夜") - (b.sh === "夜") || (b.自 + b.外計) - (a.自 + a.外計)), 他: [...他] };
+}
+function renderZen() {
+  const { L, 他 } = zenRows(DB.day), 表 = DB.zk ? DB.zk !== "塊" : innerWidth >= 700, 担 = r => r.担.map(([n, y]) => `<span class="${y ? "iku" : "inai"}">${esc(姓(n))}</span>`).join(" "), 人 = r => [...r.人.map(姓), ...(r.社 ? [`ほか${r.社}名`] : [])].map(esc).join("、"), 外 = r => r.外.map(([c, n]) => `<span class="ko">${esc(c || "（会社なし）")}${n || ""}</span>`).join("、"), 名 = r => `<button type="button" class="zs" data-zs="${esc(r.id)}" title="この現場の作業日報を開く">${esc(r.名)}</button>${r.配 ? "<small>※</small>" : ""}`, 計 = f => L.reduce((a, r) => a + r[f], 0), 夜 = L.filter(r => r.sh === "夜").length;
+  $("info").innerHTML = `<span class="big">${dayBtn(jp(DB.day))}</span><button class="sub" data-step="-1" title="Alt+PageUp">◀ 前の日</button><button class="sub" data-step="1" title="Alt+PageDown">次の日 ▶</button>${zenSeg()}<span class="seg" role="group" aria-label="出し方">${[["表", "1現場1行の表"], ["塊", "ブロック"]].map(([v, t]) => `<button data-zk="${v}" aria-pressed="${(v === "表") === 表}">${t}</button>`).join("")}</span>${L.length ? "" : none("この日に動いた現場")}<button class="sub" id="bPrint">印刷</button>`;
+  $("body").innerHTML = `<div class="paper zen"><div class="zt"><b>${jp(DB.day)}　稼働現場一覧</b><span>${L.length}件（昼${L.length - 夜}・夜${夜}）　延べ 自社 ${計("自")}名　外注 ${計("外計")}名　計 ${計("自") + 計("外計")}名</span></div>
+    ${表 ? `<table class="zh"><colgroup>${[3, 13, 8, 17, 14, 4, 25, 16].map(w => `<col style="width:${w}%">`).join("")}</colgroup><thead><tr><th></th><th>現場名</th><th>担当</th><th>作業員</th><th>外注（人数）</th><th>計</th><th>作業内容</th><th>使用機械</th></tr></thead><tbody>${L.map(r => `<tr class="${r.sh === "夜" ? "yo" : ""}"><td class="c">${r.sh}</td><td><b>${名(r)}</b></td><td>${担(r)}</td><td>${人(r)}</td><td>${外(r)}</td><td class="r">${r.自 + r.外計}</td><td>${esc(r.文.join("／"))}</td><td>${esc(r.機.join("、"))}</td></tr>`).join("")}</tbody></table>`
+      : `<div class="zb">${L.map(r => `<section class="${r.sh === "夜" ? "yo" : ""}"><h4>${r.sh}　${名(r)}<span>担当 ${担(r) || "―"}　計 ${r.自 + r.外計}名</span></h4>${[["人員", 人(r)], ["外注", 外(r)], ["内容", esc(r.文.join("／"))], ["機械", esc(r.機.join("、"))]].filter(x => x[1]).map(([t, v]) => `<p><i>${t}</i>${v}</p>`).join("")}</section>`).join("")}</div>`}
+    ${他.map(([n, o]) => `<p class="zo"><b>${esc(n)}</b>　${esc(o.人.map(姓).join("、"))}${o.文.length ? `　<span>${esc(o.文.join("／"))}</span>` : ""}</p>`).join("")}
+    <p class="zn"><span class="iku">担当</span>＝現場に行った　<span class="inai">担当</span>＝行っていない（人数に入れない）${L.some(r => r.配) ? "　※＝日報が無く、配置表から" : ""}</p></div>`;
+}
+const zenSeg = () => `<span class="seg" role="group" aria-label="現場の数">${[["", "1つの現場"], ["1", "この日の全現場"]].map(([v, t]) => `<button data-zen="${v}" aria-pressed="${!!DB.zen === !!v}">${t}</button>`).join("")}</span>`;
+/* 本社だけは、現場別でも記入者別と同じ「工事日誌」の形で出す（2027-01-01 利用者の決まり。OneDrive の日報だけ）。現場＝本社、1人の日報ごとに1つの作業 */
+const is本 = () => !!DB.od && DB.view === "j" && !DB.zen && siteOf(DB.sid).名前 === "本社";
+function honV(k) {
+  const 班 = onSite(DB.sid, k).map((g, i) => ({ ...g, id: i + 1 })), 天気 = Object.values(DB.日報).map(D => D[k]).filter(d => d && d.班.some(g => g.現場 === DB.sid && !g.影)).map(d => d.天気).find(Boolean) || "";
+  return { 天気, 班, 本: true, ...(班.length ? { 名: [...new Set(班.flatMap(書いた))] } : {}) };
+}
+function renderHon() {
+  V = honV(DB.day); renderF(); const n = new Set(V.班.flatMap(g => g.人.filter(p => p.名前 && !isNin(p.名前)).map(p => p.名前))).size;
+  $("info").innerHTML = `<span class="big">${dayBtn(jp(DB.day))}</span><button class="sub" data-step="-1" title="Alt+PageUp">◀ 前の日</button><button class="sub" data-step="1" title="Alt+PageDown">次の日 ▶</button>${zenSeg()}${V.班.length ? `<b>本社 ${n}名</b>` : none("この日の本社の日報")}<span class="note">配置表で「本社内勤（現場名）」の人は、その現場の日報に出ます</span><button class="sub" id="bPrint">印刷</button>`;
+}
+function renderJ() {
+  if (DB.zen) return renderZen(); if (is本()) return renderHon();
+  const all = onSite(DB.sid, DB.day), gs = DB.jo ? all.filter(g => isJou(g)) : all, R = jouRows(gs, DB.手人工[jKey()] || {}), sum = R.reduce((a, r) => a + +r.人工, 0), z = R.reduce((a, r) => a + r.残計 * ninOf(r.名前), 0), 影 = [...new Set(Object.entries(DB.日報).flatMap(([w, D]) => D[DB.day] ? unpack(D[DB.day]).班.filter(g => g.影 && g.現場 === DB.sid).flatMap(g => g.人.map(p => p.名前 && !isNin(p.名前) ? p.名前 : "")) : []))].filter(n => n && !gs.some(g => g.人.some(p => p.名前 === n))), 影外 = (() => { const now = c => R.filter(r => r.会社 === c).reduce((a, r) => a + ninOf(r.名前), 0), m = new Map(); Object.values(DB.日報).forEach(D => D[DB.day] && unpack(D[DB.day]).班.filter(g => g.影 && g.現場 === DB.sid).forEach(g => coms(g).forEach(x => { const c = x.h.会社; if (c && c !== SELF) m.set(c, Math.max(m.get(c) || 0, x.計)); }))); return [...m].filter(([c, n]) => n > now(c)).map(([c, n]) => `${c} ${n}名（この用紙では${now(c)}名）`); })(), 天 = Object.values(DB.日報).map(D => D[DB.day]).filter(d => d && d.班.some(g => g.現場 === DB.sid && !g.影)).map(d => d.天気).find(Boolean) || "";
+  $("info").innerHTML = `<span class="big">${dayBtn(jp(DB.day))}</span><button class="sub" data-step="-1" title="Alt+PageUp">◀ 前の日</button><button class="sub" data-step="1" title="Alt+PageDown">次の日 ▶</button>${zenSeg()}<label><input type="checkbox" id="jo" ${DB.jo ? "checked" : ""}> 常用の作業だけ</label><span class="note">全員の日報から、この現場の分を集めています。${DB.od ? "" : "内容は書いた人の日報で直します（元請業者・気温はここで書けます）"}</span>${gs.length ? "" : none(DB.jo ? "この日の常用の作業" : "この日の日報")}<button class="sub" id="bPrint">印刷</button>`;
+  const 短 = DB.od && all.length && all.some(g => isJou(g)) && !all.some(g => g.詳);   // 常用の現場なのに、その日の常用日報（作業日報の用紙）が保存されていない（2027-01-01）
+  $("body").innerHTML = `${短 ? `<p class="paper noprint"><b>この日の常用日報は、OneDrive に保存されていません。</b>工事日報の短い記録から出しているので、下請の人の名前・工種・時間が無いことがあります。常用日報を保存して「読み直す」を押すと、そちらに替わります。</p>` : ""}${joyoHTML(gs, R, 天)}
+    ${影.length ? `<p class="paper noprint">この作業日報には名前がありませんが、工事日報ではこの現場になっている人：<b>${esc(影.join("、"))}</b></p>` : ""}${影外.length ? `<p class="paper noprint">工事日報のほうに書いてある外注：<b>${esc(影外.join("、"))}</b></p>` : ""}${!gs.length ? "" : `<div class="paper noprint"><h3>人工 <span class="note">請求のための数字です。用紙には出ません</span></h3><table><tr><th>会社</th><th>作業員名</th><th>工種</th><th>昼夜</th><th>時間</th><th class="r">残業</th><th class="r">人工</th></tr>${R.map((r, i) => `<tr><td>${i && R[i - 1].会社 === r.会社 ? "" : `<b>${esc(r.会社 || "（会社なし）")}（${R.filter(x => x.会社 === r.会社).reduce((a, x) => a + ninOf(x.名前), 0)}名）</b>`}</td><td>${isNin(r.名前) ? "（名前なし）" : ""}${esc(r.名前)}</td><td>${esc(r.工種)}</td><td>${r.昼夜}</td><td>${esc(r.時間.join("\n"))}</td><td class="r">${r.残計 ? r2(r.残計) : ""}</td><td class="r"><input data-nk="${esc(r.k)}" value="${r2(r.人工)}" inputmode="decimal" autocomplete="off" aria-label="${esc(r.名前)}の人工">${r.手 ? `<div class="note">手で直した（元は ${r2(r.初)}）</div>` : ""}</td></tr>`).join("")}<tr><th colspan="5">計</th><th class="r">${z ? r2(z) : ""}</th><th class="r">${r2(sum)}</th></tr></table></div>`}`;
+}
+
+/* 操作 */
+const NIGHT = { 昼: ["8:00", "17:00"], 夜: ["21:00", "5:00"] };
+function setTimes(g, a, b) {   // 班の時間を変えたら、前の班の時間のままの人だけ合わせる
+  g.人.forEach(p => { if (p.始 === g.始) p.始 = a; if (p.終 === g.終) p.終 = b; }); g.始 = a; g.終 = b;
+}
+function goDay(k) { DB.day = k; load(); store(); render(); $("body").scrollTop = 0; }
+document.addEventListener("change", e => {
+  const t = e.target, el = t.closest("tbody.han"), g = el && V.班[+el.dataset.g];
+  if (t.name === "mi") { DB.view = t.value; if (DB.od && !dayMap()[DB.day]) nearDay(0); load(); store(); render(); $("body").scrollTop = 0; return; }
+  if (t.id === "me") { DB.me = t.value; if (OD.old) { const w = t.value; OD.直す(); DB.me = w; } if (!KAKU.can() && !dayMap()[DB.day]) nearDay(0); load(); store(); render(); return; }
+  if (t.id === "sid" || t.id === "fs") { DB[t.id] = t.value; if (t.id === "sid") DB.zen = false; if (DB.od && t.id === "sid" && !dayMap()[DB.day]) { nearDay(0); load(); } store(); render(); return; }
+  if (t.id === "jo") { DB.jo = t.checked; store(); render(); return; }
+  if (見()) return;
+  if (t.dataset.v) { mark(); V[t.dataset.v] = t.value.trim(); save(); renderDays(); return; }
+  if (t.dataset.gx) { mark(); const f = t.dataset.gx, v = f === "気温" ? han(t.value) : t.value.trim(); if (f === "気温" && v !== "" && isNaN(Number(v))) { undo.pop(); toast("気温は数字で入れてください"); t.value = t.getAttribute("value"); return; }
+    if (f === "元請") siteOf(DB.sid).元請 = v; else (DB.気温 ||= {})[jKey()] = v; store(); document.querySelectorAll(`[data-gx="${f}"]`).forEach(x => { x.value = v; x.setAttribute("value", v); }); return; }   // 描き直さない（次に押した欄へそのまま移れるように）
+  if (t.dataset.nk) { mark(); const v = han(t.value), n = Number(v); if (v !== "" && (isNaN(n) || n < 0)) { undo.pop(); toast("人工は数字で入れてください"); renderJ(); return; } const o = DB.手人工[jKey()] ||= {}; if (v === "") delete o[t.dataset.nk]; else o[t.dataset.nk] = n; store(); renderJ(); return; }
+  if (!g) return;
+  mark();
+  if (t.dataset.gf) { const f = t.dataset.gf;
+    if (f === "始" || f === "終") { const v = normTime(t.value); t.value = v; setTimes(g, f === "始" ? v : g.始, f === "終" ? v : g.終);
+      later(el); }
+    else { g[f] = t.value.replace(/\s+$/, ""); if (f === "現場") { g.手 = null; save(); const o = KAKU.用紙の人(g.現場, DB.day); if (o && isJou(g)) toast(`この日の常用日報は ${o} さんが書いています。ここに書いた分は、常用日報を開いたときにそちらへ入ります`); render(); return; } if (f === "予定") el.querySelectorAll("[style*=--yl]").forEach(x => x.style.setProperty("--yl", 予行(g))); if (t.tagName === "TEXTAREA") fit(el); } }
+  if (t.dataset.ld) { const d = el._d[+t.closest("tr").dataset.r], f = t.dataset.ld;
+    if (f === "始" || f === "終" || f === "残") { d.p[f] = f === "残" ? han(t.value) : normTime(t.value); t.value = d.p[f]; }
+    else if (!writeP(el, g, d, f, t.value.trim())) { undo.pop(); t.value = t.getAttribute("value"); later(el); return; }
+    later(el); }
+  if (t.dataset.kf) { const i = +t.dataset.k, f = t.dataset.kf, v = f === "数" ? han(t.value) : t.value.trim(), add = i >= g.機.length; t.value = v;
+    if (add) { if (!v) { undo.pop(); return; } g.機.push({ ...K(v) }); rows(el, g.機.length + 1); [i, i + 1].forEach(r => rightCells(g, r).forEach((h, x) => { el.querySelector(`tr[data-r="${r}"] [data-x="${x}"]`).innerHTML = h; })); }
+    else if (f === "名" && !v) { g.機.splice(i, 1); queueMicrotask(() => { for (let r = i; r < el.rows.length; r++) rightCells(g, r).forEach((h, x) => { el.querySelector(`tr[data-r="${r}"] [data-x="${x}"]`).innerHTML = h; }); }); }
+    else g.機[i][f] = v; }
+  save(); derive(); renderDays();
+});
+document.addEventListener("input", e => { const t = e.target; if (t.id === "q") { DB.q = t.value; store(); search(); } else if (t.matches(".nis textarea")) fit(t.closest("tbody.han")); });
+document.addEventListener("keydown", e => {   // Excel と同じ：Enter・↓ で下、Shift+Enter・↑ で上（変換中は動かない）
+  const t = e.target; if (e.isComposing || e.keyCode === 229 || !t.matches(".nis tbody input")) return;
+  const up = e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey); if (!up && e.key !== "Enter" && e.key !== "ArrowDown") return;
+  e.preventDefault(); const y = t.getBoundingClientRect().top, c = t.dataset.c === "数" ? "人" : t.dataset.c; gone = false; t.blur(); flush(); const dn = gone ? -5 : 5;
+  const L = [...document.querySelectorAll(`.nis tbody input[data-c="${c}"]`)].map(x => [x, x.getBoundingClientRect().top - y]).filter(x => up ? x[1] < -5 : x[1] > dn), n = up ? L[L.length - 1] : L[0];
+  const go = n ? n[0] : [...document.querySelectorAll(`.nis tbody input[data-c="${c}"]`)].find(x => Math.abs(x.getBoundingClientRect().top - y) < 5); if (go) { go.focus(); go.select(); }
+});
+document.addEventListener("keydown", e => {   // Alt+PageUp＝前の日、Alt+PageDown＝次の日（詳細日報と同じ向き）。打ちかけの欄は、確定してから移る
+  if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey || (e.key !== "PageUp" && e.key !== "PageDown") || document.querySelector("dialog[open]")) return;
+  e.preventDefault(); if (e.isComposing || e.keyCode === 229) return;
+  const a = document.activeElement, c = a?.closest(".nis tbody") ? a.dataset.c : ""; if (a && a !== document.body) a.blur();
+  goDay(addDay(DB.day, e.key === "PageUp" ? -1 : 1)); if (c) document.querySelector(`.nis tbody input[data-c="${c}"]`)?.focus();
+});
+function addWork(sh) { mark(); if (V.班.length === 1 && !gHas(V.班[0])) V.班 = []; V.班.push(newG(sh)); save(); render(); const s = document.querySelectorAll("tbody.han"), x = s[s.length - 1]; x.scrollIntoView({ block: "nearest" }); x.querySelector("[data-gf=場所]").focus(); }
+document.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b && 見()) return;
+  if (!b) { const td = e.target.closest(".nis td"), bo = td && td.closest("tbody"); if (!td || td.matches(".tool,.gap")) return;
+    if (bo.id === "fill") return addWork("昼");
+    if (bo.matches(".han") && !td.querySelector("input,textarea")) { const x = td.dataset.x; const L = bo.querySelectorAll(x === "b" || x === "t" ? "[data-ld=会]" : "[data-kf=名]"); if (L.length) L[L.length - 1].focus(); }   // 空いた行を押したら、次に書く欄へ
+    return; }
+  const d = b.dataset, el = b.closest("tbody.han"), gi = el ? +el.dataset.g : -1, g = V.班[gi];
+  const go = f => { mark(); f(); save(); render(); };
+  if (d.close !== undefined) return b.closest("dialog").close();
+  if (d.cal !== undefined) return openCal();
+  if (d.near) { nearDay(+d.near, true); load(); store(); return render(); }
+  if (d.hen !== undefined) return openHen(gi); if (d.jopen !== undefined) return 常へ(g); if (b.id === "bYomi") return OD.read(); if (b.id === "bWatashi") return 私にする(); if (b.id === "bJibun") { DB.me = Object.keys(DB.日報).find(w => z名(w) === z名(KAKU.me())); load(); store(); return render(); }
+  if (見() && !(d.view || d.day || d.step || d.today !== undefined || d.mon || d.year || d.jsum || d.mode || d.jump || d.zen !== undefined || d.zk || d.zs || b.id === "bPrint" || b.id === "bPrintM")) return;   // OneDrive の日報は見るだけ
+  if (d.view) { DB.view = d.view; store(); render(); $("body").scrollTop = 0; return; }
+  if (d.day) return goDay(d.day);
+  if (d.step) return goDay(addDay(DB.day, +d.step));
+  if (d.today !== undefined) return goDay(addDay(new Date().toLocaleDateString("sv"), 0));
+  if (d.mon) return goDay(d.mon === DB.day.slice(0, 7) ? DB.day : Object.keys(dayMap()).filter(k => k.startsWith(d.mon)).sort()[0] || d.mon + "-01");
+  if (d.year) { const y = +DB.day.slice(0, 4) + +d.year; return goDay(`${y}-${DB.day.slice(5, 7)}-01`); }
+  if (d.zen !== undefined) { DB.zen = !!d.zen; if (DB.od && !DB.zen && !dayMap()[DB.day]) { const h = DB.現場.find(s => !事務(s.名前) && onSite(s.id, DB.day).length); if (h) DB.sid = h.id; } store(); render(); $("body").scrollTop = 0; return; }
+  if (d.zk) { DB.zk = d.zk; store(); render(); return; }
+  if (d.zs) { if (!DB.現場.some(s => s.id === d.zs)) return toast("この現場の日報はありません（配置表だけにあります）"); DB.sid = d.zs; DB.zen = false; store(); render(); $("body").scrollTop = 0; return; }
+  if (d.jsum) { DB.jsum = d.jsum; store(); render(); return; }
+  if (d.mode) { DB.mode = d.mode; store(); render(); return; }
+  if (d.jump) { DB.me = d.w; DB.view = "f"; return goDay(d.jump); }
+  if (d.add) return addWork(d.add);
+  if (d.split) return go(() => { const [a, pa, c, pc] = d.split.split(",").map(Number); Object.assign(V.班[a].人[pa], { 始: "8:00", 終: "12:00" }); Object.assign(V.班[c].人[pc], { 始: "13:00", 終: "17:00" }); });
+  if (b.id === "bUndo") { if (!undo.length) return toast("元に戻すものはありません"); redo.push(JSON.stringify(V)); V = JSON.parse(undo.pop()); save(); render(); return toast("1つ前に戻しました"); }
+  if (b.id === "bYotei") return openYotei();
+  if (b.id === "bCopy") { if (V.班.some(gEdit)) return toast("この日はもう書いてあります。空いている日で使ってください"); const k = Object.keys(mine()).filter(x => x < DB.day).sort().pop(); if (!k) return toast("これより前の日報がありません");
+    go(() => { const v = unpack(mine()[k]); V.班 = v.班.filter(x => !x.担).map((x, i) => ({ ...x, 手: null, id: i + 1, rid: KAKU.uid(), 詳: false, 用紙: false, 部: 0, 変更: [], 添: false, 影: false })); }); return toast(`${jp(k)}の日報を写しました。違う所を直してください`); }
+  if (b.id === "bPrint") { MONTH = false; buildPrint(); return print(); }
+  if (b.id === "bPrintM") { MONTH = true; if (!buildPrint()) { MONTH = false; return toast("この月の日報はまだありません"); } return print(); }
+    if (!g) return;
+  if (d.sh !== undefined) { if (g.昼夜 !== d.v) go(() => { const n = NIGHT[d.v]; g.人.forEach(p => { p.始 = n[0]; p.終 = n[1]; }); [g.始, g.終] = n; g.昼夜 = d.v;   /* 昼夜が変われば、時間は全員その定時に */ }); return; }
+  if (d.jou !== undefined) return go(() => { const v = !isJou(g); g.手 = v === inKikan(siteOf(g.現場), DB.day) ? null : v; });
+  if (d.up !== undefined || d.dn !== undefined) { const j = gi + (d.up !== undefined ? -1 : 1); if (j < 0 || j >= V.班.length) return; return go(() => { [V.班[gi], V.班[j]] = [V.班[j], V.班[gi]]; }); }
+  if (d.gdel !== undefined) { go(() => { V.班.splice(gi, 1); if (!V.班.length) V.班.push(newG()); }); return toast("作業を消しました（「元に戻す」で戻せます）"); }
+  if (d.who !== undefined) return openWho(gi, el._d[+b.closest("tr").dataset.r].p);
+  if (d.pick !== undefined) return openHito(gi);
+});
+let W = null;
+function openWho(gi, p) { const g = V.班[gi], h = isHead(p); W = { g, p }; $("whoT").textContent = `作業${gi + 1} の${h ? "会社と人数" : "作業員"}`; $("whoL").textContent = h ? "人数" : "名前"; $("whoDel").textContent = h ? "この会社を消す" : "この人を消す"; $("whoC").value = p.会社; $("whoN").value = h ? comOf(g, p).計 : p.名前; $("whoK").value = p.工種; const y = W.y = h && is誘業(p.会社); $("whoAB").hidden = !y; if (y) { const L = coms(g).filter(x => x.h.会社 === p.会社), un = r => L.filter(x => 誘区(x.h.工種) === r).reduce((a, x) => a + ninOf(x.h.名前), 0); $("whoN").value = L.reduce((a, x) => a + x.計, 0); $("whoA").value = un("A") || ""; $("whoB").value = un("B") || ""; if (誘区(p.工種)) $("whoK").value = "誘導員"; } openDlg($("dWho")); }
+function put誘(g, p, c, n, a, b, k) {   // 誘導員の会社：名前を書いていない人数を A・B・区分なしの行に分ける。戻り値＝できない理由
+  const L = coms(g).filter(x => x.h.会社 === p.会社), N = L.flatMap(x => x.n), un = n - N.length; if (un < 0) return `名前が ${N.length}人書いてあります。減らすときは名前を消してください`; if (a + b > un) return `A と B の合計が、${N.length ? "名前の無い" : ""}人数（${un}名）より多くなっています`;
+  const at = g.人.indexOf(L[0].h), t = L.map(x => x.h).find(x => x.名前) || p, mk = (q, m) => P(c, m ? m + "名" : "", q, t.始 || g.始, t.終 || g.終, m ? t.残 : ""), rest = un - a - b, H = [[k, rest], ["誘導員A", a], ["誘導員B", b]].filter(([, m], i) => m || (!i && (N.length || !un))).map(x => mk(...x)); N.forEach(q => { q.会社 = c; });
+  L.forEach(x => delCom(g, x.h)); g.人.splice(at, 0, H[0], ...N, ...H.slice(1)); return "";
+}
+$("dWho").addEventListener("click", e => { const b = e.target.closest("button"); if (!b || !W) return; const { g, p } = W, h = isHead(p), c = $("whoC").value.trim(), n = $("whoN").value.normalize("NFKC").replace(/\s+/g, " ").trim();
+  if (b.id === "whoDel") { mark(); if (h) delCom(g, p); else delName(g, p); }
+  else if (b.id === "whoOk") { const k = readC(n).数; if (h ? k == null : !n || k != null) return toast(h ? "人数は数字で入れてください" : "名前を入れてください（人数は会社の行に書きます）");
+    if (W.y && h && is誘業(c)) { const [a, b2] = ["whoA", "whoB"].map(i => { const v = $(i).value.trim(); return v ? readC(v).数 : 0; }); if (a == null || b2 == null) return toast("A・B の人数は数字で入れてください"); mark(); const m = put誘(g, p, c, k, a, b2, $("whoK").value.trim()); if (m) { undo.pop(); return toast(m); } $("dWho").close(); save(); render(); return; }
+    mark(); if (h) { if (!setTotal(g, p, k)) { undo.pop(); return; } const x = comOf(g, p); [p, ...x.n].forEach(q => { q.会社 = c; }); }
+    else { p.名前 = n; if (c !== p.会社) { const o = coms(g).find(x => x.n.includes(p)); g.人.splice(g.人.indexOf(p), 1); if (o.計 === 1) delCom(g, o.h); p.会社 = c; g.人 = norm([...g.人, p], g); } }
+    p.工種 = $("whoK").value.trim(); } else return;
+  $("dWho").close(); save(); render(); });
+
+/* 窓：帯で動かす・外を押しても閉じない */
+function openDlg(d) { d.showModal(); d.style.left = Math.max(4, (innerWidth - d.offsetWidth) / 2) + "px"; d.style.top = Math.max(4, (innerHeight - d.offsetHeight) / 3) + "px"; }
+document.querySelectorAll(".dh").forEach(h => h.addEventListener("pointerdown", e => { if (e.target.closest("button")) return; const d = h.parentElement, x = e.clientX - d.offsetLeft, y = e.clientY - d.offsetTop; h.setPointerCapture(e.pointerId);
+  const mv = q => { d.style.left = Math.min(innerWidth - 60, Math.max(60 - d.offsetWidth, q.clientX - x)) + "px"; d.style.top = Math.min(innerHeight - 40, Math.max(0, q.clientY - y)) + "px"; }; h.addEventListener("pointermove", mv); h.addEventListener("lostpointercapture", () => h.removeEventListener("pointermove", mv), { once: true }); }));
+/* 日を選ぶカレンダー（詳細日報と同じ形。2027-01-01 利用者：日付を押すと、日報が書いてある日に丸が付くカレンダー）。記入者別＝その人の日報、現場別＝その現場の日報 */
+const dayBtn = t => `<button type="button" class="dayb" data-cal title="押すとカレンダーから日を選べます">${t}</button>`;
+let calYM = "";
+function openCal() { document.activeElement?.blur(); calYM = DB.day.slice(0, 7); drawCal(); if (!$("dCal").open) openDlg($("dCal")); }
+function drawCal() {
+  const D = dayMap(), today = new Date().toLocaleDateString("sv"), days = monthDays(calYM), J = DB.view === "j", H = days.filter(k => D[k]);
+  $("calTtl").textContent = `${+calYM.slice(0, 4)}年${+calYM.slice(5)}月`; $("calInfo").textContent = `${J ? DB.zen ? "全部の現場" : siteOf(DB.sid).名前 : DB.me + " さん"}　この月の日報 ${H.filter(k => !D[k].名).length}日${H.some(k => D[k].名) ? `・名前だけ ${H.filter(k => D[k].名).length}日` : ""}`;
+  $("calGrid").innerHTML = [...WD].map((x, i) => `<b class="${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${x}</b>`).join("") + "<span></span>".repeat(new Date(days[0] + "T00:00").getDay()) + days.map(k => {
+    const has = !!D[k], 全 = has && J && DB.zen ? zenRows(k).L : null, gs = has && !全 ? (J ? onSite(DB.sid, k) : unpack(D[k]).班) : [], hd = heads(J ? pick(gs).L.map(x => ({ 昼夜: x.g.昼夜, 人: [x.p] })) : gs), n = 全 ? 全.reduce((a, r) => a + r.自 + r.外計, 0) : hd.昼 + hd.夜, what = has && !n ? (gs.some(g => /休工|休み|中止/.test(g.報告 + g.予定)) ? "休工" : "記入あり") : "";
+    return `<button type="button" data-cd="${k}" class="${wdCls(k)}${has ? (D[k].名 ? " na" : " has") : ""}${k === DB.day ? " on" : ""}${k === today ? " today" : ""}" title="${jp(k)}${has ? (D[k].名 ? "　ほかの人の日報・配置表に名前あり" : "　日報あり") + (n ? " " + n + "名" : "") : ""}"><span class="dn">${+k.slice(8)}</span>${has ? `<span class="mk">${D[k].名 ? "○" : "●"}</span><span class="pp">${n ? n + "名" : what}</span>` : !J && 担日(k) ? `<span class="pp">担当</span>` : ""}</button>`; }).join("");
+}
+$("dCal").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+  if (d.cm) { const t = new Date(+calYM.slice(0, 4), +calYM.slice(5) - 1 + +d.cm, 1); calYM = `${t.getFullYear()}-${pad(t.getMonth() + 1)}`; return drawCal(); }
+  if (d.cn) { const at = DB.day; nearDay(+d.cn, true); if (DB.day === at) return; } else if (d.ct !== undefined) DB.day = new Date().toLocaleDateString("sv"); else if (d.cd) DB.day = d.cd; else return;
+  $("dCal").close(); goDay(DB.day); });
+let H = null;
+function openHito(gi) { H = { gi, co: SELF, sel: new Map(), nin: {} }; $("hitoT").textContent = `作業${gi + 1} に作業員を入れる`; drawHito(); openDlg($("dHito")); }
+function drawHito() {
+  const g = V.班[H.gi], at = n => V.班.map((x, i) => x.昼夜 === g.昼夜 && x.人.some(p => p.名前 === n) ? i : -1).filter(i => i >= 0);
+  $("hitoCo").innerHTML = Object.keys(MASTER).map(c => { const n = [...H.sel.values()].filter(x => x[0] === c).length + (H.nin[c] || 0); return `<button data-co="${esc(c)}" aria-pressed="${c === H.co}">${esc(c)}${n ? ` <small>${n}名</small>` : ""}</button>`; }).join("");
+  $("hitoNa").innerHTML = MASTER[H.co].map(([n]) => { const a = at(n), here = a.includes(H.gi); return here ? `<span class="note" style="padding:7px 4px">${esc(n)}（入っています）</span>` : `<button data-na="${esc(n)}" aria-pressed="${H.sel.has(n)}">${esc(n)}${a.length ? ` <small>作業${a[0] + 1}にも</small>` : ""}</button>`; }).join("");
+  $("hitoNin").textContent = (H.nin[H.co] || 0) + "名";
+}
+$("dHito").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+  if (d.co) H.co = d.co; else if (d.na) { if (H.sel.has(d.na)) H.sel.delete(d.na); else H.sel.set(d.na, [H.co, MASTER[H.co].find(m => m[0] === d.na)[1]]); } else if (d.nin) H.nin[H.co] = Math.max(0, (H.nin[H.co] || 0) + +d.nin);
+  else if (b.id === "hitoOk") { const g = V.班[H.gi], N = Object.entries(H.nin).filter(x => x[1]); if (!H.sel.size && !N.length) return toast("だれも選んでいません"); $("dHito").close(); mark(); [...H.sel].forEach(([n, [c]]) => addName(g, comFor(g, c), n)); N.forEach(([c, n]) => { const h = comFor(g, c); setUn(g, h, ninOf(h.名前) + n); }); save(); render(); return; } else return;
+  drawHito(); });
+
+/* ---------- 2027-01-01 作業日報で足したもの ---------- */
+const z名 = v => YOTEI.nk(v);
+const 常札 = g => { if (!g.現場) return ""; const o = DB.view === "f" && !g.詳 && isJou(g) ? KAKU.用紙の人(g.現場, DB.day) : ""; return g.詳 || g.用紙 || isJou(g) ? `<span class="kaki jou2">${g.詳 || g.用紙 ? isJou(g) ? "常用日報の用紙" : "用紙で書いた日報" : o ? esc(o) + " さんの常用日報があります" : "常用の現場"}</span><button data-jopen>${isJou(g) ? "常用日報" : "用紙"}で開く</button>` : ""; };
+const 変札 = (g, gi) => g.変更 && g.変更.length ? `<button class="hen" data-hen title="${esc(g.変更.slice(-3).map(x => `${x.項}：${x.前} → ${x.後 || "（消した）"}`).join("\n"))}">予定が変わりました ${g.変更.length}件</button>` : "";
+function 取札() { const L = V.取 || []; return L.length ? `<h3>取りやめた作業</h3><table class="oth">${L.map(x => `<tr><td class="w">${esc(x.いつ)}<br>${esc(x.だれ)}</td><td class="n"><s>${esc(x.現場)}　${esc(x.予定)}</s></td></tr>`).join("")}</table>` : ""; }
+function 担札() {   // 配置表で担当になっている現場（自分の日報に無いもの。見るだけ）
+  if (見()) return ""; const at = new Set(V.班.map(g => g.現場)), L = (DB.配?.[DB.day]?.場 || []).filter(r => r.担 === DB.me && !at.has(r.id)); if (!L.length) return "";
+  return `<h3>配置表で担当になっている、ほかの現場 <span class="note">見るだけ。書くときは「予定を取り込む」</span></h3>` + [...new Set(L.map(r => r.id))].map(id => { const gs = 配班(id, DB.day, L.filter(r => r.id === id), false); return `<table class="oth"><tr><th colspan="3">${esc(siteOf(id).名前)}</th></tr>${gs.map(g => `<tr><td class="w">${esc(g.札)}<br>${g.昼夜}</td><td class="n">${esc(g.報告 || g.予定)}</td><td>${esc(listP(g).map(x => x[0]).join("、"))}</td></tr>`).join("")}</table>`; }).join("");
+}
+function 名札() {
+  const m = KAKU.me(), e = $("watashi"), 自 = m && z名(DB.me) === z名(m);
+  e.innerHTML = DB.view !== "f" ? "" : 自 ? OD.読済(DB.day) ? `<span class="jib">✎ 書けます</span><span id="hozon" aria-live="polite">${esc(KAKU.状態)}</span>` : `<span class="miru">この月を読んでいます（読み終わると書けます）</span>` : `<span class="miru">見るだけ</span>${m ? `<button class="sub" id="bJibun">自分（${esc(m)}）の日報へ</button>` : ""}<button class="sub" id="bWatashi">${m ? "自分の名前を替える" : `わたしは「${esc(DB.me)}」です`}</button>`;
+}
+function 私にする() {
+  const d = $("dNa"), L = MASTER[SELF].map(x => x[0]); $("naL").innerHTML = L.map(n => `<button data-nm="${esc(n)}">${esc(n)}</button>`).join("") || `<p class="note">名簿を読めませんでした</p>`; openDlg(d);
+}
+$("dNa").addEventListener("click", e => { const b = e.target.closest("[data-nm]"); if (!b) return; const n = b.dataset.nm; KAKU.flush(); let o = {}; try { o = JSON.parse(localStorage.getItem("nippou_me_v3")) || {}; } catch { } localStorage.setItem("nippou_me_v3", JSON.stringify({ ...o, name: n }));
+  const k = Object.keys(DB.日報).find(w => z名(w) === z名(n)) || n; DB.日報[k] ||= {}; DB.me = k; DB.view = "f"; $("dNa").close(); load(); store(); render(); toast(`${n} さんの日報を書きます`); });
+async function 常へ(g) { await window.appMenuBefore(); const s = siteOf(g.現場); HX.go("shousai", `?open=entry&code=${encodeURIComponent(s.コード || "")}&name=${encodeURIComponent(s.名前)}&d=${DB.day}`); }
+function openHen(gi) {
+  const g = V.班[gi], s = t => esc(t || "（なし）").replace(/\n/g, "<br>"); $("henT").textContent = `予定の変わり方　${siteOf(g.現場).名前}`;
+  $("henL").innerHTML = `<table class="hent"><tr><th>いつ・だれ</th><th>何を</th><th>前の予定</th><th>変わったあと</th></tr>${[...g.変更].reverse().map(x => `<tr><td>${esc(x.いつ.replace(/-/g, "/"))}<br>${esc(x.だれ)}</td><td>${esc(x.項)}</td><td><s>${s(x.前)}</s></td><td><b>${s(x.後)}</b></td></tr>`).join("")}</table>`; openDlg($("dHen"));
+}
+/* 予定を取り込む：配置表・全体工程表・自社機械稼働表（どれも読むだけ）。同じ現場の作業があればそこへ、無ければ新しい作業にする */
+function 予定一覧() {
+  const k = DB.day, me = DB.me, out = new Map(), at = (id, 昼夜) => { const q = id + "|" + 昼夜; if (!out.has(q)) out.set(q, { id, 昼夜, 品: [], 私: false }); return out.get(q); }, 夜 = t => /（夜）/.test(t) ? "夜" : "昼";
+  (DB.配?.[k]?.場 || []).forEach(r => { const 行 = r.人.includes(me) || (r.担 === me && r.行); if (!行 && r.担 !== me) return; const x = at(r.id, r.昼夜); x.私 = x.私 || 行 || r.担 === me; r.内容.split("\n").filter(Boolean).forEach(t => x.品.push({ 元: "配置表", 種: "作業", 値: t })); r.人.filter(n => n !== me).forEach(n => x.品.push({ 元: "配置表", 種: "人", 値: n })); if (行) x.品.push({ 元: "配置表", 種: "人", 値: me }); r.外.forEach(([c, n]) => x.品.push({ 元: "配置表", 種: "外注", 値: c, 数: n })); });
+  const S = [...DB.現場, ...DB.他現場], find = o => { const s = S.find(x => (o.コード && String(x.コード) === String(o.コード)) || o.別.some(n => z名(x.名前) === z名(n) || (x.正式 && z名(x.正式) === z名(n)))); return s ? s.id : ""; };
+  YOTEI.all(k).forEach(o => { let id = find(o); if (!id) { id = "n" + o.名前.normalize("NFKC").replace(/\s/g, ""); DB.他現場.push({ id, 名前: o.名前, コード: o.コード, 期間: [], 元請: "" }); }
+    o.作業.forEach(t => at(id, 夜(t)).品.push({ 元: "工程表", 種: "作業", 値: t.replace(/　外注 .*$/, "").replace("（夜）", "") })); const 主 = at(id, o.作業.length && o.作業.every(t => 夜(t) === "夜") ? "夜" : "昼");
+    o.外注.forEach(c => 主.品.push({ 元: "工程表", 種: "外注", 値: c })); o.機械.forEach(m => 主.品.push({ 元: "稼働表", 種: "機械", 値: m.名 + (m.規格 ? " " + m.規格 : ""), 機: m })); });
+  return [...out.values()].filter(x => x.品.length).map(x => { const g = V.班.find(g => g.現場 === x.id && g.昼夜 === x.昼夜 && !g.部), T = g ? z名(g.予定 + "\n" + g.報告) : ""; x.g = g; x.書 = !!g && gEdit(g);
+    x.品 = x.品.filter((a, i, L) => L.findIndex(b => b.種 === a.種 && z名(b.値) === z名(a.値)) === i); x.品.forEach(a => { a.入 = !!g && (a.種 === "作業" ? T.includes(z名(a.値)) : a.種 === "機械" ? g.機.some(m => z名(m.名 + m.規格) === z名(a.値) || (!m.規格 && z名(m.名) === z名(a.機.名))) : a.種 === "外注" ? g.人.some(p => z名(p.会社) === z名(a.値)) : g.人.some(p => z名(p.名前) === z名(a.値))); }); return x; })
+    .sort((a, b) => !!b.g - !!a.g || b.私 - a.私);
+}
+const 予定数 = () => { const e = $("yotN"); if (!e || 見()) return; const n = 予定一覧().filter(x => x.g || x.私).reduce((a, x) => a + x.品.filter(q => !q.入).length, 0); e.textContent = n && DB.day >= new Date().toLocaleDateString("sv") ? `　${n}件` : ""; };
+let YL = [];
+function openYotei() {
+  document.activeElement?.blur(); YL = 予定一覧(); $("yotT").textContent = `${jp(DB.day)} の予定を取り込む`; const 主 = YL.filter(x => x.g || x.私), 他 = YL.filter(x => !x.g && !x.私);
+  const box = x => { const i = YL.indexOf(x), on = !!(x.g || x.私) && DB.day >= new Date().toLocaleDateString("sv"); return `<fieldset class="yo"><legend>${esc(siteOf(x.id).名前)}　${x.昼夜}${x.g ? "" : `<span class="note">（新しい作業にします）</span>`}</legend>${x.品.map((q, j) => `<label class="${q.入 ? "iri" : ""}"><input type="checkbox" data-yi="${i}" data-yj="${j}"${q.入 ? " disabled" : on ? " checked" : ""}> <span class="moto">${q.元}</span>${q.種}　<b>${esc(q.値)}</b>${q.数 ? ` ${q.数}名` : ""}${q.入 ? "　入っています" : ""}</label>`).join("")}</fieldset>`; };
+  $("yotL").innerHTML = (主.length ? 主.map(box).join("") : `<p class="note">自分の現場の予定は、この日にはありません。</p>`) + (他.length ? `<details><summary>ほかの現場の予定（${他.length}）</summary>${他.map(box).join("")}</details>` : ""); openDlg($("dYot"));
+}
+$("dYot").addEventListener("click", e => { if (e.target.id !== "yotOk") return; const C = [...$("yotL").querySelectorAll("[data-yi]:checked")].map(c => [YL[+c.dataset.yi], YL[+c.dataset.yi].品[+c.dataset.yj]]); if (!C.length) return toast("何も選んでいません");
+  mark(); if (V.班.length === 1 && !gEdit(V.班[0]) && !YL.some(x => x.g === V.班[0] && C.some(c => c[0] === x))) V.班 = [];
+  C.forEach(([x, q]) => { let g = x.g; if (!g) { g = x.g = newG(x.昼夜); g.現場 = x.id; g.人 = C.some(c => c[0] === x && c[1].種 === "人" && c[1].値 === DB.me) || !x.品.some(a => a.種 === "人") ? g.人 : g.人.filter(p => p.名前 !== DB.me); V.班.push(g); }
+    if (q.種 === "作業") g.予定 = [g.予定, q.値].filter(Boolean).join("\n"); else if (q.種 === "機械") g.機.push(K(q.機.名, q.機.規格, SELF)); else if (q.種 === "人") { if (!g.人.some(p => z名(p.名前) === z名(q.値))) addName(g, comFor(g, SELF), q.値); } else { const h = comFor(g, q.値); if (q.数) setUn(g, h, q.数); } });
+  V.班.forEach(g => { g.人 = norm(g.人, g); }); $("dYot").close(); save(); render(); toast(`${C.length}件を入れました`); });
+function 画面を待つ() { $("body").innerHTML = `<p class="machi">日報を読む準備をしています…</p>`; }
+document.addEventListener("visibilitychange", () => { if (!document.hidden && DB.ready && !KAKU.待ち && Date.now() - (window._yonda || 0) > 120000) { window._yonda = Date.now(); OD.read(); } }); window._yonda = Date.now();

@@ -10,7 +10,8 @@ const LINKC = {};   // 月 → { t, docs }
 const phoneView = () => { try { return !!(HX.isPhone && HX.isPhone()) && !new URLSearchParams(location.search).has("pc"); } catch (e) { return false; } };
 const detailUrl = (place, code, k) => phoneView()
   ? HX.appUrl("spnippou", `?d=${k}&code=${encodeURIComponent(code || "")}&name=${encodeURIComponent(place || "")}`)
-  : HX.appUrl("shousai", `?open=entry&code=${encodeURIComponent(code || "")}&name=${encodeURIComponent(place || "")}&d=${k}`);
+  : formOf(place, code) === "常用" ? HX.appUrl("shousai", `?open=entry&code=${encodeURIComponent(code || "")}&name=${encodeURIComponent(place || "")}&d=${k}`)
+  : HX.appUrl("sagyou", `?d=${k}&code=${encodeURIComponent(code || "")}&name=${encodeURIComponent(place || "")}`);   // 2027-01-01 利用者：常用の現場は常用日報、ほかは作業日報で開く
 async function jouyouDocs() {
   if (DEMO) { let a = {}; try { a = JSON.parse(localStorage.getItem("jouyou_demo_store")) || {}; } catch (e) { } return Object.entries(a).filter(([n]) => /^現場_.*\.json$/.test(n)).map(([, x]) => { try { return JSON.parse(x.data); } catch (e) { return null; } }).filter(Boolean); }
   const files = (await jouyouStore.list()).filter(f => /^現場_.*\.json$/.test(f.name));

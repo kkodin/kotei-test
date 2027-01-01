@@ -379,15 +379,18 @@ async function linkCheck(s, k, tk) {
   if (tk !== LK.chk) return;
   const dn = new Set(names(rowsOf(d)).map(nk));
   if (hai) {
-    const D = hai.data, rows = bestOf((D.現場 || []).filter(r => r && r.現場名), r => siteScore(s, r.現場名, r.現場コード)), hp = [];
+    const D = hai.data, hit = a => bestOf((a || []).filter(r => r && r.現場名), r => siteScore(s, r.現場名, r.現場コード)), rows = hit(D.現場), gais = hit(D.外注).filter(r => !r.取りやめ || r.担当が行った), hp = [];
     rows.forEach(r => (r.作業員 || []).forEach(w => { const n = masterName(String((w && w.氏名) || w || "").trim()); if (n && !hp.includes(n)) hp.push(n); }));
     // 担当が現場に行った人（配置表は名字だけ）は、日報にいれば配置表にもいるとみる
-    const tanto = rows.filter(r => r.担当が行った && r.担当).map(r => nk(r.担当));
+    // 担当は「現場」の欄と「外注」の欄の両方に書かれる。どちらかが黄色（行った）なら来た人で、両方にあっても1人（2027-01-01 利用者：外注の欄だけ黄色の担当を「配置表にいない」と出していた）
+    const tanto = [...new Set([...rows, ...gais].filter(r => r.担当が行った && r.担当).map(r => nk(r.担当)))];
     const lack = hp.filter(n => !dn.has(nk(n)));
     if (lack.length) L.push(`配置表（${hai.版}）にいるのに、日報にいない人：${lack.join("、")}`);
-    if (rows.length || hp.length) {
+    if (rows.length || hp.length || tanto.length) {
       const hs = new Set(hp.map(nk)), other = names(rowsOf(d)).filter(n => !noName(n) && !hs.has(nk(n)) && !tanto.some(t => nk(n).startsWith(t)));
       const where = n => { const x = (D.現場 || []).find(r => (r.作業員 || []).some(w => nk((w && w.氏名) || w) === nk(n))); return x ? `${n}（配置表は ${x.現場名}）` : (D.本社 || []).some(h => nk(h.氏名) === nk(n)) ? `${n}（配置表は 本社など）` : n; };
+      const gone = tanto.filter(t => !hp.some(n => nk(n).startsWith(t)) && ![...dn].some(n => n.startsWith(t)));
+      if (gone.length) L.push(`配置表（${hai.版}）で行ったことになっている担当が、日報にいない：${gone.join("、")}`);
       if (other.length) L.push(`日報にいるのに、配置表（${hai.版}）のこの現場にいない人：${other.map(where).join("、")}`);
     }
     const hw = [...new Set(rows.map(r => String(r.作業内容 || "").trim()).filter(Boolean))].join(" ／ ");
