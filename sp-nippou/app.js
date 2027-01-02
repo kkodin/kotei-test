@@ -22,6 +22,7 @@ function oneNameEdit(a, b) {
 }
 const DEMO = HX.demo;
 const SELF = "ハシックス";   // 自社の会社名（詳細日報と同じ）
+MATOME.set自社(SELF);
 const LKEY = "spn_proto_v1";
 const WX5 = [["晴", "晴"], ["曇", "曇り"], ["雨", "雨"], ["風", "風"], ["雪", "雪"]];   // 2026-11-19 ユーザー：天候は 晴・曇り・雨・風・雪 だけ、いくつでも印
 const wxSet = v => String(v || "").split(/[\/・、,\s]+/).filter(Boolean);
@@ -1058,13 +1059,13 @@ function toForm(r) {
 /* この日の作業（2027-01-02 利用者の指示：その日に作業がある場合それを表示する）。全員の日報（書いた分）と全体工程の、その日の現場を並べる。自分が書いた・入っている現場が先。押すとその現場の日報を開く。
    現場を選んでいないときに、自分の現場が1つだけなら、そのまま開く */
 const DAYW = { k: "", L: null, 番: 0 };
-function dayRows(k) {
-  const m = new Map(), 私 = nk(S.me), at = (名前, コード) => { const key = [...m.keys()].find(n => sameSite(n, 名前)) || 名前; if (!m.has(key)) m.set(key, { 現場: key, コード: コード || "", 私: false, 日報: [], 作業: [], 人: [] }); return m.get(key); }, 足 = (A, v) => { v = String(v || "").trim(); if (v && !A.some(x => nk(x) === nk(v))) A.push(v); };
+function dayRows(k, who = S.me) {
+  const m = new Map(), 私 = nk(who), at = (名前, コード) => { const key = [...m.keys()].find(n => sameSite(n, 名前)) || 名前; if (!m.has(key)) m.set(key, { 現場: key, コード: コード || "", 私: false, 書: false, 日報: [], 作業: [], 人: [] }); return m.get(key); }, 足 = (A, v) => { v = String(v || "").trim(); if (v && !A.some(x => nk(x) === nk(v))) A.push(v); };
   for (const [n, f] of Object.entries(realOn() ? R.files : {})) {
     if (!n.endsWith("_" + k.slice(0, 7) + ".json") || !n.startsWith("個人_")) continue; const doc = f.data || {}, 持 = nk(doc.名前);
     (((doc.日 || {})[k] || {}).行 || []).forEach(row => {
       if (!row || !row.行先) return; const b = row.書式, x = at(row.行先, row.コード), 書 = (b && b.担当者) || doc.名前 || "", 人 = b ? [...(b.下 || []), ...(b.外注 || [])].map(z => z && z[0]).filter(Boolean) : row.人 || [];
-      足(x.日報, 書); if (私 && (持 === 私 || nk(書) === 私 || 人.some(n => nk(n) === 私))) x.私 = true;
+      足(x.日報, 書); if (b || !row.取込 || row.詳しく) x.書 = true; if (私 && (持 === 私 || nk(書) === 私 || 人.some(n => nk(n) === 私))) x.私 = true;
       (b ? (b.上 || []).map(z => z && (z[4] || z[1])) : String(row.作業 || "").split("\n")).forEach(v => 足(x.作業, v)); });
   }
   S.sites.forEach(s => { const p = planOf({ 現場: s.名前, 日付: k }); if (!p || p.site !== s) return; p.list.forEach(b => { const x = at(s.名前, s.コード); if (!x.日報.length) 足(x.作業, (b.夜 ? "（夜）" : "") + (b.作業 || "")); b.社員.forEach(n => 足(x.人, n)); if (b.外注 && b.外注.業者) 足(x.人, b.外注.業者 + (b.外注.人数 ? " " + b.外注.人数 + "名" : "")); if (私 && b.社員.some(n => nk(n) === 私)) x.私 = true; }); });
@@ -1081,14 +1082,15 @@ function openDaySite(名前) {
   const s = siteNames().find(x => sameSite(x.名前, 名前)), k = S.rec.日付, r = { ...blank(), 日付: k, 現場: s ? s.名前 : 名前, 元請: s && s.元請 ? 元名(s.元請) : "" }, c = recs().find(x => sameRec(x, r));
   S.rec = c ? structuredClone(c) : r; S.editing = false; S.dirty = false; S.beforeEdit = null; S.autoMoto = S.rec.id; render(); scrollTo(0, 0); if (!S.rec.未送信) afterSitePick();
 }
+const dayCard = x => `<button type="button" class="dw" data-act="openDay" data-v="${esc(x.現場)}"><b>${esc(x.現場)}</b>${x.書 ? `<span class="tag h">日報あり</span>` : x.日報.length ? `<span class="tag t">配置表から</span>` : `<span class="tag y">予定</span>`}<small>${esc(x.作業.slice(0, 4).join("・") + (x.作業.length > 4 ? " ほか" : "")) || "作業内容なし"}</small>${x.日報.length ? `<small>書いた人：${esc(x.日報.join("・"))}</small>` : x.人.length ? `<small>${esc(x.人.join("・"))}</small>` : ""}</button>`;
 function dayHtml(r) {
   if (!S.読済) return "";
   if (DAYW.k !== r.日付) { clearTimeout(DAYW.t); DAYW.t = setTimeout(() => loadDay(!S.rec.現場), 0); return ""; }
-  const L = (DAYW.L || []).filter(x => !r.現場 || !sameSite(x.現場, r.現場)), 札 = x => `<button type="button" class="dw" data-act="openDay" data-v="${esc(x.現場)}"><b>${esc(x.現場)}</b>${x.日報.length ? `<span class="tag h">日報あり</span>` : `<span class="tag y">予定</span>`}<small>${esc(x.作業.slice(0, 4).join("・") + (x.作業.length > 4 ? " ほか" : "")) || "作業内容なし"}</small>${x.日報.length ? `<small>書いた人：${esc(x.日報.join("・"))}</small>` : x.人.length ? `<small>${esc(x.人.join("・"))}</small>` : ""}</button>`;
+  const L = (DAYW.L || []).filter(x => !r.現場 || !sameSite(x.現場, r.現場));
   const 私 = L.filter(x => x.私), 他 = L.filter(x => !x.私), 頭 = `${jpd(r.日付)} の${r.現場 ? "ほかの" : ""}作業`;
   if (!DAYW.L) return `<div class="plan"><div class="pt">${頭}</div><div class="hint">読んでいます…</div></div>`;
   if (!L.length) return r.現場 ? "" : `<div class="plan"><div class="pt">${頭}</div><div class="hint">この日の作業はありません。</div></div>`;
-  return `<div class="plan"><div class="pt">${頭}　押すと開きます</div>${私.map(札).join("")}${他.length ? `<details${私.length || r.現場 ? "" : " open"}><summary>${私.length ? "ほかの人の現場" : "現場"}（${他.length}件）</summary>${他.map(札).join("")}</details>` : ""}</div>`;
+  return `<div class="plan"><div class="pt">${頭}　押すと開きます</div>${私.map(dayCard).join("")}${他.length ? `<details${私.length || r.現場 ? "" : " open"}><summary>${私.length ? "ほかの人の現場" : "現場"}（${他.length}件）</summary>${他.map(dayCard).join("")}</details>` : ""}</div>`;
 }
 function viewReport(r, tab) {
   const blocks = (rows, format) => rows.length ? rows.map(format).join("") : '<p class="empty">入力はありません。</p>';
@@ -1114,7 +1116,7 @@ $("bEdit").onclick = () => {
 };
 $("bClose").onclick = () => {
   if (!S.editing) {
-    if (new URLSearchParams(location.search).has("d")) $("bBack").click();
+    if (IRI.来た || new URLSearchParams(location.search).has("d")) $("bBack").click();
     else $("bList").click();
     return;
   }
@@ -1174,8 +1176,8 @@ $("bList").onclick = () => {
     (a.map(r => `<div class="it"><div class="tx" data-open="${r.id}"><b>${jpd(r.日付)} ${esc(r.勤務)}</b> ${esc(r.現場)}${r.作業.some(w => w.予定) ? '<span class="tag y">予定</span>' : ""}${r.作業.some(w => w.報告) ? '<span class="tag h">報告</span>' : ""}${r.未送信 ? '<span class="tag ng">未送信</span>' : ""}<small>${r.区分 === "常用" ? "常用" : "請負"}　作業員 ${r.作業員.length}・外注 ${r.外注.length}　${esc(r.更新)}</small></div><button type="button" class="sub small" data-delrec="${r.id}">消す</button></div>`).join("") || `<div class="empty">まだありません</div>`) + `</div>`);
   $("sBody").onclick = e => {
     const leave = () => !S.dirty || confirm("いま書いている日報は保存していません。やめて開きますか？");
-    if (e.target.closest("[data-new]")) { if (!leave()) return; S.rec = blank(); S.editing = true; S.beforeEdit = structuredClone(S.rec); S.dirty = false; S.tab = "kihon"; closeSheet(); render(); lockTake(""); return; }
-    const o = e.target.closest("[data-open]"); if (o) { if (!leave()) return; const r = recs().find(x => x.id === o.dataset.open); if (r) { S.rec = r; S.editing = false; S.dirty = false; S.tab = "kihon"; } closeSheet(); render(); afterSitePick(); return; }
+    if (e.target.closest("[data-new]")) { if (!leave()) return; S.rec = blank(); S.editing = true; S.beforeEdit = structuredClone(S.rec); S.dirty = false; S.tab = "kihon"; closeSheet(); render(); lockTake(""); if (IRI.on) iriGo(() => { }); return; }
+    const o = e.target.closest("[data-open]"); if (o) { if (!leave()) return; const r = recs().find(x => x.id === o.dataset.open); if (r) { S.rec = r; S.editing = false; S.dirty = false; S.tab = "kihon"; } closeSheet(); render(); if (IRI.on) iriGo(() => { }); afterSitePick(); return; }
     const d = e.target.closest("[data-delrec]"); if (d) { const r = recs().find(x => x.id === d.dataset.delrec); if (!r || !confirm(`${jpd(r.日付)} ${r.現場} を一覧から消しますか？（このスマホの控えだけ。本物の日報は消えません）`)) return; putRecs(recs().filter(x => x.id !== r.id)); closeSheet(); $("bList").click(); }
   };
 };
@@ -1233,7 +1235,7 @@ async function start() {
     kst = HX.store(s.app, "kotei"); mst = HX.store(s.app, "kotei", "マスタ"); kk = window.HX_CONFIG.kikai && window.HX_CONFIG.kikai.itemId ? HX.store(s.app, "kikai") : null;
     S.me = s.account.name || ""; realInit(s.app);
   }
-  $("app").hidden = false; $("act").hidden = false;
+  $("app").hidden = false; $("act").hidden = false; if (!/[?&](d|name|code)=/.test(location.search)) { IRI.on = true; IRI.来た = true; IRI.日 = keyOf(new Date()); IRI.月 = IRI.日.slice(0, 7); iriRender(); }
   S.rec = blank(); render();
   toast("現場・名簿・全体工程を読んでいます…", 6000);
   try { await load(kst, mst, kk); } catch (e) { console.warn(e); toast("読めませんでした：" + e.message, 6000); }
@@ -1248,7 +1250,7 @@ async function start() {
     if (nm) { const s = siteNames().find(x => sameSite(x.名前, nm)); S.rec.現場 = s ? s.名前 : nm; if (s && s.元請) { S.rec.元請 = 元名(s.元請); S.autoMoto = S.rec.id; } }
     S.tab = "sagyo"; render(); afterSitePick(q.get("p") || "");
   }
-  S.読済 = true; render();
+  S.読済 = true; render(); if (!(qd || qn || qc)) iriOpen();
   const un = recs().filter(x => x.未送信).length;
   if (un) setTimeout(() => toast(`本物の日報に送れていない日報が ${un} つあります（「一覧」から開いて「保存する」）`, 7000), 3500);
   window.addEventListener("online", () => { if (S.rec && S.rec.未送信) toast("電波が戻りました。「保存する」で本物の日報に送ってください", 6000); });
@@ -1257,6 +1259,6 @@ async function start() {
 if (HX.setView && !new URLSearchParams(location.search).has("pc")) HX.setView("");
 // カレンダーから来たときは「◀ 戻る」（カレンダーへ。スマホでもカレンダーのまま開く ?stay）
 if (new URLSearchParams(location.search).has("d")) $("bBack").hidden = false;
-$("bBack").onclick = () => { if (S.dirty && !confirm("保存していない内容があります。カレンダーに戻りますか？")) return; S.dirty = false; location.href = HX.appUrl("nippou", "?stay=1"); };
+$("bBack").onclick = () => { if (IRI.来た) { iriBack(); return; } if (S.dirty && !confirm("保存していない内容があります。カレンダーに戻りますか？")) return; S.dirty = false; location.href = HX.appUrl("nippou", "?stay=1"); };
 $("bPc").onclick = () => { if (S.dirty && !confirm("保存していない内容があります。PC 版を開きますか？")) return; if (HX.setView) HX.setView("pc"); S.dirty = false; location.href = HX.appUrl("nippou", "?pc"); };
 start();

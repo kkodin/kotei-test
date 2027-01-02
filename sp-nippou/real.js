@@ -97,23 +97,17 @@ const siteIdOf = s => isHon(s) ? HONSHA : s.id;
 const isRowOf = (x, s) => !!(x && x.書式) && (x.書式.現場id === s.id || x.書式.現場id === siteIdOf(s));
 const rowWriter = (row, doc) => row.書式.担当者 || (doc && doc.名前) || "";
 const lockIdOf = (s, who) => isHon(s) && pcNk(who) ? HONSHA + "~" + pcNk(who) : s.id;   // 使用中の札も記入者ごと（詳細日報と同じ名前）
+const shortOf = (s, x) => s.コード && x.コード ? String(s.コード) === String(x.コード) : [s.略称, s.名前].some(n => n && pcNk(n) === pcNk(x.行先));
 // 作業日報で書いた、用紙の無い行（請負の現場）。その人の行を用紙の形にして開く＝保存すると同じ行になる（行が2つになって人を二重に数えないように 2027-01-01）
 function shortReport(s, k, who) {
-  const file = pcNk(who) ? wFileOf(who, k) : "", dd = file && R.files[file] && ((R.files[file].data || {}).日 || {})[k], same = x => (s.コード && x.コード ? String(s.コード) === String(x.コード) : [s.略称, s.名前].some(n => n && pcNk(n) === pcNk(x.行先)));
+  const file = pcNk(who) ? wFileOf(who, k) : "", dd = file && R.files[file] && ((R.files[file].data || {}).日 || {})[k], same = x => shortOf(s, x);
   const L = (dd && dd.行 || []).filter(x => x && !x.書式 && !x.取込 && x.行先 && !x.関連現場 && same(x)), row = L.find(x => (x.区分 === "夜" ? "夜" : "昼") === (S.rec && S.rec.勤務)) || L[0]; if (!row) return null;
-  const q = row.詳しく || {}, sh = row.区分 === "夜" ? "夜" : "昼", P = (c, n, j, a, b, z) => { const r = Array(16).fill(""); r[0] = n || ""; r[1] = a || row.始め || ""; r[2] = b || row.終わり || ""; r[3] = j || ""; r[4] = z || ""; r[12] = c; r[14] = sh; return r; }, own = c => !c || c === "自社" || nk(c) === nk(SELF);
-  const H = (q.人 || [...(row.本人 === false ? [] : [["自社", who]]), ...(row.人 || []).map(n => ["自社", n]), ...(row.外注 || []).flatMap(g => (g.名前 || []).length ? g.名前.map(n => [g.業者, n.名前 || n]) : +g.人数 ? [[g.業者, g.人数 + "名"]] : [])]).filter(h => h[1]);
-  const 下 = H.filter(h => own(h[0])).map(h => P(SELF, h[1], h[2], h[3], h[4], h[5])), 外注 = H.filter(h => !own(h[0])).map(h => P(h[0], h[1], h[2], h[3], h[4], h[5]));
-  (q.機 || (row.機械 || []).map(v => { const t = String((v && v.名前) || v || ""), i = t.indexOf(" "); return i > 0 ? [t.slice(0, i), t.slice(i + 1), "1"] : [t, "", "1"]; })).forEach((m, i) => { const r = 下[i] || (下[i] = P(SELF, "")); if (!r[0]) r[1] = r[2] = r[12] = r[14] = ""; r[5] = m[0] || ""; r[6] = m[1] || ""; r[7] = String(m[2] || "1"); r[13] = m[3] || ""; });
-  return { file, 短: row.id, row: { ...row, 書式: { 天気: "", 気温: "", 担当者: row.記入者 || who, 上: (row.作業行 || []).map(l => ["", l.予定 || "", "", "", l.報告 || ""]), 下, 外注, 車: [], 備考: "", サイン: "", サイン日時: "", 人員手: false, 形態: "請負", 更新: row.更新 || "" } } };
+  return { file, 短: row.id, row: { ...row, 書式: MATOME.用紙へ(row, who) } };
 }
+const formsOf = (s, k, names) => names.flatMap(n => (((R.files[n].data || {}).日 || {})[k]?.行 || []).filter(row => row && row.書式 && (isRowOf(row, s) || (s.コード && row.コード && String(row.コード) === String(s.コード) && !row.書式.現場id))).map(row => ({ file: n, row })));
 // この現場・この日の日報（いちばん新しいもの）。本社は who が記入者のもの。member＝true なら、無ければ who が作業員に入っているもの
 async function findReport(s, k, who, member) {
-  const hits = [];
-  for (const n of await monthFiles(k)) {
-    const dd = ((R.files[n].data || {}).日 || {})[k];
-    (dd && dd.行 || []).forEach(row => { if (row && row.書式 && (isRowOf(row, s) || (s.コード && row.コード && String(row.コード) === String(s.コード) && !row.書式.現場id))) hits.push({ file: n, row }); });
-  }
+  const hits = formsOf(s, k, await monthFiles(k));
   hits.sort((a, b) => String(b.row.書式.更新 || "").localeCompare(String(a.row.書式.更新 || "")));
   if (!isHon(s)) return hits[0] || shortReport(s, k, who);
   const n = pcNk(who), inRow = h => [...(h.row.書式.下 || []), ...(h.row.書式.外注 || [])].some(z => z && z[0] && pcNk(z[0]) === n);
@@ -183,7 +177,7 @@ function fromShoshiki(b, s, k, file) {
     r.外注.push({ 会社: z[12] || "", 名前: z[0], 昼夜: z[14] || sh, 始業: z[1] || "", 終業: z[2] || "", 工種: z[3] || "", 残: z[4] || "", 内容: 内容[z[0]] || "" });
   });
   r.車 = (b.車 || []).filter(z => z && z.some(v => v !== "" && v != null)).map(z => ({ 会社: z[5] || "", 名前: z[6] || "", 車両名: z[7] || "", 車番: z[8] || "", メモ: z[9] || "", 所有者: z[10] || "", 燃料: z[3] || "", 区間: z[2] || "", 金額: z[11] || (z[0] === "高速" ? z[4] || "" : "") }));
-  r.src = { file, sid: s.id, 更新: b.更新 || "" };
+  r.src = { file, sid: s.id, 更新: b.更新 || "", 元: MATOME.J(b), 合: b.合 || {} };   // 元＝開いたときの中身。保存するとき、ほかの人が直した分と合わせるのに使う
   return r;
 }
 // 工事日報の行（writer.js の rowOfDay と同じ形）
@@ -227,22 +221,62 @@ async function realSave(r) {
       const f = R.files[r.src.file], row = (((((f && f.data) || {}).日 || {})[k] || {}).行 || []).find(x => isRowOf(x, s) && (x.書式.更新 || "") === r.src.更新);
       if (row) ex = { file: r.src.file, row };
     }
+    if (ex && (!r.src || r.src.sid !== s.id || r.src.更新 !== (ex.row.書式.更新 || "")) && !confirm(`${jpd(k)} ${r.現場} の日報は、${ex.row.書式.担当者 || "だれか"}さんが書いています（${String(ex.row.書式.更新 || "").slice(5, 16)}）。\nスマホの内容で上書きしますか？`)) return false;
   }
-  if (ex && (!r.src || r.src.sid !== s.id || r.src.更新 !== (ex.row.書式.更新 || ""))) {
-    if (!confirm(`${jpd(k)} ${r.現場} の日報は、${ex.row.書式.担当者 || "だれか"}さんが書いています（${String(ex.row.書式.更新 || "").slice(5, 16)}）。\nスマホの内容で上書きしますか？`)) return false;
-  }
-  const base = ex ? (() => { const b = { ...ex.row.書式 }; delete b.現場id; return b; })() : null;
-  const d = toShoshiki(r, base);
-  await editFile(target, doc => {
-    const dd = doc.日[k] = doc.日[k] || { 行: [], 報告: null }, i = dd.行.findIndex(x => isRowOf(x, s) || (ex && ex.短 && x && x.id === ex.短));
-    const row = rowOf(s, k, d, i >= 0 ? dd.行[i] : ex && ex.file === target ? ex.row : null);
+  const src = r.src && r.src.sid === s.id ? r.src : null;
+  // 開いていない日報がもうある → 上書きせず、合わせて1つにする
+  if (!hon && ex && (!src || !src.元) && !confirm(`${jpd(k)} ${r.現場} の日報は、${ex.row.書式.担当者 || "だれか"}さんが書いています。\nスマホに入れた分と合わせて、1つの日報にしますか？\n（書いてある内容は消えません。同じ人は1回だけにします）`)) return false;
+  // 開いた日報の記入者を、自分で替えたときだけ、新しい記入者のファイルへ移す。そうでなければ、いまの記入者のファイルのまま
+  const 替 = !!(src && src.元 && pcNk(src.元.担当者) !== pcNk(r.記入者)), file = hon || !ex || 替 ? target : ex.file, 答 = new Map();
+  let d = null;
+  const 合 = 今 => {   // 今＝いまファイルにある用紙（無ければ null）→ 書く用紙
+    const 印 = { ...((今 && 今.合) || {}), ...((src && src.合) || {}) }, 付 = x => { if (Object.keys(印).length) x.合 = 印; return x; };
+    if (hon || !今) return 付(toShoshiki(r, 今));
+    const b = MATOME.J(今); delete b.現場id;
+    if (src && src.元 && JSON.stringify(src.元) === JSON.stringify(b)) return 付(toShoshiki(r, b));   // 開いてから、だれも直していない
+    const 私 = toShoshiki(r, src && src.元 ? src.元 : null);
+    if (!src || !src.元) { MATOME.足す(b, 私); b.担当者 ||= r.記入者; b.更新 = nowS(); return 付(スマ(b, 私)); }
+    const 前 = toShoshiki(fromShoshiki(src.元, s, k, src.file), src.元), m = MATOME.三つ(src.元, 前, 私, b), 問 = m.ぶ.filter(x => !答.has(x.所 + "|" + x.今));
+    if (問.length) { const ok = confirm(`開いたあとに、ほかの人も同じ所を直しています。\n${問.slice(0, 8).map(x => `・${x.所}：ほかの人「${String(x.今).slice(0, 20)}」／あなた「${String(x.私).slice(0, 20)}」`).join("\n")}${問.length > 8 ? `\nほか${問.length - 8}か所` : ""}\n\nOK＝あなたの内容にする\nキャンセル＝ほかの人の内容を残す\n（ほかの直した所は、どちらも残ります）`); 問.forEach(x => 答.set(x.所 + "|" + x.今, ok)); }
+    m.ぶ.forEach(x => { if (答.get(x.所 + "|" + x.今)) x.入(); }); m.d.更新 = nowS(); return 付(スマ(m.d, 私));
+  };
+  let 今の = null;
+  await editFile(file, doc => {
+    const dd = doc.日[k] = doc.日[k] || { 行: [], 報告: null }, i = dd.行.findIndex(x => isRowOf(x, s) || (ex && ex.短 && x && x.id === ex.短)), old = i >= 0 ? dd.行[i] : null;
+    今の = old ? old.書式 || MATOME.用紙へ(old, r.記入者) : ex ? ex.row.書式 : null; d = 合(今の);
+    const row = rowOf(s, k, d, old || (ex && ex.file === file ? ex.row : null));
     if (i >= 0) dd.行[i] = row; else dd.行.push(row);
     dd.報告 = dd.報告 || { だれ: r.記入者, いつ: "日報スマホ" }; dd.更新 = nowS();
   }, r.記入者, k);
   // 記入者を替えた → 前の人のファイルから外す（同じ現場・同じ日の日報は1つ）
-  if (ex && ex.file !== target) await editFile(ex.file, doc => { const dd = doc.日[k]; if (!dd) return; dd.行 = (dd.行 || []).filter(x => !isRowOf(x, s)); if (!dd.行.length) dd.報告 = null; }, "", k);
-  r.src = { file: target, sid: s.id, 更新: d.更新 };
+  if (ex && ex.file !== file) await editFile(ex.file, doc => { const dd = doc.日[k]; if (!dd) return; dd.行 = (dd.行 || []).filter(x => !(hon ? isRowOf(x, s) : x && (x.id === ex.row.id || (isRowOf(x, s) && x.書式.更新 === ex.row.書式.更新)))); if (!dd.行.length) dd.報告 = null; }, "", k);
+  if (!hon) d = await 重なり(s, k, file) || d;
+  Object.assign(r, fromShoshiki(MATOME.J(d), s, k, file), { id: r.id, 現場: r.現場, 元請: r.元請 });
   return true;
+}
+// 2人がほぼ同時に初めて保存して、日報が2つできたとき：名前の順で先のファイルに合わせ、もう1つを外す（先に足してから外すので、途中で切れても消えない）
+async function 重なり(s, k, file) {
+  const L = formsOf(s, k, await monthFiles(k)); if (L.length < 2) return null; L.sort((a, b) => a.file < b.file ? -1 : 1);
+  const 先 = L[0]; let d = null;
+  await editFile(先.file, doc => { const dd = doc.日[k], i = dd.行.findIndex(x => isRowOf(x, s)); if (i < 0) return; d = dd.行[i].書式; L.slice(1).forEach(x => { MATOME.足す(d, x.row.書式); d.合 = { ...(x.row.書式.合 || {}), ...(d.合 || {}) }; if (!Object.keys(d.合).length) delete d.合; }); d.更新 = nowS(); dd.行[i] = rowOf(s, k, d, dd.行[i]); d = dd.行[i].書式; }, "", k);
+  if (!d) return null;
+  for (const x of L.slice(1)) await editFile(x.file, doc => { const dd = doc.日[k]; if (dd) dd.行 = (dd.行 || []).filter(y => !(isRowOf(y, s) && y.書式.更新 === x.row.書式.更新)); }, "", k);
+  if (file !== 先.file) toast(`${先.row.書式.担当者 || "ほかの人"}さんも同時に書いていたので、1つに合わせました`, 6000);
+  d = MATOME.J(d); delete d.現場id; return d;
+}
+// 合わせたあとの用紙に、スマホだけの細かいこと（機械・材料の分類、作業内容）を付け直す
+function スマ(d, 私) {
+  const A = d.スマホ || {}, B = 私.スマホ || {}, 機 = [...(B.機械 || []), ...(A.機械 || [])], 材 = [...(B.材料 || []), ...(A.材料 || [])], dn = (d.下 || []).filter(Boolean);
+  d.スマホ = { ...B, ...A, 内容: { ...(A.内容 || {}), ...(B.内容 || {}) }, 機械: dn.filter(z => z[5]).map(z => 機.find(e => e && [e.種類, e.規格].filter(Boolean).join(" ") === (z[6] || "") && (!e.会社 || e.会社 === z[13])) || {}), 材料: dn.filter(z => z[9]).map(z => 材.find(e => e && e.材料名 + (e.規格 ? " " + e.規格 : "") === z[9]) || {}) };
+  d.頁 = Math.max(1, Math.ceil(d.上.length / 5), Math.ceil(d.下.length / 16), Math.ceil(d.外注.length / 4), Math.ceil(d.車.length / 3)); d.保存先 = "記入者"; return d;
+}
+// この現場・この日に、ほかの人が作業日報に書いた短い行（まだ入れていないもの）を、用紙に足す。返り値＝{ 名: 入れた人, 合 }
+function ほか足す(s, k, f, 自分の) {
+  const 合 = { ...(f.合 || {}) }, 名 = [];
+  Object.keys(R.files).filter(n => n.startsWith("個人_") && n.endsWith("_" + k.slice(0, 7) + ".json")).sort().forEach(n => { const doc = R.files[n].data || {};
+    (((doc.日 || {})[k] || {}).行 || []).forEach(x => { if (!MATOME.人手(x) || x.id === 自分の || !shortOf(s, x) || 合[x.id] === MATOME.札(x, doc.名前)) return;
+      if (MATOME.有(MATOME.足す(f, MATOME.新しい(x, doc.名前 || "", MATOME.前札({ 合, 連携: f.連携 }, x.id))))) 名.push(x.記入者 || doc.名前); 合[x.id] = MATOME.札(x, doc.名前); }); });
+  return { 名: [...new Set(名)], 合 };
 }
 
 /* ---------- 使用中の札（詳細日報の LOCK と同じ形：{ 名前, 人, 端末, 開始, いつ, 頼み?, 答え? }） ---------- */
@@ -257,17 +291,19 @@ const hm = t => { const d = new Date(t); return pad(d.getHours()) + ":" + pad(d.
 async function lockCheck(sid) {
   if (!realOn() || !sid) return { other: false };
   const r = await R.常用.get(lockFile(sid)).catch(() => null), by = r && r.data;
-  return { other: !!(by && !isMe(by) && Date.now() - by.いつ < LSTALE), by, eTag: r && r.eTag };
+  const 人 = !!(by && !isMe(by) && Date.now() - by.いつ < LSTALE), 携 = 人 && /^sp/.test(by.端末 || "");   // ほかのスマホどうしは止めない（保存するときに合わせる）。詳細日報とは今までどおり止め合う
+  return { other: 人 && !携, 携, by, eTag: r && r.eTag };
 }
 // 現場・日を選んだら札を取る（ほかの人が使っていれば、見るだけの表示）
 async function lockTake(sid) {
   if (LK.sid && LK.sid !== sid && LK.mine) lockRelease();
-  LK.sid = sid || ""; LK.mine = false; LK.by = null; LK.ask = null;
+  LK.sid = sid || ""; LK.mine = false; LK.by = null; LK.携 = null; LK.ask = null;
   if (!realOn() || !sid) { paintLock(); return; }
   try {
     for (let n = 0; n < 2; n++) {
       const c = await lockCheck(sid); if (LK.sid !== sid) return;
       if (c.other) { LK.by = c.by; paintLock(); return; }
+      if (c.携) { LK.携 = c.by; paintLock(); return; }
       try { await R.常用.put(lockFile(sid), { 名前: meName(), 人: meKey(), 端末: devId0(), 開始: isMe(c.by) ? c.by.開始 : Date.now(), いつ: Date.now() }, c.eTag || null); LK.mine = true; paintLock(); return; }
       catch (e) { if (e.status !== 412 && e.status !== 409) throw e; }
     }
@@ -279,7 +315,8 @@ async function lockBeat() {
   try {
     const r = await R.常用.get(lockFile(sid)), by = r && r.data;
     if (LK.sid !== sid) return;
-    if (!LK.mine) { if (!by || Date.now() - by.いつ >= LSTALE || isMe(by)) return lockTake(sid); LK.by = by; paintLock(); return; }
+    if (!LK.mine) { if (!by || Date.now() - by.いつ >= LSTALE || isMe(by)) return lockTake(sid); if (/^sp/.test(by.端末 || "")) { LK.by = null; LK.携 = by; } else { LK.by = by; LK.携 = null; } paintLock(); return; }
+    if (by && !isMe(by) && /^sp/.test(by.端末 || "")) { LK.mine = false; LK.携 = by; paintLock(); return; }
     if (by && !isMe(by)) { LK.mine = false; LK.by = by; paintLock(); toast(`${by.名前}さんが編集を始めたので、保存できなくなりました`, 6000); return; }
     const q = by && by.頼み && LK.done !== by.頼み.いつ && Date.now() - by.頼み.いつ < LSTALE ? by.頼み : null;   // 詳細日報から交代を頼まれている
     LK.ask = q;
@@ -312,6 +349,7 @@ function paintLock() {
   if (!bar) { bar = document.createElement("div"); bar.id = "lockBar"; bar.className = "lockbar"; $("cur").after(bar); }
   if (LK.ask) { bar.hidden = false; bar.className = "lockbar ask"; bar.innerHTML = `🔔 <b>${esc(LK.ask.名前)}</b>さんが詳細日報で交代を頼んでいます。<button type="button" class="pri small" data-swap="交代">交代する</button><button type="button" class="sub small" data-swap="待って">待ってもらう</button>`; }
   else if (!LK.mine && LK.by && LK.sid) { bar.hidden = false; bar.className = "lockbar"; bar.innerHTML = `👁 <b>${esc(LK.by.名前)}</b>さんが詳細日報でこの現場を開いています（${hm(LK.by.開始)} から）。閉じるまで保存できません。<button type="button" class="sub small" data-relock="1">もう一度確かめる</button>`; }
+  else if (!LK.mine && LK.携 && LK.sid) { bar.hidden = false; bar.className = "lockbar"; bar.innerHTML = `📱 <b>${esc(LK.携.名前)}</b>さんもスマホで書いています。保存すると、1つの日報に合わせます。`; }
   else bar.hidden = true;
   bar.onclick = e => { const b = e.target.closest("[data-swap]"); if (b) return answerSwap(b.dataset.swap); if (e.target.closest("[data-relock]")) lockTake(LK.sid); };
 }
@@ -321,12 +359,23 @@ window.addEventListener("pagehide", lockRelease);
 
 /* ---------- 現場・日を選んだとき：本物の日報があれば開く・札を取る ---------- */
 let pickSeq = 0;
+// まだ入れていない、ほかの人の分があるか
+const 残り = (s, k, r, ex) => !isHon(s) && ほか足す(s, k, { ...MATOME.J(ex ? ex.row.書式 : {}), 合: { ...((ex && ex.row.書式.合) || {}), ...((r.src && r.src.sid === s.id && r.src.合) || {}) } }, ex && ex.短).名.length > 0;
 async function takeReportLock(r) {
   if (!realOn() || !r.現場) return;
   try {
     const site = await siteFor(r.現場, false);
     if (S.rec === r && S.editing) await lockTake(lockIdOf(site, r.記入者));
   } catch (e) { toast("使用状況を確認できませんでした：" + e.message); }
+}
+// まだだれも日報を書いていない現場：配置表から取り込んだ行の人と作業内容を、下書きとして入れる（保存するまで日報にはならない 2027-01-02）
+function 下書き(s, r) {
+  if (S.dirty || r.作業員.length || r.外注.length || r.機械.length || r.材料.length || r.作業.some(w => w.予定 || w.報告)) return;
+  const f = { 天気: r.天気 || "", 気温: r.気温 || "", 担当者: r.記入者, 上: [], 下: [], 外注: [], 車: [], 形態: r.区分 === "常用" ? "常用" : "請負" }; let n = 0;
+  Object.keys(R.files).filter(x => x.startsWith("個人_") && x.endsWith("_" + r.日付.slice(0, 7) + ".json")).sort().forEach(x => { const doc = R.files[x].data || {}, 名 = (S.people.find(p => nk(p.名前) === nk(doc.名前)) || {}).名前 || "";
+    (((doc.日 || {})[r.日付] || {}).行 || []).forEach(y => { if (!y || y.書式 || !y.取込 || !shortOf(s, y)) return; n++; MATOME.足す(f, MATOME.用紙へ(名 ? y : { ...y, 本人: false }, 名)); }); });
+  if (!n) return; const nr = fromShoshiki(f, s, r.日付, ""); nr.id = r.id; delete nr.src; nr.現場 = r.現場; nr.元請 = r.元請 || nr.元請; S.rec = nr; if (S.editing) S.beforeEdit = structuredClone(r); render();
+  toast("配置表の人と作業内容を入れて開きました。まだ日報ではありません。「編集」で直して「保存する」と日報になります", 7000);
 }
 async function afterSitePick(person) {   // person：カレンダーで押した人（本社のとき、その人の日報を開く）
   const r = S.rec, seq = ++pickSeq;
@@ -336,13 +385,16 @@ async function afterSitePick(person) {   // person：カレンダーで押した
     if (s.始業 && !r.src && !r.作業員.length) { const sh = r.勤務 === "夜" ? "夜" : "昼", st = sh === "夜" ? s.夜始業 : s.始業, en = sh === "夜" ? s.夜終業 : s.終業; if (st && en && (r.始業 !== st || r.終業 !== en)) { r.始業 = st; r.終業 = en; render(); } }   // 現場の定時（詳細日報の決まり）
     if (S.editing) lockTake(lockIdOf(s, r.記入者));
     if (r.日付 < MOVE_FROM) return;
-    const ex = await findReport(s, r.日付, person || r.記入者, !!person); if (seq !== pickSeq || !ex) return;
-    if (r.src && r.src.sid === s.id && r.src.更新 === (ex.row.書式.更新 || "")) return;   // 開いているものと同じ
-    const who = ex.row.書式.担当者 || "だれか", filled = r.作業員.length || r.外注.length || r.機械.length || r.材料.length || r.作業.some(w => w.予定 || w.報告);
-    if (filled && !confirm(`${jpd(r.日付)} ${r.現場} の日報は、${who}さんが書いています。\nそれを開きますか？（いまスマホに入れた分は消えます）`)) { toast("開きませんでした。保存するときに上書きするか聞きます", 5000); return; }
-    const b = { ...ex.row.書式 }; delete b.現場id;
-    const nr = fromShoshiki(b, s, r.日付, ex.file); nr.id = r.id;
-    S.rec = nr; S.editing = false; S.dirty = false; lockTake(""); render();
-    toast(`${who}さんの日報を開きました（${String(b.更新 || "").slice(5, 16)} 更新）`, 5000);
+    const ex = await findReport(s, r.日付, person || r.記入者, !!person); if (seq !== pickSeq) return; if (!ex && (isHon(s) || !残り(s, r.日付, r, null))) { if (!isHon(s) && !r.src) 下書き(s, r); return; }
+    if (r.src && r.src.sid === s.id && r.src.更新 === ((ex && ex.row.書式.更新) || "") && !残り(s, r.日付, r, ex)) return;   // 開いているものと同じ
+    const hon = isHon(s), who = (ex && ex.row.書式.担当者) || "", filled = r.作業員.length || r.外注.length || r.機械.length || r.材料.length || r.作業.some(w => w.予定 || w.報告);
+    const 入れた = filled && !(r.src && !S.dirty), 直し中 = 入れた && !hon && !(r.src && r.src.元);   // 直し中＝まだ本物の日報を開いていない、自分で入れた分がある
+    if (入れた && !confirm(hon ? `${jpd(r.日付)} ${r.現場} の日報は、${who || "だれか"}さんが書いています。\nそれを開きますか？（いまスマホに入れた分は消えます）` : 直し中 ? `${jpd(r.日付)} ${r.現場} は、ほかの人も日報を書いています。\nいまスマホに入れた分と合わせて、1つの日報にしますか？` : `${jpd(r.日付)} ${r.現場} の日報が、新しくなっています。\n開き直しますか？（まだ保存していない直しは消えます。キャンセルしても、保存するときに合わせます）`)) return;
+    const b = ex ? MATOME.J(ex.row.書式) : { 天気: "", 気温: "", 担当者: S.me || r.記入者 || "", 上: [], 下: [], 外注: [], 車: [], 備考: "", サイン: "", サイン日時: "", 人員手: false, 形態: r.区分 === "常用" ? "常用" : "請負", 更新: "" }; delete b.現場id;
+    const 元 = ex ? MATOME.J(b) : null, 足 = hon ? { 名: [], 合: {} } : ほか足す(s, r.日付, b, ex && ex.短); if (直し中) MATOME.足す(b, toShoshiki(r, null));
+    const nr = fromShoshiki(b, s, r.日付, ex ? ex.file : ""); nr.id = r.id; nr.src.元 = 元; nr.src.合 = 足.合; nr.src.更新 = 元 ? 元.更新 || "" : ""; if (!hon) { nr.現場 = r.現場; nr.元請 = r.元請 || nr.元請; }
+    S.rec = nr; S.editing = 直し中 ? S.editing : false; S.dirty = 直し中; if (!S.editing) lockTake(""); render();
+    const 人 = [...new Set([who, ...足.名].filter(Boolean))];
+    toast(直し中 ? `${人.join("・")}さんの分と合わせました。「保存する」で1つの日報になります` : 足.名.length ? `${人.join("・")}さんの分を合わせて開きました。直して保存すると1つの日報になります` : `${who || "だれか"}さんの日報を開きました（${String(b.更新 || "").slice(5, 16)} 更新）`, 6000);
   } catch (e) { console.warn(e); toast("本物の日報を読めませんでした：" + e.message, 6000); }
 }

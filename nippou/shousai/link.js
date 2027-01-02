@@ -150,7 +150,7 @@ async function linkPull(s, k) {
   if (site() !== s || UI.day !== k || RO || !canEdit() || busyEditing()) return;   // 見るだけのときは黙って入れない
   // LINK_FROM より前の日：工事日報で押した行から開いて、まだ日報が無いときだけ、その行を入れる（2026-12-30。前に書いた日報は変えない）
   const old = k < LINK_FROM; if (old && !oldPick(s, k)) return;
-  const got = [];
+  const got = [], 全 = got;
   // 工事日報で押した行：その日の日報がまだ無いときだけ、取り込んだ行（配置表など）でも入れる。同じ現場の人（行.同行）も作業員に
   let pickHon = false;   // 押した行が「本社（現場名）」：この現場の日報に（本社）✓ を付ける（2026-11-21）
   // まだどの記入者のファイルにも無い日（この端末だけの空の日も）なら入れる（2026-11-21：前に開いた空の日が残っていると入らなかった）
@@ -159,6 +159,7 @@ async function linkPull(s, k) {
   if (E && E.hon) pickHon = true;
   docs.forEach(doc => (((doc.日 || {})[k] || {}).行 || []).forEach(r => {
     if (isHonPart(s) && nk(doc.名前) !== nk(s.書き手)) return;   // 本社は記入者ごと：ほかの人が工事日報に書いた本社の分は入れない（2026-12-25）
+    const 済 = ((day() || {}).合 || {})[r.id] ? MATOME.前の(MATOME.前札({ 合: day().合 }, r.id)) : null, got = { push: x => { if (!済 || !済.has((x.t === "人" || x.t === "外" ? "人" : x.t === "機" ? "機" : "文") + MATOME.z(x.n || x.v))) 全.push(x); } };   // スマホや「この日報に入れる」で、もう入れた分（そのあと用紙で消した分も）は入れない
     const picked = E && r.id === E.rid; if (picked && r.行先 === "本社") pickHon = true;
     // 押した行は、名前が詳細日報の現場名とちがっても（阿久和南道路改良 ↔ 正式名の 造成工事。2026-11-21）この現場の行（開くときに現場を決めた行なので）
     if (old && !picked) return;
@@ -188,7 +189,7 @@ async function linkPull(s, k) {
       if (!d.上.some(r => r && String(r[4] || "").trim() === x.v.trim())) { linkPut("up", i >= 0 && !(d.上[i] || [])[4] ? i : slotOf(d.上, 4), [[4, x.v]]); n++; }
     } else if (x.t === "機") {
       const m = mach && (mach.機械 || []).find(v => nk(kikaiName(v)) === nk(x.v));
-      if (!(m ? rowOfMach(d, m) : d.下.some(r => r && nk(r[5] || "") === nk(x.v)))) { linkPut("dn", slotOf(d.下, 5), m ? [[5, m.名前], [6, m.規格 || ""], [13, SELF], [7, "1"]] : [[5, x.v]]); n++; }
+      if (!(m ? rowOfMach(d, m) : d.下.some(r => r && r[5] && nk(r[5] + (r[6] || "")) === nk(x.v)))) { linkPut("dn", slotOf(d.下, 5), m ? [[5, m.名前], [6, m.規格 || ""], [13, SELF], [7, "1"]] : [[5, x.v]]); n++; }
     }
     const dd = ensureDay(); (dd.連携 ||= {})[x.key] = 1;
   });
