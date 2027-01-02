@@ -33,7 +33,7 @@ const XL = (() => {
   function 値(g, r, c) {
     const G0 = 組(g), d = D(g)[r]; if (c === 0) { if (r === 0) return G0.現場 ? siteOf(G0.現場).名前 : ""; if (r === 1) return G0.昼夜; } if (文か(r, c)) { const t = 文(g, r, c); return t.頭 === r ? t.L[t.i] || "" : ""; }
     if (c >= 7) return String(G0.機[r]?.[KF[c - 7]] ?? ""); if (!d) return ""; if (c === 1) return d.t === "工" ? G0.工種 : d.t === "会" ? d.p.会社 : d.t === "名" ? d.p.名前 : "";
-    if (c === 2) return d.t === "会" ? 人数文(G0, comOf(G0, d.p)) : ""; if (d.t === "工") return c < 5 ? G0[TF[c]] || "" : ""; return d.t === "名" || (d.t === "会" && ninOf(d.p.名前)) ? String(d.p[TF[c]] ?? "") : "";
+    if (c === 2) return d.t === "会" ? 人数文(G0, 表の(G0, d.p)) : ""; if (d.t === "工") return c < 5 ? G0[TF[c]] || "" : ""; return d.t === "名" || (d.t === "会" && ninOf(d.p.名前)) ? String(d.p[TF[c]] ?? "") : "";
   }
 
   /* ---- 位置 ---- */
@@ -91,7 +91,7 @@ const XL = (() => {
   const 囲む = v => /[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
   function 集める() {   // 選んだ範囲を、字と、この用紙に貼るときの手がかり（会社か名前か・職種・どの欄の文か）にする
     const e = 端(), 行 = []; for (let n = e.t; n <= e.u; n++) { const { g, r } = rel(n), d = D(g)[r], v = []; for (let c = e.l; c <= e.m; c++) v.push(値(g, r, c));
-      const t = { g, r, t: d?.t || "", 工種: d?.p?.工種 || "", f: r < 予行(組(g)) ? "予定" : "報告", 続: 文か(r, e.l) && 文(g, r, e.l).頭 !== r, 昼夜: 組(g).昼夜 }; if (e.l <= 6 && e.m >= 6) t.続6 = 文(g, r, 6).頭 !== r; if (e.l === 0 && r >= 2) t.続0 = 文(g, r, 0).頭 !== r; if (d?.t === "会") { const x = comOf(組(g), d.p); if (畳む(組(g), x)) t.名 = x.n.map(p => ({ ...p })); } 行.push({ v, t }); }
+      const t = { g, r, t: d?.t || "", 工種: d?.t === "会" && 仲(組(g), d.p).length > 1 ? "" : d?.p?.工種 || "", f: r < 予行(組(g)) ? "予定" : "報告", 続: 文か(r, e.l) && 文(g, r, e.l).頭 !== r, 昼夜: 組(g).昼夜 }; if (e.l <= 6 && e.m >= 6) t.続6 = 文(g, r, 6).頭 !== r; if (e.l === 0 && r >= 2) t.続0 = 文(g, r, 0).頭 !== r; if (d?.t === "会") { const x = 表の(組(g), d.p); if (畳む(組(g), x)) t.名 = x.n.map(p => ({ ...p })); } 行.push({ v, t }); }
     return { 行, l: e.l, m: e.m, 字: 行.map(x => x.v.map(囲む).join("\t")).join("\r\n") };
   }
   const 平 = s => String(s || "").replace(/\r\n?/g, "\n").replace(/\n$/, "");
@@ -100,7 +100,7 @@ const XL = (() => {
   }
   function 源(e, 消) {   // 切り取る物を、物そのもので覚える（貼ったあとに行がずれても間違えない）
     const 人 = new Map(), 機 = new Map(), 文々 = [], 時 = []; for (let n = e.t; n <= e.u; n++) { const { g, r } = rel(n), G0 = 組(g), d = D(g)[r];
-      if (e.l <= 1 && e.m >= 1) { if (d?.t === "工") 文々.push([G0, "工種", 0]); else if (d?.p) { if (!人.has(G0)) 人.set(G0, new Set()); 人.get(G0).add(d.p); } } else for (let c = Math.max(3, e.l); c <= Math.min(5, e.m); c++) if (d?.t === "名" || d?.t === "会") 時.push([d.p, TF[c]]);
+      if (e.l <= 1 && e.m >= 1) { if (d?.t === "工") 文々.push([G0, "工種", 0]); else if (d?.p) { if (!人.has(G0)) 人.set(G0, new Set()); 仲(G0, d.p).forEach(p => 人.get(G0).add(p)); } } else for (let c = Math.max(3, e.l); c <= Math.min(5, e.m); c++) if (d?.t === "名" || d?.t === "会") 仲(G0, d.p).forEach(p => 時.push([p, TF[c]]));
       if (e.m >= 7 && G0.機[r]) { if (e.l <= 7) { if (!機.has(G0)) 機.set(G0, new Set()); 機.get(G0).add(G0.機[r]); } else for (let c = Math.max(7, e.l); c <= e.m; c++) 時.push([G0.機[r], KF[c - 7]]); }
       for (const c of [0, 6]) if (e.l <= c && e.m >= c && 文か(r, c)) { const t = 文(g, r, c); if (t.頭 === r && t.i < t.L.length) 文々.push([G0, t.f, t.i]); } }
     人.forEach((P0, G0) => coms(G0).forEach(x => { if (P0.has(x.h)) { const 他 = x.n.filter(p => !P0.has(p)); if (他.length && 消 && !(e.t === e.u && e.l === e.m)) { P0.delete(x.h); return; } if (他.length) { const q = CL.行.find(y => y.t.t === "会" && y.v[1 - CL.l] === x.h.会社); if (q) q.t.名 = [...(q.t.名 || []), ...他].filter((p, i, L) => L.findIndex(z => z.名前 === p.名前) === i).map(p => ({ ...p })); x.n.forEach(p => P0.add(p)); } } }));   // 会社の行だけを切り取ったら、下の名前もいっしょに動かす。消すときは、会社のマス1つを選んだときだけ下の名前も消し、範囲や行ごとなら名前の残る会社は残す
@@ -141,17 +141,18 @@ const XL = (() => {
             const 工 = t && c0 <= 1 ? t.t === "工" : p.r0 + i === 0 && !挿; if (工) { if (!挿 || !G0.工種) G0.工種 = v; 実[i] = "工"; return; } if (!v && m == null) return;
             const c = readC(v), 会 = t?.t ? t.t === "会" : m != null || c.数 != null || !!MASTER[c.会社] || (!findHito(v) && (d?.t === "会" || ((!d || d.t === "新") && !ctx)));
             if (会) { const 名 = c.会社, 数 = m ?? c.数; let h;
-              if (!挿 && d?.t === "会" && 在(d.p)) { h = d.p; if (名) { const X = comOf(G0, h); [X.h, ...X.n].forEach(q => { q.会社 = 名; }); } }
+              if (!挿 && d?.t === "会" && 在(d.p)) { h = d.p; if (名) 改社(G0, h, 名); }
               else { h = coms(G0).find(q => q.h.会社 === 名)?.h; if (!h) { h = P(名, "", "", G0.始, G0.終); const b = d?.t === "新" ? null : ctx || 社(d); let j = b ? G0.人.indexOf(b) + (挿 && !ctx && d.t === "会" ? 0 : comOf(G0, b).n.length + 1) : G0.人.length; G0.人.splice(j, 0, h); } }
+              if (数 != null && 仲(G0, h).length > 1) { const c = h.会社; 人数だけ(G0, h, 0); h = coms(G0).find(q => q.h.会社 === c).h; }
               const 名数 = comOf(G0, h).n.length; if (数 != null) setUn(G0, h, Math.max(0, Math.max(数, ninOf(h.名前) + (d?.p === h ? 0 : 名数)) - 名数)); if (ab && 誘会(G0, h.会社)) 区入れ(G0, h.会社, ab.A, ab.B); else if (m != null) 区入れ(G0, h.会社, 0, 0); if (t?.工種 || c.工種) h.工種 = t?.工種 || c.工種; ctx = h; 実[i] = h;
               (t?.名 || []).forEach(q => 後.push([h, q])); return; }
             if (G0.人.some(y => y.名前 === v && y !== d?.p)) { 重++; return; }
             if (!挿 && d?.t === "名" && 在(d.p)) { const q = d.p; q.名前 = v; if (t) q.工種 = t.工種; else { const f = findHito(v); if (f) q.工種 = f[2] || ""; } if (ctx) q.会社 = ctx.会社; 実[i] = q; return; }
             const f = findHito(v), h = ctx || 社(d) || (f ? comFor(G0, f[0]) : comFor(G0, SELF)), a = addName(G0, h, v); if (t?.工種) a.工種 = t.工種; if (挿 && d?.t === "名" && 在(d.p) && d.p.会社 === h.会社) { G0.人.splice(G0.人.indexOf(a), 1); G0.人.splice(G0.人.indexOf(d.p), 0, a); } else if (挿 && d?.t === "会" && d.p === h) { G0.人.splice(G0.人.indexOf(a), 1); G0.人.splice(G0.人.indexOf(h) + 1 + 頭数++, 0, a); } 実[i] = a; });
           後.forEach(([h, q]) => { if (!G0.人.includes(h) || G0.人.some(y => y.名前 === q.名前)) return; Object.assign(addName(G0, h, q.名前), { 工種: q.工種, 始: q.始, 終: q.終, 残: q.残 }); }); }
-        else if (c0 === 2) p.L.forEach((x, i) => { const d = p.D[p.r0 + i], v = String(at(i, 2) || ""), q = 読AB(v), m = readC(v).数; if (d?.t !== "会") return; if (q && 誘会(G0, d.p.会社)) 人数入れ(G0, d.p, q, readC(q.残).数); else if (!q && m != null && setTotal(G0, d.p, m)) 区入れ(G0, d.p.会社, 0, 0); });
+        else if (c0 === 2) p.L.forEach((x, i) => { const d = p.D[p.r0 + i], v = String(at(i, 2) || ""), q = 読AB(v), m = readC(v).数; if (d?.t !== "会") return; if (q && 誘会(G0, d.p.会社)) 人数入れ(G0, d.p, q, readC(q.残).数); else if (!q && m != null) 人数だけ(G0, d.p, m); });
         if ([3, 4, 5].some(有列)) p.L.forEach((x, i) => { const d = p.D[p.r0 + i], q = 有列(1) ? 実[i] : d?.t === "工" ? "工" : d?.p; if (!q) return; const 読 = c => c === 5 ? han(at(i, 5)) : normTime(at(i, c) || "");
-          if (q === "工") { if (!挿) { const a = 有列(3) && 読(3) ? 読(3) : G0.始, b = 有列(4) && 読(4) ? 読(4) : G0.終; setTimes(G0, a, b); } } else if (q.名前) [3, 4, 5].forEach(c => { if (有列(c) && (at(i, c) || !有列(1))) q[TF[c]] = 読(c); }); });
+          if (q === "工") { if (!挿) { const a = 有列(3) && 読(3) ? 読(3) : G0.始, b = 有列(4) && 読(4) ? 読(4) : G0.終; setTimes(G0, a, b); } } else if (q.名前) { const Q = 仲(G0, q); [3, 4, 5].forEach(c => { if (有列(c) && (at(i, c) || !有列(1))) Q.forEach(y => { y[TF[c]] = 読(c); }); }); } });
         /* 機械 */
         if (c0 + w > 7) { let j = 挿 ? p.機.slice(p.r0).map(m => G0.機.indexOf(m)).find(i => i >= 0) ?? G0.機.length : 0; p.L.forEach((x, i) => { const r = p.r0 + i, 前 = p.機[r], o = {}; KF.forEach((f, a) => { if (有列(7 + a)) o[f] = f === "数" ? han(at(i, 7 + a)) : 文字(at(i, 7 + a)).trim(); });
           if (!有列(7)) { if (前 && G0.機.includes(前) && !挿) Object.assign(前, o); return; } if (!o.名) return; if (挿) G0.機.splice(j++, 0, { ...K(o.名), ...o }); else if (前 && G0.機.includes(前)) Object.assign(前, o); else G0.機.push({ ...K(o.名), ...o }); }); }
@@ -167,14 +168,14 @@ const XL = (() => {
     const e = 端(); if (見()) return 見札(); const 単 = 一();
     変える(() => { const k0 = CL; CL = 集める(); const k = 源(e, true); CL = k0;
       if (単 && S.c === 1 && D(S.g)[S.r]?.t === "名") { delName(組(S.g), D(S.g)[S.r].p); k.人.clear(); } else k.人.forEach((P0, G0) => { const 名 = [...P0].filter(p => !isHead(p)), 頭 = [...P0].filter(isHead); if (!頭.length) { 名.forEach(p => delName(G0, p)); P0.clear(); } });
-      if (e.l === 2) for (let n = e.t; n <= e.u; n++) { const { g, r } = rel(n), d = D(g)[r]; if (d?.t === "会") setUn(組(g), d.p, 0); }
+      if (e.l === 2) for (let n = e.t; n <= e.u; n++) { const { g, r } = rel(n), d = D(g)[r]; if (d?.t === "会") 仲(組(g), d.p).length > 1 ? 人数だけ(組(g), d.p, 0) : setUn(組(g), d.p, 0); }
       if (e.l >= 3 && e.l <= 5) for (let n = e.t; n <= e.u; n++) { const { g, r } = rel(n); if (D(g)[r]?.t === "工") for (let c = e.l; c <= Math.min(4, e.m); c++) 組(g)[TF[c]] = ""; }
       消す源(k, false); });
   }
   function 行消し() { const e = 端(); if (見()) return 見札(); const k0 = CL; CL = 集める(); const k = 源(e, true); CL = k0; if (変える(() => 消す源(k, true))) toast("消しました（「元に戻す」で戻せます）"); }
   function 会社の所() { if (!S || !on() || S.c < 1 || S.c > 5) return null; const g = 組(S.g), d = D(S.g)[S.r]; if (!d?.p) return null; const c = d.t === "会" || d.t === "名" ? d.p.会社 : ""; return c ? { g, c } : null; }   // 会社の行か、その下の名前の行
   function 人々() {   // 選んだ範囲にいる人（名前の行と、名前を書いていない人数の行。たたんだ会社は下の名前も）
-    if (!S || !on()) return []; const e = 端(), m = new Map(); for (let n = e.t; n <= e.u; n++) { const { g, r } = rel(n), d = D(g)[r]; if (d?.t === "名") m.set(d.p, g); else if (d?.t === "会") { if (ninOf(d.p.名前)) m.set(d.p, g); const x = comOf(組(g), d.p); if (畳む(組(g), x)) x.n.forEach(p => m.set(p, g)); } } return [...m].map(([p, g]) => ({ p, g }));
+    if (!S || !on()) return []; const e = 端(), m = new Map(); for (let n = e.t; n <= e.u; n++) { const { g, r } = rel(n), d = D(g)[r]; if (d?.t === "名") m.set(d.p, g); else if (d?.t === "会") { 仲(組(g), d.p).forEach(p => { if (ninOf(p.名前)) m.set(p, g); }); const x = 表の(組(g), d.p); if (畳む(組(g), x)) x.n.forEach(p => m.set(p, g)); } } return [...m].map(([p, g]) => ({ p, g }));
   }
   function 空行() {   // 空の行を入れる。会社と名前は、会社ごとに空いた行がいつもあるので、文と機械だけをずらす
     const e = 端(), 頭 = rel(e.t), n = e.u - e.t + 1; if (見()) return 見札(); const T = [0, 6].filter(c => e.l <= c && e.m >= c && 文か(頭.r, c)).map(c => 文(頭.g, 頭.r, c)).filter(t => t.i < t.L.length), 機 = e.m >= 7 && 頭.r < 組(頭.g).機.length; if (!T.length && !機) return toast("ここは、もう空いています");
