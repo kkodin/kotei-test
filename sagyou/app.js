@@ -85,16 +85,21 @@ function 人数だけ(g, h, n) {   // 人数の欄に数だけを書いた。A�
   if (区 && n) { if (n < 区.A + 区.B) { toast("A と B の合計より少なくなっています。「A1 B5」のように書いてください"); return false; } return setTotal(g, h, n); }
   if (!setTotal(g, h, n)) return false; 区入れ(g, c, 0, 0); return true;
 }
-const 内札 = q => [q.A ? "誘導員A " + q.A : "", q.B ? "誘導員B " + q.B : ""].filter(Boolean).join("　");
+const 内札 = q => [q.A ? `誘導員A ${q.A}人` : "", q.B ? `誘導員B ${q.B}人` : ""].filter(Boolean).join("　");
+function 内訳(g, x) {   // 会社の行に出す A・B の人数。名前の右の職種と、名前を書いていない人数から数える。だれが A・B か分からない日は 区 のとおり。無ければ null
+  if (!誘会(g, x.h.会社)) return null; const q = 区の(g, x); if (q) return q; const 数 = k => 名区(x, k) + (x.頭 || [x.h]).reduce((a, h) => a + (誘区(h.工種) === k ? ninOf(h.名前) : 0), 0), o = { A: 数("A"), B: 数("B") }; return o.A + o.B ? o : null;
+}
 const 人数文 = (g, x) => { const q = x.内 ? { A: x.内.A + 名区(x, "A"), B: x.内.B + 名区(x, "B") } : 区の(g, x); return q ? (x.計 === q.A + q.B ? "" : x.計 + " ") + 区字(q) : x.計 ? String(x.計) : ""; };
 function 区入れ(g, c, a, b) { const o = { ...(g.区 || {}) }; if (a || b) o[c] = { A: a, B: b }; else delete o[c]; if (Object.keys(o).length) g.区 = o; else delete g.区; }
 function 区移(g, c, 先) { const q = g.区?.[c]; if (!q || c === 先) return; 区入れ(g, c, 0, 0); if (誘会(g, 先)) 区入れ(g, 先, q.A, q.B); }
 function 人数入れ(g, h, q, 数) {   // q＝読AB の結果。数＝いっしょに書いてあった全部の人数
   const X = 表の(g, h); if (X?.頭) { const a = q.A - 名区(X, "A"), b = q.B - 名区(X, "B"), m = a < 0 || b < 0 ? "名前を書いてある人の A・B より少なくなっています" : put誘(g, X.h, h.会社, 数 ?? q.A + q.B + 名区(X, ""), a, b, 残種(X)); if (m) toast(m); return !m; }
-  const L = coms(g).filter(x => x.h.会社 === h.会社), ab = q.A + q.B; if (L.length === 1) { const k = L[0].n.length; setUn(g, h, Math.max(k, 数 ?? ab, ab) - k); } else if (ab > L.reduce((a, x) => a + x.計, 0)) { toast("A と B の合計が、この会社の人数より多くなっています"); return false; }
+  const L = coms(g).filter(x => x.h.会社 === h.会社), ab = q.A + q.B;
+  if (["A", "B"].some(k => q[k] < L.reduce((a, x) => a + 名区(x, k), 0))) { toast("名前の右の職種と合いません。A・B は、名前の右の職種で直してください"); return false; } if (L.length === 1) { const k = L[0].n.length; setUn(g, h, Math.max(k, 数 ?? ab, ab) - k); } else if (ab > L.reduce((a, x) => a + x.計, 0)) { toast("A と B の合計が、この会社の人数より多くなっています"); return false; }
+  if (L.length === 1) { const x = coms(g).find(y => y.h.会社 === h.会社), a = 名区(x, "A"), b = 名区(x, "B"); if (誘区(x.h.工種)) x.h.工種 = "誘導員"; if (q.A === a && q.B === b) { 区入れ(g, h.会社, 0, 0); return true; } }   // 名前の職種で足りているときは、内訳を別に持たない
   区入れ(g, h.会社, q.A, q.B); return true;
 }
-const listP = g => 表(g).filter(x => x.h.会社 || x.計).flatMap((x, i, L) => [[(x.h.会社 ? x.h.会社 + (x.h.工種 && L.filter(y => y.h.会社 === x.h.会社).length > 1 ? " " + x.h.工種 : "") : x.h.工種 || "（会社なし）") + "", x.h.名前 ? x.h : null, x.計 ? `${x.内 || 区の(g, x) ? "誘導員 " + 区字(x.内 || 区の(g, x)) + "　" : ""}${x.計}人` : ""], ...x.n.map(p => ["　" + p.名前, p])]);   // 印刷・ほかの人の分に出す並び ＝ [名前, 時間を出す人, 会社の人数]
+const listP = g => 表(g).filter(x => x.h.会社 || x.計).flatMap((x, i, L) => [[(x.h.会社 ? x.h.会社 + (x.h.工種 && L.filter(y => y.h.会社 === x.h.会社).length > 1 ? " " + x.h.工種 : "") : x.h.工種 || "（会社なし）") + "", x.h.名前 ? x.h : null, x.計 ? `${(q => q ? "誘導員 " + 区字(q).replace(/\d+/g, "$&人") + (q.A + q.B === x.計 ? "" : `　${x.計}人`) : x.計 + "人")(内訳(g, x))}` : ""], ...x.n.map(p => ["　" + p.名前, p])]);   // 印刷・ほかの人の分に出す並び ＝ [名前, 時間を出す人, 会社の人数]
 
 /* 班ごとの形 ⇔ 保存の形（人と機材を同じ行に詰める） */
 function pack(v) {
@@ -296,9 +301,9 @@ function leftCells(g, r, D = desc(g)) {
   if (d.t === "新") return [`<div class="who new">${co("", "")}</div>`, "", ""];
   if (d.t === "空") return [`<div class="who na">${inp("data-ld=名", "", "人", d.h.会社 + "の作業員名", 'lang="ja" placeholder="作業員名"')}</div>`, "", ""];
   const p = d.p; if (d.t === "名") return [`<div class="who na">${inp("data-ld=名", p.名前, "人", "作業員名", 'lang="ja"')}<button data-who title="会社・職種を直す">${esc(p.工種 || (見() ? "" : "職種"))}</button></div>`, tmCell(p, "data-ld", p.名前, true), same(p)];
-  const x = 表の(g, p), 分 = x.内 || 区の(g, x), un = (x.頭 || [p]).reduce((a, h) => a + ninOf(h.名前), 0);
+  const x = 表の(g, p), 分 = 内訳(g, x), un = (x.頭 || [p]).reduce((a, h) => a + ninOf(h.名前), 0);
   const 閉 = 畳む(g, x), 矢 = 外名(x) ? `<button class="tata" data-tata tabindex="-1" aria-expanded="${!閉}" title="${閉 ? "押すと名前を出します：" + esc(x.n.map(q => q.名前).join("、")) : "押すと名前をたたみます"}">${閉 ? "▶" : "▼"}</button>` : "";
-  return [`<div class="who">${矢}${co(p.会社, x.計 || "", 分 && (分.A || 分.B) ? `<button data-who class="abk" title="A・B の人数を直す">${x.内 && x.n.length ? "ほか " : ""}${内札(分).split("　").map(s => `<span>${s}</span>`).join(" ")}</button>` : un ? `<button data-who title="名前を書いていない ${un}名の職種を直す">${x.n.length ? `ほか${un}名 ` : ""}${esc(p.工種 || (見() ? "" : "職種"))}</button>` : "")}</div>`, un ? tmCell(p, "data-ld", `${p.会社}の${x.n.length ? "ほか" : ""}${un}名`, true) : "", un ? same(p) : ""];
+  return [`<div class="who">${矢}${co(p.会社, x.計 || "", 分 ? `<button data-who class="abk${分.A + 分.B === x.計 ? " zen" : ""}" title="全部で ${x.計}人。押すと A・B の人数を直せます">${内札(分).split("　").map(s => `<span>${s}</span>`).join(" ")}</button>` : un ? `<button data-who title="名前を書いていない ${un}名の職種を直す">${x.n.length ? `ほか${un}名 ` : ""}${esc(p.工種 || (見() ? "" : "職種"))}</button>` : "")}</div>`, un ? tmCell(p, "data-ld", `${p.会社}の${x.n.length ? "ほか" : ""}${un}名`, true) : "", un ? same(p) : ""];
 }
 function rightCells(g, r) {
   if (空班(g) || r > g.機.length) return ["", "", "", "", ""]; const k = g.機[r] || blankK(), n = !g.機[r];
@@ -417,6 +422,7 @@ function rows(el, n) {   // 班の行を n 行まで増やす
 }
 function fit(el) {   // 作業内容・施工箇所が長ければ行を足す
   let n = 0; el.querySelectorAll("textarea").forEach(t => { const a = t.style.cssText; t.style.cssText = "bottom:auto;height:0"; n = Math.max(n, Math.ceil((t.scrollHeight - 2) / ROW) + (t.classList.contains("nai") ? (t.dataset.gf === "報告" ? 予行(V.班[+el.dataset.g]) : 2) : 0)); t.style.cssText = a; });
+  const 札 = el.querySelector("td.tool"), 中 = 札 && [...札.children].map(x => x.getBoundingClientRect()).filter(r => r.height); if (中?.length) n = Math.max(n, Math.ceil((Math.max(...中.map(r => r.bottom)) - Math.min(...中.map(r => r.top)) + 12) / ROW));   // 左のボタンが行より高いと、行だけが間延びして作業内容の線とずれる
   rows(el, n);
 }
 function filler() {   // 残りの行
@@ -858,7 +864,7 @@ function 見札() { const m = KAKU.me(); toast(DB.view === "j" ? V.班.some(私�
 document.addEventListener("keydown", e => { if (!e.target.matches?.(".nis input,.nis textarea") || !見() || e.ctrlKey || e.altKey || e.metaKey) return; if (e.key.length === 1 || e.keyCode === 229 || ["Process", "Backspace", "Delete", "F2"].includes(e.key)) 見札(); });
 document.addEventListener("dblclick", e => { if (見() && e.target.matches?.(".nis input,.nis textarea")) 見札(); });
 let W = null;
-function openWho(gi, p) { const g = V.班[gi], h = isHead(p); W = { g, p, 会: p.会社 }; $("whoT").textContent = `作業${gi + 1} の${h ? "会社と人数" : "作業員"}`; $("whoL").textContent = h ? "人数" : "名前"; $("whoKai").hidden = !p.会社; $("whoDel").textContent = h ? "この会社を消す" : "この人を消す"; $("whoC").value = p.会社; $("whoN").value = h ? 表の(g, p).計 : p.名前; $("whoK").value = p.工種; const y = W.y = h && is誘業(p.会社); $("whoAB").hidden = !y; if (y) { const L = coms(g).filter(x => x.h.会社 === p.会社), un = r => L.filter(x => 誘区(x.h.工種) === r).reduce((a, x) => a + ninOf(x.h.名前), 0); $("whoN").value = L.reduce((a, x) => a + x.計, 0); const M = 表の(g, p), q = g.区?.[p.会社] || (M.頭 && { A: M.内.A + 名区(M, "A"), B: M.内.B + 名区(M, "B") }); $("whoA").value = (q ? q.A : un("A")) || ""; $("whoB").value = (q ? q.B : un("B")) || ""; if (誘区(p.工種)) $("whoK").value = "誘導員"; } openDlg($("dWho")); }
+function openWho(gi, p) { const g = V.班[gi], h = isHead(p); W = { g, p, 会: p.会社 }; $("whoT").textContent = `作業${gi + 1} の${h ? "会社と人数" : "作業員"}`; $("whoL").textContent = h ? "人数" : "名前"; $("whoKai").hidden = !p.会社; $("whoDel").textContent = h ? "この会社を消す" : "この人を消す"; $("whoC").value = p.会社; $("whoN").value = h ? 表の(g, p).計 : p.名前; $("whoK").value = p.工種; const y = W.y = h && is誘業(p.会社); $("whoAB").hidden = !y; if (y) { const L = coms(g).filter(x => x.h.会社 === p.会社), un = r => L.filter(x => 誘区(x.h.工種) === r).reduce((a, x) => a + ninOf(x.h.名前), 0); $("whoN").value = L.reduce((a, x) => a + x.計, 0); const M = 表の(g, p), q = 内訳(g, M); $("whoA").value = (q ? q.A : un("A")) || ""; $("whoB").value = (q ? q.B : un("B")) || ""; if (誘区(p.工種)) $("whoK").value = "誘導員"; } openDlg($("dWho")); }
 function put誘(g, p, c, n, a, b, k) {   // 誘導員の会社：名前を書いていない人数を A・B・区分なしの行に分ける。戻り値＝できない理由
   const L = coms(g).filter(x => x.h.会社 === p.会社), N = L.flatMap(x => x.n), un = n - N.length; if (un < 0) return `名前が ${N.length}人書いてあります。減らすときは名前を消してください`; if (a + b > un) return `A と B の合計が、${N.length ? "名前の無い" : ""}人数（${un}名）より多くなっています`;
   const at = g.人.indexOf(L[0].h), t = L.map(x => x.h).find(x => x.名前) || p, mk = (q, m) => P(c, m ? m + "名" : "", q, t.始 || g.始, t.終 || g.終, m ? t.残 : ""), rest = un - a - b, H = [[k, rest], ["誘導員A", a], ["誘導員B", b]].filter(([, m], i) => m || (!i && (N.length || !un))).map(x => mk(...x)); N.forEach(q => { q.会社 = c; });
@@ -868,7 +874,7 @@ $("dWho").addEventListener("click", e => { const b = e.target.closest("button");
   if (b.id === "whoKai") { $("dWho").close(); return KAI.開く(g, p.会社); }
   if (b.id === "whoDel") { mark(); if (h) 消社(g, p); else delName(g, p); }
   else if (b.id === "whoOk") { const k = readC(n).数; if (h ? k == null : !n || k != null) return toast(h ? "人数は数字で入れてください" : "名前を入れてください（人数は会社の行に書きます）");
-    if (W.y && h && is誘業(c)) { const [a, b2] = ["whoA", "whoB"].map(i => { const v = $(i).value.trim(); return v ? readC(v).数 : 0; }); if (a == null || b2 == null) return toast("A・B の人数は数字で入れてください"); mark(); const X = coms(g).filter(x => x.h.会社 === p.会社), 名 = X.some(x => x.n.length), 計 = X.reduce((s, x) => s + x.計, 0); let m = ""; if (名 && 仲(g, p).length > 1) { if (!人数入れ(g, p, { A: a, B: b2 }, k)) return void undo.pop(); 改社(g, coms(g).find(x => x.h.会社 === W.会).h, c); } else if (!名) { 区入れ(g, p.会社, 0, 0); m = put誘(g, p, c, k, a, b2, $("whoK").value.trim()); } else if (a + b2 > k) m = `A と B の合計が、人数（${k}名）より多くなっています`; else if (X.length > 1 && k !== 計) m = "人数は、会社の行ごとに直してください"; else if (X.length === 1 && !setTotal(g, p, k)) return void undo.pop(); else { X.forEach(x => [x.h, ...x.n].forEach(z => { z.会社 = c; })); 区入れ(g, W.会, 0, 0); 区入れ(g, c, a, b2); p.工種 = $("whoK").value.trim(); } if (m) { undo.pop(); return toast(m); } $("dWho").close(); save(); render(); return; }
+    if (W.y && h && is誘業(c)) { const [a, b2] = ["whoA", "whoB"].map(i => { const v = $(i).value.trim(); return v ? readC(v).数 : 0; }); if (a == null || b2 == null) return toast("A・B の人数は数字で入れてください"); mark(); const X = coms(g).filter(x => x.h.会社 === p.会社), 名 = X.some(x => x.n.length), 計 = X.reduce((s, x) => s + x.計, 0); let m = ""; if (名 && 仲(g, p).length > 1) { if (!人数入れ(g, p, { A: a, B: b2 }, k)) return void undo.pop(); 改社(g, coms(g).find(x => x.h.会社 === W.会).h, c); } else if (!名) { 区入れ(g, p.会社, 0, 0); m = put誘(g, p, c, k, a, b2, $("whoK").value.trim()); } else if (a + b2 > k) m = `A と B の合計が、人数（${k}名）より多くなっています`; else if (X.length > 1 && k !== 計) m = "人数は、会社の行ごとに直してください"; else if (X.length === 1 && !setTotal(g, p, k)) return void undo.pop(); else if (X.length === 1 && a + b2) { if (!人数入れ(g, p, { A: a, B: b2 }, k)) return void undo.pop(); 改社(g, p, c); 区移(g, W.会, c); if (!誘区($("whoK").value)) p.工種 = $("whoK").value.trim(); } else { X.forEach(x => [x.h, ...x.n].forEach(z => { z.会社 = c; })); 区入れ(g, W.会, 0, 0); 区入れ(g, c, a, b2); p.工種 = $("whoK").value.trim(); } if (m) { undo.pop(); return toast(m); } $("dWho").close(); save(); render(); return; }
     mark(); if (h) { const M = 表の(g, p); if (M.頭 ? k !== M.計 : !setTotal(g, p, k)) { undo.pop(); if (M.頭) toast("会社を変えるときは、人数はそのままにしてください"); return; } 改社(g, p, c); 区移(g, W.会, c); }
     else { p.名前 = n; if (c !== p.会社) { const o = coms(g).find(x => x.n.includes(p)); g.人.splice(g.人.indexOf(p), 1); if (o.計 === 1) delCom(g, o.h); p.会社 = c; g.人 = norm([...g.人, p], g); } }
     p.工種 = $("whoK").value.trim(); } else return;
