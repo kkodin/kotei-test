@@ -672,7 +672,7 @@ function personCard(l, w, i) {
   const noName = l === "外注" && !w.名前 && +w.人数 > 0, nm = noName ? "名前未定" : w.名前;
   const kNg = S.rec.区分 === "常用" && !w.工種;
   return `<section class="card pc ${ng ? "ng" : wn ? "wn" : ""}">
-    <div class="card-remove">${l === "外注" ? `<b>${esc(w.会社)} ${i + 1}人目</b>` : ""}<button type="button" class="sub" data-act="del" data-l="${l}" data-i="${i}">消去</button></div>
+    <div class="card-remove">${l === "外注" ? `<b>${esc(w.会社)} ${i + 1}人目</b>` : ""}<button type="button" class="sub fdel" data-act="del" data-l="${l}" data-i="${i}">削除</button></div>
     ${fr("会社", false, l === "外注" ? pkBtn(w.会社, "会社を絞込", `data-act="personCompany" data-i="${i}"`) : esc(w.会社 || SELF))}
     ${fr("名前", false, pkBtn(nm, "名前を絞込", `data-act="pickName" data-l="${l}" data-i="${i}"`))}
     ${fr("昼夜", false, segH("昼夜", ["昼", "夜"], w.昼夜, l, i))}
@@ -708,12 +708,20 @@ function rowWarn(l, w) {
   if (companyOfPerson(w.名前) == null) return "名簿にいない人です（保存はできます。あとで名簿に足してください）。";
   return "";
 }
+/* 作業員・外注・機械・材料・車は、名前だけを並べる。押すと、その1件の詳細（直す欄・削除）が下に出る（2027-01-02 利用者の指示） */
+const 名の = { 作業員: w => w.名前, 外注: w => w.名前, 機械: m => m.使用機材, 材料: m => m.材料名, 車: c => c.車両名 || c.車番 || c.名前 };
+function 折(l, o, i, 中, 印) {
+  const on = S.開 === o, 名 = 名の[l](o) || (l === "外注" ? "（名前未定" + (+o.人数 > 1 ? " " + o.人数 + "名" : "") + "）" : "（まだ選んでいません）");
+  return `<div class="fo ${on ? "on" : ""}"><button type="button" class="fn" data-act="fold" data-l="${l}" data-i="${i}" aria-expanded="${on}"><span>${esc(名)}</span>${印 ? `<em class="${印[0]}">${印[1]}</em>` : ""}<i>${on ? "▲" : "▼"}</i></button>${on ? `<div class="fb">${中()}</div>` : ""}</div>`;
+}
+const 人折 = (l, w, i) => 折(l, w, i, () => personCard(l, w, i), rowErr(l, w, i) ? ["ng", "直す所あり"] : rowWarn(l, w) ? ["wa", "確かめる"] : null);
+const 会社別 = (a, f) => a.map((w, i) => (i && nk(a[i - 1].会社) === nk(w.会社) ? "" : `<div class="grp gc">${esc(w.会社 || "（会社なし）")}</div>`) + f(w, i)).join("");
 function hito(r) {
   const by = {};
   r.作業員.concat(r.外注).forEach(w => { const k = (w.工種 || "（工種なし）") + "｜" + w.昼夜; by[k] = (by[k] || 0) + (w.名前 ? 1 : +w.人数 || 1); });
   const sum = Object.keys(by).length ? `<div class="sum"><b>工種別の集計</b>（作業員＋外注）<table><tr><th>工種</th><th>昼夜</th><th>人員</th></tr>${Object.entries(by).map(([k, v]) => { const [a, b] = k.split("｜"); return `<tr><td>${esc(a)}</td><td>${b}</td><td>${v}</td></tr>`; }).join("")}</table></div>` : "";
   return planHtml(r, "hito") + fh("作業員", false, "自社の人（社員・従業員）") +
-    (r.作業員.length ? r.作業員.map((w, i) => personCard("作業員", w, i)).join("") : `<div class="empty">まだいません。</div>`) +
+    (r.作業員.length ? r.作業員.map((w, i) => 人折("作業員", w, i)).join("") : `<div class="empty">まだいません。</div>`) +
     `<button type="button" class="add" data-act="addHito">＋ 作業員を選ぶ</button>` + sum;
 }
 function kikai(r) {
@@ -722,7 +730,7 @@ function kikai(r) {
   const row = (m, i) => {
     const company = m.区分 === "自社" ? "自社" : m.会社 || m.区分;
     return `<section class="card">
-      <div class="card-remove"><button type="button" class="sub" data-act="mminus" data-i="${i}">消去</button></div>
+      <div class="card-remove"><button type="button" class="sub fdel" data-act="mminus" data-i="${i}">削除</button></div>
       ${fr("区分", false, cell(i, "区分", esc(company), "絞込"))}
       ${fr("分類", false, cell(i, "種別", esc(m.種別), "絞込"))}
       ${fr("機械名", false, cell(i, "名前", esc(m.使用機材), "絞込"))}
@@ -732,32 +740,32 @@ function kikai(r) {
   };
   return fh("使用機材", false, "", `<button type="button" class="kh" data-act="candEdit">候補編集</button>`) +
     (pl.length ? `<div class="pln"><div class="grp">${jpd(r.日付)} ${r.勤務}　この現場に予定している機械（押すと入る）</div><div class="chips">${pl.map((p, j) => `<button type="button" data-act="addPlanned" data-i="${j}" class="${hasPlanned(r, p) ? "used" : ""}">${esc(p.区分 === "自社" ? "自社" : p.会社 || "リース")}・${esc(p.名前)} ${esc([p.種類, p.能力].filter(Boolean).join(" "))}<small> ${esc(p.from)}</small></button>`).join("")}</div></div>` : "") +
-    r.機械.map(row).join("") +
+    r.機械.map((m, i) => 折("機械", m, i, () => row(m, i))).join("") +
     `<button type="button" class="add" data-act="mplus" data-i="${r.機械.length - 1}">＋ 機械を追加</button>`;
 }
 function zai(r) {
   return fh("材料", false, "押すと 分類・材料名・規格 で絞り込み") +
-    (r.材料.length ? r.材料.map((m, i) => `<div class="card"><div class="ch">${pkBtn(m.材料名 ? m.材料名 + (m.規格 ? " " + m.規格 : "") : "", "材料を選ぶ", `data-act="pickZai" data-i="${i}"`, !m.材料名)}<button type="button" class="x" data-act="del" data-l="材料" data-i="${i}">✕</button></div>` +
+    (r.材料.length ? r.材料.map((m, i) => 折("材料", m, i, () => `<div class="card"><div class="ch">${pkBtn(m.材料名 ? m.材料名 + (m.規格 ? " " + m.規格 : "") : "", "材料を選ぶ", `data-act="pickZai" data-i="${i}"`, !m.材料名)}<button type="button" class="sub fdel" data-act="del" data-l="材料" data-i="${i}">削除</button></div>` +
       (m.分類 ? `<div class="mline"><span class="tg">${esc(m.分類)}</span></div>` : "") +
-      `<div class="grid2"><div><label class="lb">数量${m.単位 ? "（" + esc(m.単位) + "）" : ""}</label>${num("材料", i, "数量", m.数量)}</div><div><label class="lb">実費（円）</label>${num("材料", i, "実費", m.実費)}</div></div></div>`).join("") : `<div class="empty">まだありません。</div>`) +
+      `<div class="grid2"><div><label class="lb">数量${m.単位 ? "（" + esc(m.単位) + "）" : ""}</label>${num("材料", i, "数量", m.数量)}</div><div><label class="lb">実費（円）</label>${num("材料", i, "実費", m.実費)}</div></div></div>`)).join("") : `<div class="empty">まだありません。</div>`) +
     `<button type="button" class="add" data-act="addZai">＋ 材料を足す</button>`;
 }
 function gai(r) {
   r.外注 = expandExternalCards(r.外注);
   return planHtml(r, "gai") + fh("外注", false, "外注として来た人。会社を選ぶとその会社の人だけが出ます") +
-    (r.外注.length ? r.外注.map((w, i) => personCard("外注", w, i)).join("") : `<div class="empty">まだいません。</div>`) +
+    (r.外注.length ? 会社別(r.外注, (w, i) => 人折("外注", w, i)) : `<div class="empty">まだいません。</div>`) +
     `<button type="button" class="add" data-act="addGai">＋ 外注会社・人数を入れる</button>`;
 }
 function car(r, etc) {
   // 2026-11-19 詳細日報が「燃料カード・ETCカードの所有者別」の形になったのに合わせた（1台に1枚。燃料と ETC を同じカードに）
   r.車.forEach(c => { if (c.給油 && !c.燃料) c.燃料 = c.給油; if (c.種類 === "高速" && c.実費 && !c.金額) c.金額 = c.実費; delete c.給油; delete c.種類; delete c.往復; delete c.実費; });   // 前の形の控え
   return fh(etc ? "高速代" : "燃料", false) +
-    (r.車.length ? r.車.map((c, i) => `<div class="card"><div class="ch">${pkBtn(c.名前 ? c.名前 + "（" + (c.会社 || "") + "）" : "", "だれ（会社・名前）", `data-act="pickDriver" data-i="${i}"`)}<button type="button" class="x" data-act="del" data-l="車" data-i="${i}">✕</button></div>` +
+    (r.車.length ? r.車.map((c, i) => 折("車", c, i, () => `<div class="card"><div class="ch">${pkBtn(c.名前 ? c.名前 + "（" + (c.会社 || "") + "）" : "", "だれ（会社・名前）", `data-act="pickDriver" data-i="${i}"`)}<button type="button" class="sub fdel" data-act="del" data-l="車" data-i="${i}">削除</button></div>` +
       `<div class="grid2"><div><label class="lb">車両名</label>${pkBtn(c.車両名, "選ぶ", `data-act="pickCar" data-i="${i}"`)}</div><div><label class="lb">車番</label>${inp("車", i, "車番", c.車番)}</div></div>` +
       `<div class="grid2"><div><label class="lb">所有者</label>${pkBtn(c.所有者, "選ぶ", `data-act="pickOwner" data-i="${i}"`)}</div>
       ${etc ? `<div><label class="lb">ETC 使用区間</label>${pkBtn(c.区間, "区間を選ぶ", `data-act="pickKukan" data-i="${i}"`)}</div><div><label class="lb">ETC 金額（円）</label>${num("車", i, "金額", c.金額)}</div>`
       : `<div><label class="lb">燃料(L)</label>${num("車", i, "燃料", c.燃料)}</div>`}</div>` +
-      `<label class="lb">メモ</label>${inp("車", i, "メモ", c.メモ)}</div>`).join("") : `<div class="empty">まだありません。</div>`) +
+      `<label class="lb">メモ</label>${inp("車", i, "メモ", c.メモ)}</div>`)).join("") : `<div class="empty">まだありません。</div>`) +
     `<button type="button" class="add" data-act="addCar">＋ 車を足す</button>`;
 }
 
@@ -770,7 +778,7 @@ $("bDetails").onclick = () => { S.tab = "kihon"; render(); scrollTo(0, 0); };
 async function browseReportDay(step) {
   if (!S.rec || S.editing || S.dirty || S.dayLoading) return;
   const current = S.rec, k = addDays(current.日付, step);
-  if (k < MOVE_FROM) { toast("11月1日より前の日報はPC版で開いてください"); return; }
+  if (k < MOVE_FROM) { toast("11月1日より前の日報はパソコンで見てください"); return; }
   S.dayLoading = true; ++pickSeq; render();
   try {
     let next = { ...blank(), 日付: k, 現場: current.現場, 元請: current.元請, 区分: current.区分,
@@ -865,6 +873,12 @@ $("pane").addEventListener("click", e => {
         record[f] = v; touch(); render();
       });
     }
+    case "fold": S.開 = S.開 === r[l][i] ? null : r[l][i]; render(); return;
+    case "vedit": S.開 = r[l][i]; $("bEdit").click(); return;
+    case "vdel": {   // 見ているときの削除：編集に入って外す。「保存する」で決まる（「閉じる」でやめられる）
+      const o = r[l][i], n = 名の[l](o) || "この行"; if (!confirm(`${n} を日報から削除しますか？\n（このあと「保存する」を押すと決まります）`)) return;
+      $("bEdit").click(); const j = S.rec[l].indexOf(o); if (j >= 0) S.rec[l].splice(j, 1); S.開 = null; touch(); render(); toast(`${n} を外しました。「保存する」を押すと決まります。やめるときは「閉じる」`, 6000); return;
+    }
     case "workMode": S.mode = b.dataset.v; render(); return;
     case "clearWork": {
       const col = workColumn();
@@ -883,7 +897,7 @@ $("pane").addEventListener("click", e => {
       const w = r.作業[i], col = S.mode === "報告" ? "報告" : "予定", oth = col === "報告" ? "予定" : "報告", on = oth === "予定" ? "作業予定" : "完了報告";
       if (!confirm(w[oth] ? `${on}も消えますがよいですか？\n（${on}：${w[oth]}）` : "この行を消しますか？")) return;
       r.作業.splice(i, 1); if (!r.作業.length) r.作業.push({ 予定: "", 報告: "" }); touch(); render(); return;
-    } else { const a = r[l]; const what = l === "作業" ? "この行" : (a[i].名前 || a[i].使用機材 || a[i].材料名 || a[i].種類 || "これ"); if (!confirm(what + " を消しますか？")) return; a.splice(i, 1); if (l === "作業" && !a.length) a.push({ 予定: "", 報告: "" }); touch(); render(); return; }
+    } else { const a = r[l]; const what = 名の[l] && 名の[l](a[i]) || (l === "外注" ? `${a[i].会社 || ""}（名前未定）` : "この行"); if (!confirm(what + " を消しますか？")) return; a.splice(i, 1); if (l === "作業" && !a.length) a.push({ 予定: "", 報告: "" }); touch(); render(); return; }
     case "copyPlan": {
       const n = r.作業.filter(w => w.予定 && !w.報告).length;
       if (!n) { toast("写す作業予定がありません（完了報告が空の行だけ写します）"); return; }
@@ -902,7 +916,7 @@ $("pane").addEventListener("click", e => {
       if (k === "能力") return capSheet(i);
       return wheel({ title: "台数", vals: range(1, 30), cur: r.機械[i].数量 || 1, unit: "台", clear: true, done: v => { r.機械[i].数量 = v; touch(); render(); } });
     }
-    case "mplus": r.機械.splice(i + 1, 0, blankM()); touch(); render(); return;
+    case "mplus": r.機械.splice(i + 1, 0, S.開 = blankM()); touch(); render(); return;
     case "mminus": { const m = r.機械[i]; if ((m.使用機材 || m.区分) && !confirm(`${m.使用機材 || "この行"} を消しますか？`)) return; r.機械.splice(i, 1); touch(); render(); return; }
     case "addPlanned": { const p = plannedMachines(r)[i]; if (!p) return; if (hasPlanned(r, p)) { toast("もう入っています"); return; }
       r.機械.push({ 区分: p.区分, 会社: p.会社, 種別: p.cat, 使用機材: p.名前, 種類: p.種類 || "", 規格: p.能力, 分類: p.分類 || "", 数量: "", 所有者: p.区分 === "自社" ? SELF : p.会社 || "リース" }); touch(); render(); return; }
@@ -945,7 +959,7 @@ $("pane").addEventListener("click", e => {
     }
     case "addGai": return pickCompany(co => addGaiFlow(co, "", r.勤務));
     case "qty": { const o = r[l][i], f = b.dataset.f; o[f] = String(Math.max(1, (+o[f] || 1) + +b.dataset.d)); touch(); render(); return; }
-    case "addZai": r.材料.push({ 分類: "", 材料名: "", 規格: "", 単位: "", 数量: "", 実費: "" }); touch(); render(); return pickMaterial(r.材料.length - 1, true);
+    case "addZai": r.材料.push(S.開 = { 分類: "", 材料名: "", 規格: "", 単位: "", 数量: "", 実費: "" }); touch(); render(); return pickMaterial(r.材料.length - 1, true);
     case "pickZai": return pickMaterial(i);
     case "pickWork": {
       const col = workColumn(), site = siteKotei(r);
@@ -958,7 +972,7 @@ $("pane").addEventListener("click", e => {
           storeWork(area);
         } });
     }
-    case "addCar": r.車.push({ 会社: "", 名前: "", 車両名: "", 所有者: "", 車番: "", 燃料: "", 区間: "", 金額: "", メモ: "" }); touch(); render(); return;
+    case "addCar": r.車.push(S.開 = { 会社: "", 名前: "", 車両名: "", 所有者: "", 車番: "", 燃料: "", 区間: "", 金額: "", メモ: "" }); touch(); render(); return;
     case "pickOwner": { const c = r.車[i]; return pick({ title: "所有者（燃料カード・ETC カード）", groups: [{ items: [SELF, ...leaseCos(), ...usedVals("車", "所有者")].filter((v, j, a) => v && a.indexOf(v) === j).map(v => ({ v })) }], value: c.所有者, clear: true, free: true, done: set(c, "所有者") }); }
     case "pickKukan": { const c = r.車[i]; return pick({ title: "高速の区間", groups: [{ name: "前に使った区間", items: usedVals("車", "区間").map(v => ({ v })) }], value: c.区間, clear: true, free: true, done: set(c, "区間") }); }
     case "pickDriver": {
@@ -1003,7 +1017,7 @@ function pushGai(co, nm, sh, 工種, 人数) {
   }
 }
 function expandExternalCards(rows) {
-  return rows.flatMap(w => w.名前 ? [w] : Array.from({ length: Math.max(1, Math.floor(Number(w.人数) || 1)) }, () => ({ ...w, 人数: "1" })));
+  return rows.flatMap(w => w.名前 || +w.人数 === 1 ? [w] : Array.from({ length: Math.max(1, Math.floor(Number(w.人数) || 1)) }, () => ({ ...w, 人数: "1" })));
 }
 function addGaiFlow(co, 工種, sh) {
   const record = S.rec;
@@ -1059,16 +1073,17 @@ function toForm(r) {
 /* この日の作業（2027-01-02 利用者の指示：その日に作業がある場合それを表示する）。全員の日報（書いた分）と全体工程の、その日の現場を並べる。自分が書いた・入っている現場が先。押すとその現場の日報を開く。
    現場を選んでいないときに、自分の現場が1つだけなら、そのまま開く */
 const DAYW = { k: "", L: null, 番: 0 };
+// who：1人の名前か、名前の並び（全員・社員・作業員で見るとき。本社は書いた人ごとに分ける）
 function dayRows(k, who = S.me) {
-  const m = new Map(), 私 = nk(who), at = (名前, コード) => { const key = [...m.keys()].find(n => sameSite(n, 名前)) || 名前; if (!m.has(key)) m.set(key, { 現場: key, コード: コード || "", 私: false, 書: false, 日報: [], 作業: [], 人: [] }); return m.get(key); }, 足 = (A, v) => { v = String(v || "").trim(); if (v && !A.some(x => nk(x) === nk(v))) A.push(v); };
+  const 組 = Array.isArray(who), 私s = new Set((組 ? who : [who]).map(nk).filter(Boolean)), m = new Map(), at = (名前, コード, 主) => { const 分 = 組 && 主 && nk(名前) === nk("本社"), key = 分 ? "本社｜" + nk(主) : [...m.keys()].find(n => !n.startsWith("本社｜") && sameSite(n, 名前)) || 名前; if (!m.has(key)) m.set(key, { 現場: 分 ? "本社" : key, 主: 分 ? 主 : "", コード: コード || "", 私: false, 書: false, 日報: [], 作業: [], 人: [] }); return m.get(key); }, 足 = (A, v) => { v = String(v || "").trim(); if (v && !A.some(x => nk(x) === nk(v))) A.push(v); };
   for (const [n, f] of Object.entries(realOn() ? R.files : {})) {
     if (!n.endsWith("_" + k.slice(0, 7) + ".json") || !n.startsWith("個人_")) continue; const doc = f.data || {}, 持 = nk(doc.名前);
     (((doc.日 || {})[k] || {}).行 || []).forEach(row => {
-      if (!row || !row.行先) return; const b = row.書式, x = at(row.行先, row.コード), 書 = (b && b.担当者) || doc.名前 || "", 人 = b ? [...(b.下 || []), ...(b.外注 || [])].map(z => z && z[0]).filter(Boolean) : row.人 || [];
-      足(x.日報, 書); if (b || !row.取込 || row.詳しく) x.書 = true; if (私 && (持 === 私 || nk(書) === 私 || 人.some(n => nk(n) === 私))) x.私 = true;
+      if (!row || !row.行先) return; const b = row.書式, 書 = (b && b.担当者) || doc.名前 || "", x = at(row.行先, row.コード, 書), 人 = b ? [...(b.下 || []), ...(b.外注 || [])].map(z => z && z[0]).filter(Boolean) : row.人 || [];
+      足(x.日報, 書); if (b || !row.取込 || row.詳しく) x.書 = true; if (私s.has(持) || 私s.has(nk(書)) || 人.some(n => 私s.has(nk(n)))) x.私 = true;
       (b ? (b.上 || []).map(z => z && (z[4] || z[1])) : String(row.作業 || "").split("\n")).forEach(v => 足(x.作業, v)); });
   }
-  S.sites.forEach(s => { const p = planOf({ 現場: s.名前, 日付: k }); if (!p || p.site !== s) return; p.list.forEach(b => { const x = at(s.名前, s.コード); if (!x.日報.length) 足(x.作業, (b.夜 ? "（夜）" : "") + (b.作業 || "")); b.社員.forEach(n => 足(x.人, n)); if (b.外注 && b.外注.業者) 足(x.人, b.外注.業者 + (b.外注.人数 ? " " + b.外注.人数 + "名" : "")); if (私 && b.社員.some(n => nk(n) === 私)) x.私 = true; }); });
+  S.sites.forEach(s => { const p = planOf({ 現場: s.名前, 日付: k }); if (!p || p.site !== s) return; p.list.forEach(b => { const x = at(s.名前, s.コード); if (!x.日報.length) 足(x.作業, (b.夜 ? "（夜）" : "") + (b.作業 || "")); b.社員.forEach(n => 足(x.人, n)); if (b.外注 && b.外注.業者) 足(x.人, b.外注.業者 + (b.外注.人数 ? " " + b.外注.人数 + "名" : "")); if (b.社員.some(n => 私s.has(nk(n)))) x.私 = true; }); });
   return [...m.values()].sort((a, b) => b.私 - a.私 || !!b.日報.length - !!a.日報.length || a.現場.localeCompare(b.現場, "ja"));
 }
 async function loadDay(開く) {
@@ -1079,7 +1094,7 @@ async function loadDay(開く) {
 }
 function openDaySite(名前, 人) {   // 人：本社のとき、だれの日報か
   if (S.dirty && !confirm("いま書いている日報は保存していません。やめて開きますか？")) return;
-  const s = siteNames().find(x => sameSite(x.名前, 名前)), k = S.rec.日付, r = { ...blank(), 日付: k, 現場: s ? s.名前 : 名前, 元請: s && s.元請 ? 元名(s.元請) : "" }, c = recs().find(x => sameRec(x, r));
+  const s = siteNames().find(x => sameSite(x.名前, 名前)), k = S.rec.日付, r = { ...blank(), 日付: k, 現場: s ? s.名前 : 名前, 元請: s && s.元請 ? 元名(s.元請) : "", ...(人 && nk(名前) === nk("本社") ? { 記入者: 人 } : {}) }, c = recs().find(x => sameRec(x, r));
   S.rec = c ? structuredClone(c) : r; S.editing = false; S.dirty = false; S.beforeEdit = null; S.autoMoto = S.rec.id; render(); scrollTo(0, 0); return S.rec.未送信 ? null : afterSitePick(人 || "");
 }
 const dayCard = x => `<button type="button" class="dw" data-act="openDay" data-v="${esc(x.現場)}"><b>${esc(x.現場)}</b>${x.書 ? `<span class="tag h">日報あり</span>` : x.日報.length ? `<span class="tag t">配置表から</span>` : `<span class="tag y">予定</span>`}<small>${esc(x.作業.slice(0, 4).join("・") + (x.作業.length > 4 ? " ほか" : "")) || "作業内容なし"}</small>${x.日報.length ? `<small>${x.書 ? "書いた人" : "配置表の人"}：${esc(x.日報.join("・"))}</small>` : x.人.length ? `<small>${esc(x.人.join("・"))}</small>` : ""}</button>`;
@@ -1093,21 +1108,18 @@ function dayHtml(r) {
   return `<div class="plan"><div class="pt">${頭}　押すと開きます</div>${私.map(dayCard).join("")}${他.length ? `<details${私.length || r.現場 ? "" : " open"}><summary>${私.length ? "ほかの人の現場" : "現場"}（${他.length}件）</summary>${他.map(dayCard).join("")}</details>` : ""}</div>`;
 }
 function viewReport(r, tab) {
-  const blocks = (rows, format) => rows.length ? rows.map(format).join("") : '<p class="empty">入力はありません。</p>';
   const item = (title, fields) => `<section class="card view-card"><b>${esc(title)}</b><dl>${
     fields.filter(([, v]) => v !== "" && v != null).map(([label, v]) => `<dt>${esc(label)}</dt><dd>${esc(v)}</dd>`).join("")
   }</dl></section>`;
   if (tab === "kihon") return (r.現場 ? "" : dayHtml(r)) + item(r.現場 || "新しい日報", [["元請業者", r.元請], ["日付", jpd(r.日付)], ["昼夜", r.勤務],
     ["作業時間", [r.始業, r.終業].filter(Boolean).join("〜")], ["天気", r.天気], ["記入者", r.記入者]]) + (r.現場 ? dayHtml(r) : "");
   if (tab === "sagyo") return item("作業内容", [["予定", workText(r, "予定")], ["完了", workText(r, "報告")]]);
-  if (tab === "hito" || tab === "gai") return blocks(tab === "hito" ? r.作業員 : r.外注, w => item(w.名前 || "名前未定",
-    [["会社", w.会社], ["人数", w.人数], ["昼夜", w.昼夜], ["始業", w.始業], ["終業", w.終業], ["工種", w.工種], ["残", w.残], ["作業内容", w.内容]]));
-  if (tab === "kikai") return blocks(r.機械.filter(m => m.使用機材), m => item(m.使用機材,
-    [["規格", [m.種類, m.規格].filter(Boolean).join(" ")], ["所有者", m.所有者], ["数量", m.数量]]));
-  if (tab === "zai") return blocks(r.材料.filter(m => m.材料名), m => item(m.材料名,
-    [["規格", m.規格], ["数量", m.数量], ["単位", m.単位], ["実費", m.実費]]));
-  return blocks(r.車.filter(c => tab === "fuel" ? c.燃料 : c.区間 || c.金額), c => item(c.車両名 || c.車番 || "車両",
-    [["名前", c.名前], ["所有者", c.所有者], ...(tab === "fuel" ? [["燃料(L)", c.燃料]] : [["区間", c.区間], ["金額", c.金額]])]));
+  const 行 = (l, f, 欄) => { const L = r[l].map((o, i) => [o, i]).filter(([o]) => f(o)), 出 = ([o, i]) => 折(l, o, i, () => `<div class="view-card"><dl>${欄(o).filter(([, v]) => v !== "" && v != null).map(([n, v]) => `<dt>${esc(n)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div><div class="fa"><button type="button" class="sub" data-act="vedit" data-l="${l}" data-i="${i}">編集</button><button type="button" class="sub fdel" data-act="vdel" data-l="${l}" data-i="${i}">削除</button></div>`);
+    return !L.length ? '<p class="empty">入力はありません。</p>' : l === "外注" ? 会社別(L.map(x => x[0]), (o, j) => 出(L[j])) : L.map(出).join(""); };
+  if (tab === "hito" || tab === "gai") return 行(tab === "hito" ? "作業員" : "外注", () => true, w => [["会社", w.会社], ["人数", w.名前 ? "" : w.人数], ["昼夜", w.昼夜], ["始業", w.始業], ["終業", w.終業], ["工種", w.工種], ["残", w.残], ["作業内容", w.内容]]);
+  if (tab === "kikai") return 行("機械", m => m.使用機材, m => [["規格", [m.種類, m.規格].filter(Boolean).join(" ")], ["所有者", m.所有者], ["数量", m.数量]]);
+  if (tab === "zai") return 行("材料", m => m.材料名, m => [["規格", m.規格], ["数量", m.数量], ["単位", m.単位], ["実費", m.実費]]);
+  return 行("車", c => tab === "fuel" ? c.燃料 : c.区間 || c.金額, c => [["車両名", c.車両名], ["車番", c.車番], ["名前", c.名前], ["所有者", c.所有者], ...(tab === "fuel" ? [["燃料(L)", c.燃料]] : [["区間", c.区間], ["金額", c.金額]]), ["メモ", c.メモ]]);
 }
 $("bEdit").onclick = () => {
   S.beforeEdit = structuredClone(S.rec);
@@ -1117,7 +1129,7 @@ $("bEdit").onclick = () => {
 $("bClose").onclick = () => {
   if (!S.editing) {
     if (IRI.来た || new URLSearchParams(location.search).has("d")) $("bBack").click();
-    else $("bList").click();
+    else iriBack();
     return;
   }
   if (S.dirty && !confirm("入力した変更を取り消して閉じますか？")) return;
@@ -1170,17 +1182,17 @@ async function doSave(quiet) {
   } finally { $("bSave").disabled = false; }
 }
 $("bSave").onclick = async () => { if (await doSave()) { S.editing = false; lockTake(""); render(); } };
-$("bList").onclick = () => {
-  const a = recs().sort((x, y) => (y.日付 + y.更新).localeCompare(x.日付 + x.更新));
-  openSheet("このスマホで書いた日報", `<div class="list"><button type="button" class="pri small" data-new="1" style="margin:6px 0">＋ 新しく書く</button>` +
+function 未送信一覧() {   // 電波が無くて、まだ本物の日報に送れていない控え（カレンダーの上の知らせから）
+  const a = recs().filter(x => x.未送信).sort((x, y) => (y.日付 + y.更新).localeCompare(x.日付 + x.更新));
+  openSheet("送れていない日報", `<div class="list"><p class="hint">押して開き、「編集」→「保存する」で送れます。</p>` +
     (a.map(r => `<div class="it"><div class="tx" data-open="${r.id}"><b>${jpd(r.日付)} ${esc(r.勤務)}</b> ${esc(r.現場)}${r.作業.some(w => w.予定) ? '<span class="tag y">予定</span>' : ""}${r.作業.some(w => w.報告) ? '<span class="tag h">報告</span>' : ""}${r.未送信 ? '<span class="tag ng">未送信</span>' : ""}<small>${r.区分 === "常用" ? "常用" : "請負"}　作業員 ${r.作業員.length}・外注 ${r.外注.length}　${esc(r.更新)}</small></div><button type="button" class="sub small" data-delrec="${r.id}">消す</button></div>`).join("") || `<div class="empty">まだありません</div>`) + `</div>`);
   $("sBody").onclick = e => {
     const leave = () => !S.dirty || confirm("いま書いている日報は保存していません。やめて開きますか？");
     if (e.target.closest("[data-new]")) { if (!leave()) return; S.rec = blank(); S.editing = true; S.beforeEdit = structuredClone(S.rec); S.dirty = false; S.tab = "kihon"; closeSheet(); render(); lockTake(""); if (IRI.on) iriGo(() => { }); return; }
     const o = e.target.closest("[data-open]"); if (o) { if (!leave()) return; const r = recs().find(x => x.id === o.dataset.open); if (r) { S.rec = r; S.editing = false; S.dirty = false; S.tab = "kihon"; } closeSheet(); render(); if (IRI.on) iriGo(() => { }); afterSitePick(); return; }
-    const d = e.target.closest("[data-delrec]"); if (d) { const r = recs().find(x => x.id === d.dataset.delrec); if (!r || !confirm(`${jpd(r.日付)} ${r.現場} を一覧から消しますか？（このスマホの控えだけ。本物の日報は消えません）`)) return; putRecs(recs().filter(x => x.id !== r.id)); closeSheet(); $("bList").click(); }
+    const d = e.target.closest("[data-delrec]"); if (d) { const r = recs().find(x => x.id === d.dataset.delrec); if (!r || !confirm(`${jpd(r.日付)} ${r.現場} を一覧から消しますか？（このスマホの控えだけ。本物の日報は消えません）`)) return; putRecs(recs().filter(x => x.id !== r.id)); closeSheet(); iriRender(); if (recs().some(x => x.未送信)) 未送信一覧(); }
   };
-};
+}
 window.addEventListener("beforeunload", e => { if (S.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 /* ================= 読む ================= */
@@ -1252,7 +1264,7 @@ async function start() {
   }
   S.読済 = true; render(); if (!(qd || qn || qc)) iriOpen();
   const un = recs().filter(x => x.未送信).length;
-  if (un) setTimeout(() => toast(`本物の日報に送れていない日報が ${un} つあります（「一覧」から開いて「保存する」）`, 7000), 3500);
+  if (un) setTimeout(() => toast(`本物の日報に送れていない日報が ${un} つあります（カレンダーの上の赤いボタンから開けます）`, 7000), 3500);
   window.addEventListener("online", () => { if (S.rec && S.rec.未送信) toast("電波が戻りました。「保存する」で本物の日報に送ってください", 6000); });
 }
 // 2026-11-19 ユーザー：PC とスマホの分岐。日報スマホを開いた端末は、工事日報・詳細日報をスマホで開くとこちらへ（common/apps.js）。「PC版」で PC 版に固定
@@ -1260,5 +1272,4 @@ if (HX.setView && !new URLSearchParams(location.search).has("pc")) HX.setView(""
 // カレンダーから来たときは「◀ 戻る」（カレンダーへ。スマホでもカレンダーのまま開く ?stay）
 if (new URLSearchParams(location.search).has("d")) $("bBack").hidden = false;
 $("bBack").onclick = () => { if (IRI.来た) { iriBack(); return; } if (S.dirty && !confirm("保存していない内容があります。カレンダーに戻りますか？")) return; S.dirty = false; location.href = HX.appUrl("nippou", "?stay=1"); };
-$("bPc").onclick = () => { if (S.dirty && !confirm("保存していない内容があります。PC 版を開きますか？")) return; if (HX.setView) HX.setView("pc"); S.dirty = false; location.href = HX.appUrl("nippou", "?pc"); };
 start();

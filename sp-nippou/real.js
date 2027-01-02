@@ -369,11 +369,11 @@ async function takeReportLock(r) {
   } catch (e) { toast("使用状況を確認できませんでした：" + e.message); }
 }
 // まだだれも日報を書いていない現場：配置表から取り込んだ行の人と作業内容を、下書きとして入れる（保存するまで日報にはならない 2027-01-02）
-function 下書き(s, r) {
+function 下書き(s, r, 人) {   // 人：本社のとき、だれの分か（本社は書く人ごと）
   if (S.dirty || r.作業員.length || r.外注.length || r.機械.length || r.材料.length || r.作業.some(w => w.予定 || w.報告)) return;
   const f = { 天気: r.天気 || "", 気温: r.気温 || "", 担当者: r.記入者, 上: [], 下: [], 外注: [], 車: [], 形態: r.区分 === "常用" ? "常用" : "請負" }; let n = 0;
   Object.keys(R.files).filter(x => x.startsWith("個人_") && x.endsWith("_" + r.日付.slice(0, 7) + ".json")).sort().forEach(x => { const doc = R.files[x].data || {}, 名 = (S.people.find(p => nk(p.名前) === nk(doc.名前)) || {}).名前 || "";
-    (((doc.日 || {})[r.日付] || {}).行 || []).forEach(y => { if (!y || y.書式 || !y.取込 || !shortOf(s, y)) return; n++; MATOME.足す(f, MATOME.用紙へ(名 ? y : { ...y, 本人: false }, 名)); }); });
+    (((doc.日 || {})[r.日付] || {}).行 || []).forEach(y => { if (!y || y.書式 || !y.取込 || (isHon(s) ? nk(y.行先) !== nk("本社") || nk(doc.名前) !== nk(人) : !shortOf(s, y))) return; n++; MATOME.足す(f, MATOME.用紙へ(名 ? y : { ...y, 本人: false }, 名)); }); });
   if (!n) return; const nr = fromShoshiki(f, s, r.日付, ""); nr.id = r.id; delete nr.src; nr.現場 = r.現場; nr.元請 = r.元請 || nr.元請; S.rec = nr; if (S.editing) S.beforeEdit = structuredClone(r); render();
   toast("配置表の人と作業内容を入れて開きました。まだ日報ではありません。「編集」で直して「保存する」と日報になります", 7000);
 }
@@ -385,7 +385,7 @@ async function afterSitePick(person) {   // person：カレンダーで押した
     if (s.始業 && !r.src && !r.作業員.length) { const sh = r.勤務 === "夜" ? "夜" : "昼", st = sh === "夜" ? s.夜始業 : s.始業, en = sh === "夜" ? s.夜終業 : s.終業; if (st && en && (r.始業 !== st || r.終業 !== en)) { r.始業 = st; r.終業 = en; render(); } }   // 現場の定時（詳細日報の決まり）
     if (S.editing) lockTake(lockIdOf(s, r.記入者));
     if (r.日付 < MOVE_FROM) return;
-    const ex = await findReport(s, r.日付, person || r.記入者, !!person); if (seq !== pickSeq) return; if (!ex && (isHon(s) || !残り(s, r.日付, r, null))) { if (!isHon(s) && !r.src) 下書き(s, r); return; }
+    const ex = await findReport(s, r.日付, person || r.記入者, !!person); if (seq !== pickSeq) return; if (!ex && (isHon(s) || !残り(s, r.日付, r, null))) { if (!r.src) 下書き(s, r, isHon(s) ? person || r.記入者 : ""); return; }
     if (r.src && r.src.sid === s.id && r.src.更新 === ((ex && ex.row.書式.更新) || "") && !残り(s, r.日付, r, ex)) return;   // 開いているものと同じ
     const hon = isHon(s), who = (ex && ex.row.書式.担当者) || "", filled = r.作業員.length || r.外注.length || r.機械.length || r.材料.length || r.作業.some(w => w.予定 || w.報告);
     const 入れた = filled && !(r.src && !S.dirty), 直し中 = 入れた && !hon && !(r.src && r.src.元);   // 直し中＝まだ本物の日報を開いていない、自分で入れた分がある
