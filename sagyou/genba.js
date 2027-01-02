@@ -30,10 +30,12 @@ const GENBA = (() => {
         終: !事 && !d.近 && (k.完了 || (至 ? 至 < DB.day : !m.名前 && !k.名前)), 字: 仮([s.名前, s.コード, m.名前, m.正式名, m.元請, s.元請, m.地域, m.場所, k.工事名, k.住所, k.担当, m.担当].filter(Boolean).join("|")) }; })
       .sort((a, b) => b.事 - a.事 || a.終 - b.終 || b.後.localeCompare(a.後) || a.名.localeCompare(b.名, "ja", { numeric: true }));
   }
+  /* 現場コードの無い現場は要確認（2027-01-02 利用者の指示。本社・機材センター・休みは除く）。名前の打ち間違いか、現場一覧に載っていない現場 */
+  const 要 = x => !x.事 && !x.コ;
   const 通 = (x, 除) => (F.終 || !x.終) && KEY.every(([k]) => k === 除 || !F[k] || x[k] === F[k]) && String(F.字 || "").split(/\s+/).filter(Boolean).every(w => x.字.includes(仮(w)));
   function 札(x) {
-    const 日 = k => `${+k.slice(5, 7)}/${+k.slice(8)}`, 副 = [x.コ, x.担 !== 未 && "担当 " + x.担, x.元 !== 未 && x.元, x.域 !== 未 && x.域, x.後 && "最近 " + (x.後.slice(0, 4) === DB.day.slice(0, 4) ? "" : x.後.slice(0, 4) + "/") + 日(x.後)].filter(Boolean).join("・");
-    return `<button type="button" class="gbX${x.終 ? " owa" : ""}" data-gbx="${esc(x.id)}" aria-pressed="${x.id === T.value}"><b>${esc(x.名)}${x.終 ? "<i>終わった現場</i>" : ""}</b><small>${esc(副)}</small></button>`;
+    const 日 = k => `${+k.slice(5, 7)}/${+k.slice(8)}`, 副 = [x.コ || (要(x) && "現場コードなし"), x.担 !== 未 && "担当 " + x.担, x.元 !== 未 && x.元, x.域 !== 未 && x.域, x.後 && "最近 " + (x.後.slice(0, 4) === DB.day.slice(0, 4) ? "" : x.後.slice(0, 4) + "/") + 日(x.後)].filter(Boolean).join("・");
+    return `<button type="button" class="gbX${x.終 ? " owa" : ""}${要(x) ? " you" : ""}" data-gbx="${esc(x.id)}" aria-pressed="${x.id === T.value}"><b>${esc(x.名)}${x.終 ? "<i>終わった現場</i>" : ""}${要(x) ? "<i>要確認</i>" : ""}</b><small>${esc(副)}</small></button>`;
   }
   function 描(頭 = true) {
     const 行 = KEY.map(([k, t]) => { const n = new Map(); L.filter(x => !x.事 && 通(x, k)).forEach(x => n.set(x[k], (n.get(x[k]) || 0) + 1)); if (F[k] && !n.has(F[k])) n.set(F[k], 0); const V0 = [...n.keys()].filter(v => k !== "担" || !OD.去(v, DB.day.slice(0, 7))).sort((a, b) => (a === 未) - (b === 未) || (k === "担" && (b === DB.me) - (a === DB.me)) || a.localeCompare(b, "ja", { numeric: true }));
@@ -41,7 +43,7 @@ const GENBA = (() => {
     $("gbF").innerHTML = 行[0] + `<button type="button" class="sub gbH" id="gbH" aria-expanded="${広}">${広 ? "▼" : "▶"} 期・地域・元請で絞る${中.length ? "：" + esc(中.join("・")) : ""}</button>` + (広 ? 行.slice(1).join("") : "");
     const X = L.filter(x => 通(x)), 絞 = KEY.some(([k]) => F[k]) || (F.字 || "").trim(), 私 = 絞 ? [] : X.filter(x => x.私 && !x.事).sort((a, b) => b.私.localeCompare(a.私)).slice(0, 6), 残 = X.filter(x => !私.includes(x) && (!絞 || !x.事 || (F.字 || "").trim())), 終 = L.filter(x => x.終).length;
     const 束 = (t, A) => A.length ? `<h3>${t}</h3><div class="gbG">${A.map(札).join("")}</div>` : "";
-    $("gbL").innerHTML = 束(`${esc(DB.me)} さんが最近行った現場`, 私) + 束(私.length ? "ほかの現場" : "現場", 残) || `<p class="note">合う現場がありません。絞り込みを変えるか、「終わった現場も出す」に印を付けてください。</p>`;
+    $("gbL").innerHTML = 束(`${esc(DB.me)} さんが最近行った現場`, 私) + 束(私.length ? "ほかの現場" : "現場", 残.filter(x => !要(x))) + 束("要確認（現場コードがありません。名前の打ち間違いか、現場一覧に無い現場です）", 残.filter(要)) || `<p class="note">合う現場がありません。絞り込みを変えるか、「終わった現場も出す」に印を付けてください。</p>`;
     $("gbN").textContent = `${私.length + 残.length}件`; $("gbE").checked = !!F.終; $("gbEt").textContent = `終わった現場も出す（${終}件）`; $("gbC").disabled = !絞; at = -1; if (頭) $("gbL").scrollTop = 0; if ((F.字 || "").trim()) 当てる(0);
   }
   function 当てる(i) { const B = [...$("gbL").querySelectorAll("[data-gbx]")]; B.forEach(b => b.classList.remove("on")); at = Math.max(-1, Math.min(i, B.length - 1)); if (B[at]) { B[at].classList.add("on"); B[at].scrollIntoView({ block: "nearest" }); } }
