@@ -38,6 +38,8 @@ body.hxsp header { flex-wrap: nowrap; padding: 6px 8px; min-height: 54px; box-si
 .spsh { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #ddd; } .spsh b { flex: 1; font-size: 20px; min-width: 0; } .spsh button { min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #aaa; background: #f3f3f3; color: #222; font-size: 15px; } .spsh .p { background: #ec7722; border-color: #ec7722; color: #fff; font-weight: 700; }
 .spsb { overflow-y: auto; flex: 1; padding: 8px 12px calc(20px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .spc { width: 100%; display: block; text-align: left; border: 1px solid #ccc; border-left: 6px solid #999; border-radius: 8px; background: #fff; color: #222; padding: 9px 10px; margin: 6px 0; } .spc b { font-size: 17px; } .spc small { display: block; font-size: 14px; color: #444; line-height: 1.5; margin-top: 2px; } .spc.on { border-color: #ec7722; background: #fff8f1; }
+.spgr { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; border: 1px solid #9db0c4; border-radius: 8px; background: #eef2f6; color: #222; padding: 10px; margin: 8px 0 0; min-height: 56px; } .spgr > span { flex: 1; min-width: 0; } .spgr b { font-size: 18px; overflow-wrap: anywhere; } .spgr small { display: block; font-size: 14px; color: #444; line-height: 1.5; margin-top: 2px; } .spgr > i { font-style: normal; font-size: 16px; color: #1f3a5f; flex: none; } .spgr > em { font-style: normal; font-size: 15px; font-weight: 700; flex: none; }
+.spgi { margin: 0 0 12px 8px; padding-left: 8px; border-left: 3px solid #9db0c4; }
 .spx { font-size: 12px; font-weight: 700; border-radius: 4px; padding: 1px 6px; margin-left: 6px; background: #e6e6e6; color: #333; } .spx.yo { background: #2b3f86; color: #fff; } .spx.hi { background: #fbe0c6; color: #7a3c00; } .spx.ng { background: #c62828; color: #fff; }
 .spb { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 12px; margin: 2px 4px 8px; font-size: 16px; } .spb dt { color: #555; } .spb dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .spa { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-bottom: 10px; } .spa button, .spp button { min-height: 50px; border: 1px solid #1f5f9e; border-radius: 8px; background: #fff; color: #17395c; font-size: 16px; font-weight: 700; } .spa .del { border-color: #c62828; color: #c62828; }
@@ -46,12 +48,12 @@ body.hxsp header { flex-wrap: nowrap; padding: 6px 8px; min-height: 54px; box-si
 body.hxsp dialog { box-sizing: border-box; width: 100vw !important; max-width: 100vw !important; min-width: 0 !important; margin-left: 0 !important; margin-right: 0 !important; left: 0 !important; right: 0 !important; } body.hxsp dialog :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { font-size: 16px; max-width: 100%; box-sizing: border-box; }
 body.hxsp #dRes .grid { grid-template-columns: 4.6em minmax(0, 1fr); } body.hxsp #dRes .grid > * { min-width: 0; overflow-wrap: anywhere; } body.hxsp #dRes .ck { white-space: normal; } body.hxsp #dRes .grid > :is(select, input:not([type=checkbox]):not([type=radio])) { width: 100%; }
 `;
-  let A = null, v, s, V = { 月: today().slice(0, 7), 日: today(), 絞: "*", 表: "cal", 選: null, 窓: "", 戻: null }, 前 = ["", ""], 止 = 0;
+  let A = null, v, s, V = { 月: today().slice(0, 7), 日: today(), 絞: "*", 表: "cal", 選: null, 開: null, 窓: "", 戻: null }, 前 = ["", ""], 止 = 0;
   const el = (tag, id) => { const e = document.createElement(tag); e.id = id; e.hidden = true; return e; };
   const 覚 = () => { try { localStorage.setItem(A.key, JSON.stringify([V.絞, V.表])); } catch (e) { } };
-  X.V = V; X.draw = draw; X.close = 閉; X.open = (k, key) => { V.日 = k; V.月 = k.slice(0, 7); V.選 = key || null; 窓("day"); };
+  X.V = V; X.draw = draw; X.close = 閉; X.open = (k, key) => { V.日 = k; V.月 = k.slice(0, 7); V.選 = key || null; V.開 = null; 窓("day"); };
   X.undo = (名, f) => { V.戻 = { 名, f }; };
-  /* A＝{ key, 絞り(): [[見出し, [[値, 名前]…]]…], 升(k): { 件, 単, 印: [[字, 背景, 字色]…] }, 行(k): [{ 鍵, 題, 札: [[字, 種]…], 文: [], 色, 欄: [[名, 値]…], 押: [[字, する事, 消す?]…] }],
+  /* A＝{ key, 絞り(): [[見出し, [[値, 名前]…]]…], 升(k): { 件, 単, 印: [[字, 背景, 字色]…] }, 行(k): [{ 鍵, 題, 札: [[字, 種]…], 文: [], 色, 欄: [[名, 値]…], 押: [[字, する事, 消す?]…], 組?: { 鍵, 題, 小 } }],   組があると、同じ組の行を1つにまとめ、題を押すと開く
          休(k), 祝(k), 足す名, 足す(k), 表(月): [{ 題, 小, 押, 行: [{ 題, 小, 線: [{ 始, 終, 字, 色, 字色, 鍵 }] }] }], 下(k)?: html, 下押(値, k)? } */
   X.start = function (a) {
     A = a; try { const o = JSON.parse(localStorage.getItem(A.key) || "null"); if (o) { V.絞 = o[0]; V.表 = o[1]; } } catch (e) { }
@@ -81,8 +83,17 @@ body.hxsp #dRes .grid { grid-template-columns: 4.6em minmax(0, 1fr); } body.hxsp
     if (d.p != null) { const f = V.選ぶ.f; f(d.p); return; }
     if (d.u) { const o = V.戻; V.戻 = null; o.f(); draw(); return; }
     if (d.f) { A.下押(d.f, V.日); return; }
+    if (d.g) { const R = A.行(V.日).filter(r => r.組 && r.組.鍵 === d.g); if (V.開.delete(d.g)) { if (R.some(r => r.鍵 === V.選)) V.選 = ""; } else { V.開.add(d.g); if (R.length === 1) V.選 = R[0].鍵; } draw(); return; }
     if (d.key) { V.選 = V.選 === d.key ? "" : d.key; draw(); return; }
     if (d.do) { const r = A.行(V.日).find(x => x.鍵 === V.選), a = r && r.押[+d.do - 1]; if (a) a[1](); }
+  }
+  /* 日の窓の行を並べる。組（現場）があれば1つの見出しにまとめ、押したものだけ開く。1組しか無い日と、選んである行の組は初めから開く */
+  function 束(R, f) {
+    if (!R[0].組) return R.map(f).join("");
+    const G = new Map(); R.forEach(r => { const g = G.get(r.組.鍵); g ? g.push(r) : G.set(r.組.鍵, [r]); });
+    V.開 ||= new Set(G.size === 1 ? G.keys() : []); const 選 = R.find(r => r.鍵 === V.選); if (選) V.開.add(選.組.鍵);
+    return [...G].map(([k, L]) => { const o = V.開.has(k), g = L[0].組, 札 = [...new Map(L.flatMap(r => r.札).map(x => [x[0], x])).values()], 題 = [...new Set(L.map(r => r.題))];
+      return `<button type="button" class="spgr" data-g="${esc(k)}" aria-expanded="${o}"><i>${o ? "▼" : "▶"}</i><span><b>${esc(g.題)}</b>${札.map(x => `<span class="spx ${x[1]}">${esc(x[0])}</span>`).join("")}${g.小 ? `<small>${esc(g.小)}</small>` : ""}${o ? "" : `<small>${esc(題.slice(0, 3).join("、") + (題.length > 3 ? ` ほか${題.length - 3}` : ""))}</small>`}</span><em>${L.length}件</em></button>${o ? `<div class="spgi">${L.map(f).join("")}</div>` : ""}`; }).join("");
   }
   function draw() {
     if (!A) return; const L = A.絞り(); if (!L.some(g => g[1].some(x => x[0] === V.絞))) V.絞 = "*";
@@ -103,7 +114,7 @@ body.hxsp #dRes .grid { grid-template-columns: 4.6em minmax(0, 1fr); } body.hxsp
     else {
       const k = V.日, R = A.行(k); if (V.選 == null && R.length === 1) V.選 = R[0].鍵;
       題 = jp(k) + (A.祝(k) ? " " + A.祝(k) : ""); 足 = `<button type="button" class="p" data-add="1">${esc(A.足す名)}</button>`;
-      中 = (V.戻 ? `<button type="button" class="spu" data-u="1">↩ 削除した「${esc(V.戻.名)}」を元に戻す</button>` : "") + (A.休(k) ? '<div class="sph">会社の休みの日です。</div>' : "") + (R.length ? R.map(r => { const on = r.鍵 === V.選; return `<button type="button" class="spc ${on ? "on" : ""}" data-key="${esc(r.鍵)}" aria-expanded="${on}" style="border-left-color:${r.色}"><b>${esc(r.題)}</b>${r.札.map(x => `<span class="spx ${x[1]}">${esc(x[0])}</span>`).join("")}${r.文.filter(Boolean).map(x => `<small>${esc(x)}</small>`).join("")}</button>${on ? `<dl class="spb">${r.欄.filter(x => x[1] !== "" && x[1] != null).map(x => `<dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd>`).join("")}</dl><div class="spa">${r.押.map((a, i) => `<button type="button" class="${a[2] ? "del" : ""}" data-do="${i + 1}">${esc(a[0])}</button>`).join("")}</div>` : ""}`; }).join("") : '<div class="sph">この日の予定はありません。</div>') + (A.下 ? A.下(k) : "");
+      中 = (V.戻 ? `<button type="button" class="spu" data-u="1">↩ 削除した「${esc(V.戻.名)}」を元に戻す</button>` : "") + (A.休(k) ? '<div class="sph">会社の休みの日です。</div>' : "") + (R.length ? 束(R, r => { const on = r.鍵 === V.選; return `<button type="button" class="spc ${on ? "on" : ""}" data-key="${esc(r.鍵)}" aria-expanded="${on}" style="border-left-color:${r.色}"><b>${esc(r.題)}</b>${r.札.map(x => `<span class="spx ${x[1]}">${esc(x[0])}</span>`).join("")}${r.文.filter(Boolean).map(x => `<small>${esc(x)}</small>`).join("")}</button>${on ? `<dl class="spb">${r.欄.filter(x => x[1] !== "" && x[1] != null).map(x => `<dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd>`).join("")}</dl><div class="spa">${r.押.map((a, i) => `<button type="button" class="${a[2] ? "del" : ""}" data-do="${i + 1}">${esc(a[0])}</button>`).join("")}</div>` : ""}`; }) : '<div class="sph">この日の予定はありません。</div>') + (A.下 ? A.下(k) : "");
     }
     s.hidden = false; const w = `<div role="dialog" aria-label="${esc(題)}"><div class="spsh"><b>${esc(題)}</b>${足}<button type="button" data-c="1">${V.窓 === "pick" ? "戻る" : "閉じる"}</button></div><div class="spsb">${中}</div></div>`;
     if (w === 前[1]) return; const B = s.querySelector(".spsb"), y = B ? B.scrollTop : 0, 開 = [...s.querySelectorAll("details")].map(x => x.open); s.innerHTML = w; 前[1] = w; s.querySelectorAll("details").forEach((x, i) => { if (開[i]) x.open = true; }); s.querySelector(".spsb").scrollTop = y;
