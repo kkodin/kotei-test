@@ -239,17 +239,36 @@ const CAR_ROWS = 3;   // 1ページの行数（PG.car と同じ）
    1行＝1台（燃料と ETC を同じ行に）。データの列の番号は前のまま（前に書いた日報もそのまま読める）、所有者＝10・ETC 金額＝11 を足した。
    前の 0 種類・1 往復 は画面に出さない（前の行の金額の計算にだけ使う）。前の 4 実費 は、燃料の行の実費として残る（高速の行の実費は開いたときに 11 へ移す） */
 const CARC = [
-  { t: "会社名", w: 110, k: "txt", di: 5 },
-  { t: "名前", w: 110, k: "txt", di: 6 },
-  { t: "車両名", w: 120, k: "txt", di: 7 },
-  { t: "所有者", w: 110, k: "txt", di: 10 },
-  { t: "車番", w: 90, k: "txt", di: 8 },
-  { t: "燃料(L)", w: 60, k: "num", cls: "r", align: "r", di: 3 },
-  { t: "使用区間", w: 160, k: "txt", cls: "sepL", di: 2, grp: "ETC" },
-  { t: "金額", w: 70, k: "num", cls: "r", align: "r", di: 11, grp: "ETC" },
-  { t: "メモ", w: 264, k: "txt", cls: "sepL", di: 9 }
+  { t: "会社名", w: 90, k: "txt", di: 5 },
+  { t: "名前", w: 90, k: "txt", di: 6 },
+  { t: "車両名", w: 100, k: "txt", di: 7 },
+  { t: "所有者", w: 90, k: "txt", di: 10 },
+  { t: "車番", w: 70, k: "txt", di: 8 },
+  { t: "油種", w: 66, k: "txt", cls: "sepL", di: 0, grp: "燃料" },
+  { t: "給油量(L)", w: 62, k: "num", cls: "r", align: "r", di: 3, grp: "燃料" },
+  { t: "単価", w: 56, k: "num", cls: "r", align: "r", di: 12, grp: "燃料" },
+  { t: "軽油税", w: 62, k: "num", cls: "r", align: "r", di: 13, grp: "燃料" },
+  { t: "税抜金額", w: 72, k: "num", cls: "r", align: "r", di: 14, grp: "燃料" },
+  { t: "使用区間", w: 150, k: "txt", cls: "sepL", di: 2, grp: "ETC" },
+  { t: "金額", w: 64, k: "num", cls: "r", align: "r", di: 11, grp: "ETC" },
+  { t: "メモ", w: 122, k: "txt", cls: "sepL", di: 9 }
 ];
-const carHas = r => !!r && [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].some(i => r[i] !== "" && r[i] != null);
+/* 2027-01-02 ユーザー：日報に燃料の単価・軽油税・消費税抜き金額。油種（0）を画面に出し、単価＝12・軽油税＝13・税抜金額＝14 を足した。
+   単価と税抜金額は、軽油税も消費税も入らない額。前の行の 0「高速」は油種ではないので、画面・紙には出さない */
+const oilOf = r => r && r[0] && r[0] !== "高速" ? r[0] : "";
+const KEIYU = d => d >= "2026-04-01" ? 15 : 32.1;   // 軽油引取税（円/L）。2026-04-01 に暫定税率がなくなり 32.1 → 15.0
+const carNum = v => { const t = han(String(v ?? "")).replace(/[,，円\s]/g, ""); return t !== "" && !isNaN(Number(t)) ? Number(t) : null; };
+const cut0 = x => Math.floor(x + 1e-6);
+// 量・単価・日付から出る軽油税と税抜金額（出せないものは ""）。軽油税は1円未満切り捨て、金額は四捨五入
+function oilCalc(r, date) { const L = carNum(r[3]), p = carNum(r[12]); return { 税: L && oilOf(r) === "軽油" ? String(cut0(L * KEIYU(date))) : "", 金: L && p != null ? String(Math.round(L * p + 1e-6)) : "" }; }
+// 集計の燃料の1行：日報に書いた額だけを使う（単価マスタの額は混ぜない）。消費税は税抜金額の 10%（軽油税にはかからない）、1円未満切り捨て
+function oilRow(x) {
+  const r = x.r, L = carNum(r[3]), 単価 = carNum(r[12]), 金 = carNum(r[14]), 税 = carNum(r[13]); if (!L && 単価 == null && 金 == null && 税 == null && !(x.A && x.A.fuel)) return null;
+  const 消 = 金 == null ? null : cut0(金 * 0.1), 小 = 金 == null ? null : 金 + (税 || 0);
+  return { date: x.date, 車両: r[7] || "", 車番: r[8] || "", 油種: oilOf(r), L: L || 0, 単価, 金額: 金, 軽油税: 税, 小計: 小, 消費税: 消, 合計: 金 == null ? null : 小 + 消 };
+}
+const OIL_H = ["日付", "車両名", "車番", "油種", "給油量(L)", "単価", "金額", "軽油税", "金額＋軽油税", "消費税", "金額＋軽油税＋消費税"];
+const carHas = r => !!r && [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].some(i => r[i] !== "" && r[i] != null);
 CARC.forEach((c, i) => c.letter = String.fromCharCode(65 + i));
 const ARR = { up: "上", dn: "下", gai: "外注", car: "車" };   // 表 → 日のデータの名前
 // 外注の欄（2026-11-03 ユーザー：同じ人を作業員の欄に入れれば作業員扱い、外注の欄に入れれば外注扱い。同じ日に重ねない。昼夜がちがえばよい）。
@@ -382,6 +401,7 @@ function getCell(key, r, c) {
   const d = day(); if (!d) return "";
   if (key === "dn" && c === 8) return cumul("kizai", r);
   if (key === "dn" && c === 11) return cumul("hin", r);
+  if (key === "car" && c === 0) return oilOf((d[ARR.car] || [])[r]);
   return (((d[ARR[key]] || [])[r] || [])[c]) ?? "";
 }
 
@@ -793,7 +813,7 @@ function applyCells(key, ch, noCheck) {
     });
   }
   pushUndo();
-  const d = ensureDay(), arr = (d[ARR[key]] ||= []), NC = key === "up" ? 5 : key === "gai" ? 15 : key === "car" ? 12 : SECS[key].length;
+  const d = ensureDay(), arr = (d[ARR[key]] ||= []), NC = key === "up" ? 5 : key === "gai" ? 15 : key === "car" ? 15 : SECS[key].length;
   const coNewRow = isP && ch.length && ch.every(x => x.c === 12 && x.v && x.v === ch[0].v) && ch.some(x => { const o = arr[x.r]; return !(o && o[0]) && nk(o && o[12]) !== nk(x.v); }) ? ch[0].v : "";   // 会社名だけを入れた（名前はまだ）
   const touched = new Set(), fresh = new Set();   // fresh：いま名前（か会社）が入った人
   // 統合表では外注も画面の行数まで入力できる（旧外注欄の4行で止めない）。
@@ -803,6 +823,8 @@ function applyCells(key, ch, noCheck) {
     if (r >= (key === "gai" ? externalLimit : key === "dn" ? PG.dn * Math.max(pageCount(d), detailGridPageCount(d)) + PG.gai : PG[key] * pageCount(d))) continue;
     while (arr.length <= r) arr.push(Array(NC).fill(""));
     const row = arr[r]; while (row.length < NC) row.push("");
+    if (key === "car" && c === 0 && !v && !oilOf(row)) continue;   // 前の「高速」の印は、見えない所で消さない
+    if (key === "car" && !row.oil) Object.defineProperty(row, "oil", { value: oilCalc(row, UI.day), configurable: true });   // 直す前の計算（手で直した額と見分ける）
     if (isP && c === 0 && !row[0] && v || isP && c === 12 && !row[12] && row[0] && v) fresh.add(row);
     row[c] = isP && c === 14 ? normalize("shift", v) : key === "car" && c <= 1 ? carNorm(c, v) : key === "car" && c === 8 ? plateNorm(v) : v; touched.add(r);
     if (key === "up" && c === 2) d.人員手 = true;
@@ -894,6 +916,19 @@ function curRow(key) {
 }
 // 名前を入れたら会社（名前一覧）・前に乗った車両名と車番。車両名を入れたら前の車番
 function carFill(s, row, c0) {
+  carFill0(s, row, c0);
+  // 油種：同じ車の前の給油から。軽油税・税抜金額：空か、前の計算のままなら計算し直す（手で入れた額は変えない）
+  const 前 = row.oil || { 税: "", 金: "" }; delete row.oil;
+  if (c0.includes(3) && carNum(row[3]) && !row[0] && !c0.includes(0) && (row[7] || row[8])) {
+    const 同 = r => oilOf(r) && (row[8] ? nk(r[8]) === nk(row[8]) : nk(r[7]) === nk(row[7]));
+    for (const x of Object.keys(s.日).sort().reverse()) { const p = (s.日[x].車 || []).find(r => r && r !== row && 同(r)); if (p) { row[0] = p[0]; break; } }
+  }
+  if (![0, 3, 12].some(c => c0.includes(c))) return;
+  const 今 = oilCalc(row, UI.day);
+  if (!c0.includes(13) && (!row[13] || row[13] === 前.税 || (c0.includes(0) && oilOf(row) && oilOf(row) !== "軽油"))) row[13] = 今.税;   // 軽油でなくなったら軽油税は消す
+  if (!c0.includes(14) && (!row[14] || row[14] === 前.金)) row[14] = 今.金;
+}
+function carFill0(s, row, c0) {
   const prev = f => { for (const x of Object.keys(s.日).sort().reverse()) for (const r of (s.日[x].車 || [])) if (r && r !== row && f(r)) return r; return null; };
   if (c0.includes(6) && row[6]) {
     row[6] = masterName(row[6]);
@@ -920,8 +955,8 @@ function carAmount(s, r, date) {
   const numv = v => { const t = han(String(v ?? "")).replace(/[,，円\s]/g, ""); return t !== "" && !isNaN(Number(t)) ? Number(t) : null; };
   let etc = null, fuel = null;
   const ej = numv(r[11]);
-  if (ej != null || r[2] || r[0] === "高速") {
-    const n = r[0] === "高速" && r[1] === "往復" ? 2 : 1, p = ej == null ? itemPrice(s, ["通勤費"], "高速代" + (r[2] ? "（" + r[2] + "）" : ""), "", "", date) : null;
+  if (ej != null || r[2] || r[0] === "高速" || r[1]) {
+    const n = r[1] === "往復" ? 2 : 1, p = ej == null ? itemPrice(s, ["通勤費"], "高速代" + (r[2] ? "（" + r[2] + "）" : ""), "", "", date) : null;
     etc = { 区間: r[2] || "", 回: n, 金額: ej != null ? ej : p ? p.単価 * n : 0, 単価: p ? p.単価 : null, 実費: ej != null, なし: ej == null && !p };
   }
   const L = Number(han(String(r[3] ?? "")).replace(/[,，\s]/g, "")) || 0, fj = r[0] !== "高速" ? numv(r[4]) : null;
@@ -952,7 +987,7 @@ function rowOp(key, op, r, n) {
   if (key === "up" && op === "insert") { toast("作業予定・完了報告は5行です。足りないときは「＋ ページを足す」"); return; }
   r += pgOff(key);   // 表の行 → データの行（いまのページの分ずらす）
   pushUndo();
-  const d = ensureDay(), arr = (d[ARR[key]] ||= []), NC = key === "up" ? 5 : key === "gai" ? 15 : key === "car" ? 12 : SECS[key].length;
+  const d = ensureDay(), arr = (d[ARR[key]] ||= []), NC = key === "up" ? 5 : key === "gai" ? 15 : key === "car" ? 15 : SECS[key].length;
   const range = key === "dn" ? externalRange(d, r, n) : null;
   if (op === "insert") {
     const external = key === "dn" ? detailGridLocation(d, r, 0) : null;
@@ -1002,6 +1037,7 @@ function colWords(key, c, row) {
   if (key === "dn" && c === 6) { s.機材.forEach(m => add(m.規格, 100)); MS.機械.forEach(m => add(m.規格, 50)); }
   if (key === "dn" && c === 14) { add("昼", 1000); add("夜", 999); }
   if (key === "car") {
+    if (c === 0) { add("軽油", 1000); add("ガソリン", 999); }
     if (c === 10) owners(s).forEach(x => add(x, 100));   // 所有者（カードの持ち主）
     if (c === 2) (s.単価 || []).forEach(p => { if (p.分類 === "高速代" && p.名前) add(p.名前, 100); });
     if (c === 5) companies(s).forEach(x => add(x, 100));
@@ -1011,7 +1047,7 @@ function colWords(key, c, row) {
   }
   if (key === "dn" && (c === 1 || c === 2)) [s.始業, s.終業, "8:00", "17:00", "18:00", "19:00", "20:00"].forEach(t => add(t, 1));
   if (key === "up" && c === 2) countByShoku(day()).forEach(([k, n]) => add(n + "名", 100));
-  for (const dd of Object.values(s.日)) (dd[ARR[key]] || []).forEach(r => r && add(r[c]));
+  for (const dd of Object.values(s.日)) (dd[ARR[key]] || []).forEach(r => r && add(key === "car" && c === 0 ? oilOf(r) : r[c]));
   return [...cnt.entries()].filter(([n]) => (key === "dn" && c === 0) || (key === "car" && c === 6) ? isWorkerName(n) : true).sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 60);
 }
 
@@ -1061,7 +1097,7 @@ function buildSheet() {
     </div>
     <div class="low" id="kikaiPlan"></div>
     <div class="low sec" data-key="car">
-      <div class="secT"><b>燃料カード・ETCカードの所有者別</b><span class="note">1行に1台。燃料は入れたリットル、ETC は使用区間と金額</span><span class="cnt" id="cntCar"></span></div>
+      <div class="secT"><b>燃料カード・ETCカードの所有者別</b><span class="note">1行に1台。単価と税抜金額は、軽油税・消費税を入れない額。軽油税と税抜金額は自動で入ります（伝票と違えば打ち直せます）</span><span class="cnt" id="cntCar"></span></div>
       <div id="g_car"></div>
     </div>`;
   for (const key of ["up", "dn", "car"]) {
@@ -1099,7 +1135,7 @@ function buildSheet() {
         if (cols[c].k === "time" && byBtn) { openReportTime(value, done); return true; }
         return false;
       },
-      hasList: c => key === "up" ? false : key === "car" ? [2, 5, 6, 7, 8, 10].includes(di(key, c)) : [0, 1, 2, 3, 5, 6, 9, 12, 13, 14].includes(di(key, c)),
+      hasList: c => key === "up" ? false : key === "car" ? [0, 2, 5, 6, 7, 8, 10].includes(di(key, c)) : [0, 1, 2, 3, 5, 6, 9, 12, 13, 14].includes(di(key, c)),
       apply: ch => {
         const changes = ch.map(x => ({ ...x, r: x.r + pgOff(key), c: di(key, x.c) }));
         if (key === "dn") detailGridApply(changes);
@@ -3139,20 +3175,26 @@ function renderSum(all) {
   $("sumBody").innerHTML = out.join("");
 }
 // 燃料・ETC の集計（2026-10-31 ユーザー。2026-11-19 燃料カード・ETCカードの所有者別の形に）：だれごと・ETC の区間ごと・日ごとの記録
-function carHTML(S, dl) {
-  const C = S.car, h = [`<h3 class="sh">燃料・ETC</h3>`];
-  if (!C.length) { h.push(`<p class="note">この期間に燃料・ETC の記録はありません（日報の「燃料カード・ETCカードの所有者別」の表に書きます）。</p>`); return h.join(""); }
-  const rows = carByWho(C), sum = f => rows.reduce((a, v) => a + f(v), 0);
-  h.push(`<h4 class="mh">所有者別（会社名・名前・車両名・所有者・車番ごと）</h4><table class="sm"><thead><tr><th>会社名</th><th>名前</th><th>車両名</th><th>所有者</th><th>車番</th><th>燃料(L)</th><th>燃料代</th><th>ETC 回数</th><th>ETC 金額</th><th>計</th></tr></thead><tbody>` +
-    rows.map(v => `<tr>${v.who.map(w => `<td>${esc(w)}</td>`).join("")}<td class="r">${v.L ? r2(v.L) : ""}</td><td class="r">${v.燃料金額 ? yen(v.燃料金額) : ""}</td><td class="r">${v.ETC回 || ""}</td><td class="r">${v.ETC金額 ? yen(v.ETC金額) : ""}</td><td class="r"><b>${yen(v.燃料金額 + v.ETC金額)}</b></td></tr>`).join("") +
-    `</tbody><tfoot><tr><td colspan="5">計</td><td class="r">${r2(sum(v => v.L))}</td><td class="r">${yen(sum(v => v.燃料金額))}</td><td class="r">${sum(v => v.ETC回)}</td><td class="r">${yen(sum(v => v.ETC金額))}</td><td class="r"><b>${yen(sum(v => v.燃料金額 + v.ETC金額))}</b></td></tr></tfoot></table>`);
-  const ar = carByArea(C);
-  if (ar.length) h.push(`<h4 class="mh">ETC の使用区間ごと</h4><table class="sm"><thead><tr><th>使用区間</th><th>回数</th><th>金額</th></tr></thead><tbody>` +
-    ar.map(v => `<tr><td>${esc(v.区間)}</td><td class="r">${v.回}</td><td class="r"><b>${yen(v.金額)}</b></td></tr>`).join("") +
-    `</tbody><tfoot><tr><td>計</td><td class="r">${ar.reduce((a, v) => a + v.回, 0)}</td><td class="r">${yen(ar.reduce((a, v) => a + v.金額, 0))}</td></tr></tfoot></table>`);
-  const amt = P => !P ? "" : P.なし ? '<span class="ng">単価なし</span>' : yen(P.金額) + (P.実費 ? "" : '<span class="note">（単価）</span>');
-  h.push(`<h4 class="mh">記録（日ごと）</h4><table class="sm"><thead><tr><th>日付</th><th>会社名</th><th>名前</th><th>車両名</th><th>所有者</th><th>車番</th><th>燃料(L)</th><th>燃料代</th><th>ETC 使用区間</th><th>ETC 金額</th><th>メモ</th></tr></thead><tbody>` +
-    C.map(x => `<tr class="${x.A.なし ? "nocomp" : ""}"><td><a data-go="${x.date}">${dl(x.date)}</a></td>${x.who.map(w => `<td>${esc(w)}</td>`).join("")}<td class="r">${x.A.fuel && x.A.fuel.L ? r2(x.A.fuel.L) : ""}</td><td class="r">${amt(x.A.fuel)}</td><td>${esc(x.A.etc ? x.A.etc.区間 : "")}</td><td class="r">${amt(x.A.etc)}</td><td>${esc(x.r[9] || "")}</td></tr>`).join("") + `</tbody></table>`);
+function carHTML(S, dl) {   // 2027-01-02 ユーザー：燃料と ETC で表を分ける
+  const C = S.car, F = C.map(oilRow).filter(Boolean), E = C.filter(x => x.A.etc), W = carByWho(C), h = [], sum = (L, f) => L.reduce((a, v) => a + (f(v) || 0), 0), n = v => v == null ? "" : yen(v), 単 = v => v == null ? "" : v.toLocaleString("ja-JP"), td = (v, b) => `<td class="r">${b ? `<b>${v}</b>` : v}</td>`;
+  const T = (heads, body, foot) => `<table class="sm"><thead><tr>${heads.map(t => `<th>${t}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody>${foot ? `<tfoot><tr>${foot}</tr></tfoot>` : ""}</table>`, who = v => v.who.map(w => `<td>${esc(w)}</td>`).join(""), WH = ["会社名", "名前", "車両名", "所有者", "車番"];
+  h.push(`<h3 class="sh">燃料</h3>`);
+  if (!F.length) h.push(`<p class="note">この期間に燃料の記録はありません。</p>`);
+  else {
+    const 無 = F.filter(x => x.金額 == null).length, W2 = W.filter(v => v.L || v.燃料金額);
+    h.push(T(OIL_H, F.map(x => `<tr class="${x.金額 == null ? "nocomp" : ""}"><td><a data-go="${x.date}">${dl(x.date)}</a></td><td>${esc(x.車両)}</td><td>${esc(x.車番)}</td><td>${esc(x.油種)}</td>${td(x.L ? r2(x.L) : "")}${td(単(x.単価))}${td(n(x.金額))}${td(n(x.軽油税))}${td(n(x.小計))}${td(n(x.消費税))}${td(n(x.合計), 1)}</tr>`),
+      `<td colspan="4">計（${F.length}件）</td>${td(r2(sum(F, x => x.L)))}<td></td>${["金額", "軽油税", "小計", "消費税", "合計"].map(k => td(yen(sum(F, x => k === "軽油税" && x.金額 == null ? 0 : x[k])))).join("")}`));
+    h.push(`<p class="note">日報に書いた額から出しています。消費税＝金額の10%（軽油税にはかかりません。1円未満切り捨て）。${無 ? `<b>黄色の ${無}件は金額が未記入で、金額の計には入っていません。</b>` : ""}</p>`);
+    h.push(`<h4 class="mh">所有者別</h4>` + T([...WH, "給油量(L)", "燃料代（単価マスタ）"], W2.map(v => `<tr>${who(v)}${td(v.L ? r2(v.L) : "")}${td(v.燃料金額 ? yen(v.燃料金額) : "")}</tr>`), `<td colspan="5">計</td>${td(r2(sum(W2, v => v.L)))}${td(yen(sum(W2, v => v.燃料金額)))}`));
+  }
+  h.push(`<h3 class="sh">ETC</h3>`);
+  if (!E.length) h.push(`<p class="note">この期間に ETC の記録はありません。</p>`);
+  else {
+    const amt = P => P.なし ? '<span class="ng">単価なし</span>' : yen(P.金額) + (P.実費 ? "" : '<span class="note">（単価）</span>'), W2 = W.filter(v => v.ETC回), ar = carByArea(C), 回 = sum(E, x => x.A.etc.回), 金 = sum(E, x => x.A.etc.金額);
+    h.push(T(["日付", ...WH, "使用区間", "回数", "金額", "メモ"], E.map(x => `<tr class="${x.A.etc.なし ? "nocomp" : ""}"><td><a data-go="${x.date}">${dl(x.date)}</a></td>${who(x)}<td>${esc(x.A.etc.区間)}</td>${td(x.A.etc.回)}${td(amt(x.A.etc))}<td>${esc(x.r[9] || "")}</td></tr>`), `<td colspan="7">計（${E.length}件）</td>${td(回)}${td(yen(金), 1)}<td></td>`));
+    h.push(`<h4 class="mh">所有者別</h4>` + T([...WH, "回数", "金額"], W2.map(v => `<tr>${who(v)}${td(v.ETC回)}${td(yen(v.ETC金額), 1)}</tr>`), `<td colspan="5">計</td>${td(回)}${td(yen(金))}`));
+    h.push(`<h4 class="mh">使用区間ごと</h4>` + T(["使用区間", "回数", "金額"], ar.map(v => `<tr><td>${esc(v.区間)}</td>${td(v.回)}${td(yen(v.金額), 1)}</tr>`), `<td>計</td>${td(回)}${td(yen(金))}`));
+  }
   return h.join("");
 }
 // 残業の集計（2026-10-31 ユーザー：もっと分かりやすく）
@@ -3212,7 +3254,7 @@ function dropMoneyCols(html) {
   const pos = row => { let p = 0; return [...row.cells].map(c => { const a = p; p += c.colSpan; return [c, a]; }); };
   box.querySelectorAll("table").forEach(t => {
     const hr = t.tHead && t.tHead.rows[t.tHead.rows.length - 1]; if (!hr) return;
-    const kill = pos(hr).filter(([c]) => /金額|高速代|燃料代|^計$/.test(c.textContent.trim())).map(([, a]) => a);
+    const kill = pos(hr).filter(([c]) => /金額|高速代|燃料代|単価|軽油税|消費税|^計$/.test(c.textContent.trim())).map(([, a]) => a);
     if (kill.length) [...t.rows].forEach(row => pos(row).forEach(([c, a]) => { if (kill.includes(a) && c.colSpan === 1) c.remove(); }));
   });
   return box.innerHTML;
@@ -4420,10 +4462,10 @@ function daySheetPage(wb, s, x, d, full, pi, pn) {
   {
     const hr = 18 + nDn, numx = v => v === "" || v == null ? "" : isNaN(Number(v)) ? v : Number(v);
     // 燃料カード・ETCカードの所有者別（2026-11-19）：A4 に収めるため見出しは1段（ETC 使用区間・ETC 金額）
-    [["A", "会社名", "B"], ["C", "名前", "D"], ["E", "車両名", "F"], ["G", "所有者", "H"], ["I", "車番"], ["J", "燃料(L)"], ["K", "ETC 使用区間", "M"], ["N", "ETC 金額"], ["O", "メモ", "P"]].forEach(([a, v, e]) => put(a + hr, v, e ? `${a}${hr}:${e}${hr}` : null));
+    [["A", "会社名"], ["B", "名前", "C"], ["D", "車両名", "E"], ["F", "所有者"], ["G", "車番"], ["H", "油種"], ["I", "給油量(L)"], ["J", "燃料単価"], ["K", "軽油税"], ["L", "税抜金額"], ["M", "ETC 使用区間", "N"], ["O", "ETC 金額"], ["P", "メモ"]].forEach(([a, v, e]) => put(a + hr, v, e ? `${a}${hr}:${e}${hr}` : null));
     for (let i = 0; i < nCar; i++) {
       const rr = hr + 1 + i, x = (d.車 || [])[i] || [];
-      [["A", x[5], "B"], ["C", x[6], "D"], ["E", x[7], "F"], ["G", x[10], "H"], ["I", x[8]], ["J", numx(x[3])], ["K", x[2], "M"], ["N", numx(x[11])], ["O", x[9], "P"]].forEach(([a, v, e]) => { const cl = put(a + rr, v ?? "", e ? `${a}${rr}:${e}${rr}` : null); if (a === "N" && typeof cl.value === "number") cl.numFmt = "#,##0"; });
+      [["A", x[5]], ["B", x[6], "C"], ["D", x[7], "E"], ["F", x[10]], ["G", x[8]], ["H", oilOf(x)], ["I", numx(x[3])], ["J", numx(x[12])], ["K", numx(x[13])], ["L", numx(x[14])], ["M", x[2], "N"], ["O", numx(x[11])], ["P", x[9]]].forEach(([a, v, e]) => { const cl = put(a + rr, v ?? "", e ? `${a}${rr}:${e}${rr}` : null); if ("KLO".includes(a) && typeof cl.value === "number") cl.numFmt = "#,##0"; });
     }
   }
   for (let r = 3; r <= last; r++) for (let c = 1; c <= 16; c++) {
@@ -4511,15 +4553,22 @@ function sumSheet(wb, s, a, b) {
     const hm = !!UI.hideMoney, drop = (vals, idx) => hm ? vals.filter((_, i) => !idx.includes(i)) : vals;
     const rowx0 = (vals, o = {}) => { vals.forEach((v, i) => { const cl = cellAt(r, i + 1, v, { h: typeof v === "number" ? "right" : "left", ...o }); if (typeof v === "number" && !o.raw) cl.numFmt = "#,##0.##"; }); r++; };
     const rowx = (vals, o = {}, idx = []) => rowx0(drop(vals, idx), o);   // 金額を隠すときは idx の列を出さない
-    r += 1; title("燃料・ETC（所有者別）");
-    rowx(["会社名", "名前", "車両名", "所有者", "車番", "燃料(L)", "燃料代", "ETC 回数", "ETC 金額", "計"], { fill: "FFEEF3F8", h: "center" }, [6, 8, 9]);
-    for (const v of carByWho(S.car)) rowx([...v.who, v.L || null, Math.round(v.燃料金額) || null, v.ETC回 || null, Math.round(v.ETC金額) || null, Math.round(v.燃料金額 + v.ETC金額)], {}, [6, 8, 9]);
-    const ar = carByArea(S.car);
-    if (ar.length) { r += 1; title("ETC の使用区間ごと"); rowx(["使用区間", "回数", "金額"], { fill: "FFEEF3F8", h: "center" }, [2]); ar.forEach(v => rowx([v.区間, v.回, Math.round(v.金額)], {}, [2])); }
-    r += 1; title("燃料・ETC（記録）");
-    const am = P => !P ? null : P.なし ? "単価なし" : Math.round(P.金額);
-    rowx(["日付", "会社名", "名前", "車両名", "所有者", "車番", "燃料(L)", "燃料代", "ETC 使用区間", "ETC 金額", "メモ"], { fill: "FFEEF3F8", h: "center" }, [7, 9]);
-    for (const x of S.car) { rowx([x.date.slice(5).replace("-", "/"), ...x.who, x.A.fuel && x.A.fuel.L ? x.A.fuel.L : null, am(x.A.fuel), x.A.etc ? x.A.etc.区間 : "", am(x.A.etc), x.r[9] || ""], {}, [7, 9]); }
+    const HD = { fill: "FFEEF3F8", h: "center" }, F = S.car.map(oilRow).filter(Boolean), E = S.car.filter(x => x.A.etc), W = carByWho(S.car), WH = ["会社名", "名前", "車両名", "所有者", "車番"], ds = x => x.slice(5).replace("-", "/"), 和 = (L, f) => L.reduce((a, v) => a + (f(v) || 0), 0), B = { font: { bold: true } };
+    if (F.length) {
+      const mi = [5, 6, 7, 8, 9, 10], A = F.filter(x => x.金額 != null);
+      r += 1; title("燃料"); rowx(OIL_H, HD, mi);
+      F.forEach(x => rowx([ds(x.date), x.車両, x.車番, x.油種, x.L || null, x.単価, x.金額, x.軽油税, x.小計, x.消費税, x.合計], {}, mi));
+      rowx(["計", "", "", "", 和(F, x => x.L), null, ...["金額", "軽油税", "小計", "消費税", "合計"].map(k => 和(A, x => x[k]))], B, mi);
+      r += 1; title("燃料（所有者別）"); rowx([...WH, "給油量(L)", "燃料代（単価マスタ）"], HD, [6]);
+      W.filter(v => v.L || v.燃料金額).forEach(v => rowx([...v.who, v.L || null, Math.round(v.燃料金額) || null], {}, [6]));
+    }
+    if (E.length) {
+      r += 1; title("ETC"); rowx(["日付", ...WH, "使用区間", "回数", "金額", "メモ"], HD, [8]);
+      E.forEach(x => rowx([ds(x.date), ...x.who, x.A.etc.区間, x.A.etc.回, x.A.etc.なし ? "単価なし" : Math.round(x.A.etc.金額), x.r[9] || ""], {}, [8]));
+      rowx(["計", "", "", "", "", "", "", 和(E, x => x.A.etc.回), Math.round(和(E, x => x.A.etc.金額)), ""], B, [8]);
+      r += 1; title("ETC（所有者別）"); rowx([...WH, "回数", "金額"], HD, [6]); W.filter(v => v.ETC回).forEach(v => rowx([...v.who, v.ETC回, Math.round(v.ETC金額)], {}, [6]));
+      r += 1; title("ETC の使用区間ごと"); rowx(["使用区間", "回数", "金額"], HD, [2]); carByArea(S.car).forEach(v => rowx([v.区間, v.回, Math.round(v.金額)], {}, [2]));
+    }
   }
   // 金額
   const M = S.money;
@@ -4570,8 +4619,9 @@ function dayPageHTML(s, x, d, full, pi, pn) {
     h.push(`<tr class="a">${c(printName(r), "", sp(2))}${c(r[0] || noNameGai(r) ? r[1] || "" : "")}${c(r[0] || noNameGai(r) ? r[2] || "" : "")}${c(r[3] || "")}${c(r[4] || "", "ot")}${c(r[5] ? (r[13] ? "（" + abbrOf(r[13]) + "）" : "") + r[5] : "", "", sp(2))}${c(r[6] || "")}${c(r[7] || "")}${c(r[9] || "", "", sp(3))}${c(r[10] || "")}${c(r[15] !== "" && r[15] != null && !isNaN(Number(r[15])) ? yen(Number(r[15])) : r[15] || "", "", sp(2))}</tr>`);
   }
   // 燃料カード・ETCカードの所有者別（2026-11-19）：A4 に収めるため見出しは1段（ETC 使用区間・ETC 金額）
-  h.push(`<tr class="b2">${c("会社名", "", sp(2))}${c("名前", "", sp(2))}${c("車両名", "", sp(2))}${c("所有者", "", sp(2))}${c("車番")}${c("燃料(L)")}${c("ETC 使用区間", "", sp(3))}${c("ETC 金額")}${c("メモ", "", sp(2))}</tr>`);
-  for (let i = 0; i < nCar; i++) { const r = (d.車 || [])[i] || [], ev = r[11] !== "" && r[11] != null && !isNaN(Number(r[11])) ? yen(Number(r[11])) : r[11] || ""; h.push(`<tr class="a">${c(r[5] || "", "", sp(2))}${c(r[6] || "", "", sp(2))}${c(r[7] || "", "", sp(2))}${c(r[10] || "", "", sp(2))}${c(r[8] || "")}${c(r[3] || "")}${c(r[2] || "", "", sp(3))}${c(ev)}${c(r[9] || "", "sm", sp(2))}</tr>`); }
+  const CP = [["会社名", 1, 5], ["名前", 2, 6], ["車両名", 2, 7], ["所有者", 1, 10], ["車番", 1, 8], ["油種", 1, 0], ["給油量(L)", 1, 3], ["燃料単価", 1, 12], ["軽油税", 1, 13], ["税抜金額", 1, 14], ["ETC 使用区間", 2, 2], ["ETC 金額", 1, 11], ["メモ", 1, 9]], en = v => v !== "" && v != null && !isNaN(Number(v)) ? yen(Number(v)) : v || "";
+  h.push(`<tr class="b2">${CP.map(([t, w]) => c(t, "", sp(w))).join("")}</tr>`);
+  for (let i = 0; i < nCar; i++) { const r = (d.車 || [])[i] || []; h.push(`<tr class="a">${CP.map(([, w, k]) => c(k === 0 ? oilOf(r) : [11, 13, 14].includes(k) ? en(r[k]) : r[k] ?? "", k === 9 ? "sm" : "", sp(w))).join("")}</tr>`); }
   h.push(`</table></div>`);
   UI.day = keep;
   return h.join("");

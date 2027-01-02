@@ -12,7 +12,7 @@ const KAI = (() => {
     if (見()) return 見札(); document.activeElement?.blur(); if (!V.班.includes(g)) return; W = { g, c }; U = []; Y = [];
     R = 組().flatMap(x => [...(ninOf(x.h.名前) ? [x.h] : []), ...x.n]).map(p => ({ 名: p.名前, か: isNin(p.名前) ? "" : かな(p.名前), 始: p.始, 終: p.終, 種: p.工種, 残: p.残, p })); 余();
     $("kaiT").textContent = `作業${V.班.indexOf(g) + 1} ${c} の作業員`;
-    G ||= createGrid({ host: $("kaiG"), cols: C.map(([t, w]) => ({ letter: t, w })), rows: () => R.length, rowBase: 1, headRows: 1, rowHeadW: 30, head: () => "", get: (r, c) => R[r]?.[欄[c]] ?? "", toast, apply: 直す, undo: () => 戻す(U, Y, "元に戻すものはありません"), redo: () => 戻す(Y, U, "やり直すものはありません"),
+    G ||= createGrid({ host: $("kaiG"), cols: C.map(([t, w]) => ({ letter: t, w })), rows: () => R.length, rowBase: 1, headRows: 1, rowHeadW: 0, head: () => "", get: (r, c) => R[r]?.[欄[c]] ?? "", toast, apply: 直す, undo: () => 戻す(U, Y, "元に戻すものはありません"), redo: () => 戻す(Y, U, "やり直すものはありません"),
       normalize: (c, v) => { v = String(v).normalize("NFKC").trim(); return c === 2 || c === 3 ? normTime(v) : c === 1 ? 全空(v.replace(/[ァ-ヶ]/g, q => String.fromCharCode(q.charCodeAt(0) - 96))) : c === 0 && !isNin(v) ? 全空(v) : v; },
       hasList: c => c === 0 || c === 4, list: c => c === 4 ? 職候補(W.c) : (MASTER[W.c] || []).map(m => m[0]).filter(n => !R.some(r => 素(r.名) === 素(n))), emptyNote: () => "名簿に、ほかの人はいません。名前を打って足せます",
       complete: (c, v) => { const L = [...new Set(c === 4 ? 職候補(W.c) : c === 0 ? (MASTER[W.c] || []).map(m => m[0]) : [])].filter(x => x.startsWith(v)); return L.length === 1 ? L[0] : ""; },

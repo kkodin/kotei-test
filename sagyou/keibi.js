@@ -31,7 +31,7 @@ const KEI = (() => {
     const m = 出た(), 単 = NAOSU.単価; 社 = [...new Map([...m.keys(), ...Object.keys(MASTER).filter(c => c !== SELF), ...NAOSU.警備々().map(x => x.名), ...単.map(x => x.業者)].reverse().map(c => [nk(c), c])).values()];
     印 = new Map(社.map(c => [c, is誘業(c)])); 前 = new Map(印); 社.sort((a, b) => 印.get(b) - 印.get(a) || !!(m.get(b) && らしい(b, m.get(b))) - !!(m.get(a) && らしい(a, m.get(a))) || a.localeCompare(b, "ja"));
     U = []; Y = []; R = 単.map(x => [正名(x.業者), x.開始 || "", ...欄.map(k => x.値?.[k] ? String(x.値[k]) : ""), x.メモ || ""]).sort((a, b) => a[0].localeCompare(b[0], "ja") || a[1].localeCompare(b[1])); 今の().forEach(足行); 余();
-    G ||= createGrid({ host: $("keiG"), cols: C.map(([t, w], i) => ({ letter: t, w, cls: i > 1 && i < 12 ? "r" : "" })), rows: () => R.length, rowBase: 1, headRows: 1, rowHeadW: 30, head: () => "", get: (r, c) => 見せ(c, R[r]?.[c] ?? ""), toast, apply: 直す, undo: () => 戻す(U, Y, "元に戻すものはありません"), redo: () => 戻す(Y, U, "やり直すものはありません"),
+    G ||= createGrid({ host: $("keiG"), cols: C.map(([t, w], i) => ({ letter: t, w, cls: i > 1 && i < 12 ? "r" : "" })), rows: () => R.length, rowBase: 1, headRows: 1, rowHeadW: 0, head: () => "", get: (r, c) => 見せ(c, R[r]?.[c] ?? ""), toast, apply: 直す, undo: () => 戻す(U, Y, "元に戻すものはありません"), redo: () => 戻す(Y, U, "やり直すものはありません"),
       normalize: (c, v) => { const x = 整(c, v); return x == null ? String(v) : 見せ(c, x); }, hasList: c => c === 0, list: 今の, emptyNote: () => "上の一覧で警備業者に印を付けてください", complete: (c, v) => { const L = c ? [] : 今の().filter(x => x.startsWith(v)); return L.length === 1 ? L[0] : ""; }, rowOp: 行, menu: 品, scroller: $("keiG"), onSelect: () => { } });
     $("keiQ").value = ""; 札々(); openDlg($("dKei")); G.render(); G.select(0, 2);
   }

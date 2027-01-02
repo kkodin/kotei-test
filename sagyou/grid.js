@@ -606,6 +606,7 @@ function createGrid(opt) {
       go(st.r + (k === "PageDown" ? 15 : -15), st.c, sh); return;
     }
     if (k === "F2") { e.preventDefault(); startEdit("edit"); return; }
+    if (k === " " && (ctrl || sh)) { e.preventDefault(); if (ctrl) { st.r = 0; st.ar = nRows - 1; } else { st.c = 0; st.ac = NC - 1; } place(); return; }   // 行・列ごと（番号の欄は出さないので。2027-01-02）
     if (k === "Delete") { e.preventDefault(); clearRange(); return; }
     if (k === "Backspace") { e.preventDefault(); if (startEdit("enter", "")) {} return; }
     if (k === "Escape") { unmarkClip(); hideList(); return; }
