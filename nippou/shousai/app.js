@@ -1273,7 +1273,7 @@ function refreshSheet() {
     $("hSite").innerHTML = s ? esc(s.略称 || s.名前) + (s.コード ? `<small class="formal">${esc(s.コード)}</small>` : "") + (hon ? `<label class="honChk${on ? " on" : ""}" title="本社勤務だが、この現場の仕事として扱う日に付けます（工事日報では「本社（${esc(s.略称 || s.名前)}）」）"><input type="checkbox" id="hHon"${on ? " checked" : ""}${RO ? " disabled" : ""}>（本社）</label>` : "") : signedIn() ? "" : "（右上の「サインイン」をすると現場が出ます）"; }
   $("hDate").textContent = jpDate(UI.day);
   // 常用 ✓（2026-11-18）。現場設定（工事日報で決めた区分）から入ったときは、どこから入ったかを欄の説明（マウスを乗せると出る）と下の小さな字で知らせる。本社では出さない
-  { const v = !s ? "" : hasData(d) ? formOf(s, UI.day) : nextForm(s);
+  { const v = !s ? "" : hasData(d) ? formOf(s, UI.day) : d && d.形態手 ? d.形態 : typeof jouFuyasu === "function" && !entryNow() && jouFuyasu(s) ? "常用" : nextForm(s);   // 常用日報で新しく書く日は常用（iriguchi.js）
     $("hForm").checked = v === "常用"; $("hForm").disabled = !s;
     const from = s && v && !s.前回形態 && s.形態 === v && s.形態の元 ? s.形態の元 : "";
     $("hForm").closest("label").title = from ? `${v}：${from} から入りました。この日だけ変えるときは付け直してください` : "常用清算で請求を上げる現場（締め日ごとの請求）の日に付けます。付けた日だけ常用の金額に入ります";
@@ -2293,8 +2293,16 @@ function syncMasterSites() {
   if (DB.元請.length !== before) changed = true;
   if (changed) save();
 }
+/* 社名が変わった元請を1つの名前にまとめる（2027-01-02 利用者の指示）。一覧に「新しい社名 (旧 前の社名)」があれば、「新しい社名」「新しい社名(ほかの書き方)」「前の社名」も同じ会社とみて、その名前にそろえる。
+   元のデータは変えない。もとの直しは 01_マスタ抽出 の 元請の名寄せ.csv。同じものを 作業日報Vr000 と 常用日報Vr002 に置く */
+function 元請正を作る(名々) {
+  const 形 = v => String(v ?? "").normalize("NFKC").replace(/\s/g, ""), 裸 = k => k.replace(/\((株|有|同)\)|株式会社|有限会社|合同会社/g, ""), M = new Map(), 入 = (k, v) => { if (k) M.set(k, M.has(k) && 形(M.get(k)) !== 形(v) ? null : M.get(k) || v); };
+  名々.forEach(v => { const q = /^(.+)\(旧([^()]+)\)$/.exec(形(v)); if (q) { 入(裸(q[1]), v); 入(裸(q[2]), v); } });
+  return v => (v && M.get(裸(形(v).replace(/\((?!株\)|有\)|同\))[^()]*\)$/, "")))) || v;
+}
 function applyMasters(m) {
-  MS = { 現場: m.現場 || [], 社員: m.社員 || [], 従業員: m.従業員 || [], 外注業者: m.外注業者 || [], 機械: m.機械 || [], 退職: m.退職 || {}, 自社車両: m.自社車両 || [], 読んだ: m.読んだ || now(), 元: m.元 || "" };
+  const 正 = 元請正を作る((m.現場 || []).map(x => x.元請));
+  MS = { 現場: (m.現場 || []).map(x => 正(x.元請) === x.元請 ? x : { ...x, 元請: 正(x.元請) }), 社員: m.社員 || [], 従業員: m.従業員 || [], 外注業者: m.外注業者 || [], 機械: m.機械 || [], 退職: m.退職 || {}, 自社車両: m.自社車両 || [], 読んだ: m.読んだ || now(), 元: m.元 || "" };
   try { localStorage.setItem(MKEY, JSON.stringify(MS)); } catch (e) {}
   syncMasterSites(); showMstat(); renderAll();
 }
