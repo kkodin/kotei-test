@@ -243,7 +243,7 @@ function openSheet(title, html, onOk, okLabel) {
   $("sheet").hidden = false; document.body.classList.add("lock");
   $("sBody").scrollTop = 0;
 }
-function closeSheet() { $("sheet").hidden = true; document.body.classList.remove("lock"); SH = null; }
+function closeSheet() { $("sheet").hidden = true; $("sheet").classList.remove("day"); document.body.classList.remove("lock"); SH = null; }
 $("sClose").onclick = closeSheet;
 // 選んだあとに次の窓を開くことがある（会社 → その会社の人）。そのときは閉じない（2026-11-19 直し：次の窓がすぐ閉じていた）
 const closeIf = keep => { if (SH === keep) closeSheet(); };
@@ -1077,12 +1077,12 @@ async function loadDay(開く) {
   if (番 !== DAYW.番 || S.rec.日付 !== k) return; DAYW.L = dayRows(k); render();
   const 私の = DAYW.L.filter(x => x.私); if (開く && !S.rec.現場 && !S.editing && !S.dirty && 私の.length === 1) openDaySite(私の[0].現場);
 }
-function openDaySite(名前) {
+function openDaySite(名前, 人) {   // 人：本社のとき、だれの日報か
   if (S.dirty && !confirm("いま書いている日報は保存していません。やめて開きますか？")) return;
   const s = siteNames().find(x => sameSite(x.名前, 名前)), k = S.rec.日付, r = { ...blank(), 日付: k, 現場: s ? s.名前 : 名前, 元請: s && s.元請 ? 元名(s.元請) : "" }, c = recs().find(x => sameRec(x, r));
-  S.rec = c ? structuredClone(c) : r; S.editing = false; S.dirty = false; S.beforeEdit = null; S.autoMoto = S.rec.id; render(); scrollTo(0, 0); if (!S.rec.未送信) afterSitePick();
+  S.rec = c ? structuredClone(c) : r; S.editing = false; S.dirty = false; S.beforeEdit = null; S.autoMoto = S.rec.id; render(); scrollTo(0, 0); return S.rec.未送信 ? null : afterSitePick(人 || "");
 }
-const dayCard = x => `<button type="button" class="dw" data-act="openDay" data-v="${esc(x.現場)}"><b>${esc(x.現場)}</b>${x.書 ? `<span class="tag h">日報あり</span>` : x.日報.length ? `<span class="tag t">配置表から</span>` : `<span class="tag y">予定</span>`}<small>${esc(x.作業.slice(0, 4).join("・") + (x.作業.length > 4 ? " ほか" : "")) || "作業内容なし"}</small>${x.日報.length ? `<small>書いた人：${esc(x.日報.join("・"))}</small>` : x.人.length ? `<small>${esc(x.人.join("・"))}</small>` : ""}</button>`;
+const dayCard = x => `<button type="button" class="dw" data-act="openDay" data-v="${esc(x.現場)}"><b>${esc(x.現場)}</b>${x.書 ? `<span class="tag h">日報あり</span>` : x.日報.length ? `<span class="tag t">配置表から</span>` : `<span class="tag y">予定</span>`}<small>${esc(x.作業.slice(0, 4).join("・") + (x.作業.length > 4 ? " ほか" : "")) || "作業内容なし"}</small>${x.日報.length ? `<small>${x.書 ? "書いた人" : "配置表の人"}：${esc(x.日報.join("・"))}</small>` : x.人.length ? `<small>${esc(x.人.join("・"))}</small>` : ""}</button>`;
 function dayHtml(r) {
   if (!S.読済) return "";
   if (DAYW.k !== r.日付) { clearTimeout(DAYW.t); DAYW.t = setTimeout(() => loadDay(!S.rec.現場), 0); return ""; }

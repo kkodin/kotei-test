@@ -257,17 +257,25 @@ input[type=date],input[type=month],input[type=time],input[type=datetime-local],i
 /* この日の作業（2027-01-02） */
 .dw { display: block; width: 100%; min-height: 48px; margin: 6px 0; padding: 8px 10px; text-align: left; background: #fff; color: #222; border: 1px solid #c9dbec; border-radius: 8px; font: inherit; font-size: 15px; line-height: 1.45; } .dw small { display: block; color: #555; font-size: 13px; } .dw .tag { margin-left: 6px; } .plan summary { padding: 10px 0; cursor: pointer; font-size: 14px; }
 
-/* 日報の入り口（カレンダー。2027-01-02） */
-#iri { padding-bottom: 24px; }
+/* 日報の入り口（カレンダー。2027-01-02。画面いっぱいに大きく） */
+#iri { padding: 0 0 calc(8px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; min-height: calc(100vh - 54px); min-height: calc(100dvh - 54px); overflow-x: hidden; }
 #iri[hidden] { display: none; }
-.iw { display: flex; gap: 8px; align-items: center; padding: 10px 12px 4px; } .iw select { flex: 1; min-width: 0; } .iw .seg { flex: none; flex-wrap: nowrap; gap: 4px; } .iw .seg button { padding: 9px 12px; }
-.im { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 12px; position: relative; } .im b { font-size: 19px; min-width: 130px; text-align: center; }
-.im button { width: 48px; height: 44px; border: 1px solid #ccc; border-radius: 8px; background: #fff; font-size: 24px; line-height: 1; color: #1f3a5f; } .im .t { width: auto; padding: 0 12px; font-size: 14px; position: absolute; right: 12px; }
-.ig { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; padding: 4px 6px; } .ig[aria-busy=true] { opacity: .5; }
-.ig span { text-align: center; font-size: 12px; color: #555; } .ig .su, .ig .su b { color: #c62828; } .ig .sa, .ig .sa b { color: #1565c0; }
-.ig button { min-height: 62px; padding: 2px 1px; border: 1px solid #e0e0e0; border-radius: 6px; background: #fff; color: #222; display: flex; flex-direction: column; align-items: stretch; gap: 2px; overflow: hidden; } .ig button b { font-size: 15px; line-height: 1.2; }
-.ig button.td b { background: #1f3a5f; color: #fff; border-radius: 9px; margin: 0 auto; padding: 0 7px; } .ig button.on { border: 2px solid var(--or); background: #fff8f1; padding: 1px 0; }
-.ig em, .il em { font-style: normal; font-size: 11px; line-height: 1.45; border-radius: 3px; text-align: center; white-space: nowrap; overflow: hidden; }
-.ig em.h, .il em.h { background: #1f5f9e; color: #fff; } .ig em.t, .il em.t { background: #d9e8f6; color: #17395c; } .ig em.y, .il em.y { background: #fff; color: #17395c; border: 1px dashed #7fa6cb; } .ig em.k, .il em.k { background: #e6e6e6; color: #444; } .ig em.n { color: #17395c; font-weight: 700; font-size: 12px; } .ig em.m { color: #555; }
-.il { display: flex; gap: 6px; justify-content: flex-end; padding: 2px 12px; } .il em { padding: 0 6px; }
-.iadd { width: 100%; margin-top: 8px; } .ic { padding: 12px 14px; } .tag.t { background: #d9e8f6; color: #17395c; }
+.iw { display: flex; gap: 8px; align-items: center; padding: 8px 8px 2px; } .iw select { flex: 1; min-width: 0; font-size: 18px; font-weight: 700; } .iw .seg { flex: none; flex-wrap: nowrap; gap: 4px; } .iw .seg button { padding: 10px 12px; font-size: 16px; }
+.im { display: flex; align-items: center; gap: 6px; padding: 4px 8px; } .im b { font-size: 22px; flex: 1; text-align: center; white-space: nowrap; }
+.im button { width: 52px; height: 46px; border: 1px solid #ccc; border-radius: 8px; background: #fff; font-size: 28px; line-height: 1; color: #1f3a5f; } .im .t { width: auto; padding: 0 12px; font-size: 16px; }
+.ig { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(84px, 1fr); gap: 1px; padding: 2px; touch-action: pan-y; } .ig[aria-busy=true] { opacity: .5; }
+.ig span { text-align: center; font-size: 15px; font-weight: 700; color: #444; padding: 2px 0; } .ig .su, .ig .su b { color: #c62828; } .ig .sa, .ig .sa b { color: #1565c0; }
+.ig button { padding: 2px 1px; border: 1px solid #d5d5d5; border-radius: 4px; background: #fff; color: #222; display: flex; flex-direction: column; align-items: stretch; gap: 2px; overflow: hidden; min-width: 0; } .ig button b { font-size: 20px; line-height: 1.25; }
+.ig button.td b { background: #1f3a5f; color: #fff; border-radius: 12px; margin: 0 auto; padding: 0 8px; } .ig button.on { border: 2px solid var(--or); background: #fff8f1; padding: 1px 0; }
+.ig em, .il em { font-style: normal; font-size: 12px; letter-spacing: -.6px; font-weight: 700; line-height: 1.55; border-radius: 3px; text-align: center; white-space: nowrap; overflow: hidden; }
+.ig em.h, .il em.h { background: #1f5f9e; color: #fff; } .ig em.t, .il em.t { background: #d9e8f6; color: #17395c; } .ig em.y, .il em.y { background: #fff; color: #17395c; border: 1px dashed #7fa6cb; } .ig em.k, .il em.k { background: #e6e6e6; color: #444; } .ig em.n { color: #17395c; font-size: 16px; } .ig em.m { color: #555; }
+.il { display: flex; gap: 6px; justify-content: center; padding: 4px 8px 0; } .il em { padding: 0 8px; }
+.ic { padding: 10px 14px; } .tag.t { background: #d9e8f6; color: #17395c; }
+@media (min-width: 480px) { .ig em { font-size: 13px; } }
+/* 日を押すと開く窓 */
+.sheet.day .shead b { font-size: 20px; } .sheet.day .sbody { min-height: 45vh; }
+.dh { font-weight: 700; font-size: 16px; padding: 8px 2px 2px; color: #1f3a5f; } .sheet details summary { padding: 12px 2px; font-size: 16px; }
+.dc .dw { font-size: 17px; } .dc .dw small { font-size: 14px; } .dc.on .dw { border: 2px solid var(--or); background: #fff8f1; margin-bottom: 0; }
+.da { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 0 4px; } .da button { min-height: 50px; border: 1px solid #1f5f9e; border-radius: 8px; background: #fff; color: #17395c; font-size: 16px; font-weight: 700; } .da .del { border-color: #c62828; color: #c62828; }
+.dn { display: block; color: #555; font-size: 13px; line-height: 1.5; padding: 2px 2px 8px; } .udo { width: 100%; margin: 8px 0; font-weight: 700; }
+.cp { font-size: 16px; line-height: 1.6; } .ck { display: flex; align-items: center; gap: 8px; font-size: 16px; padding: 10px 0; } .ck input { width: 22px; height: 22px; }
