@@ -287,3 +287,6 @@ input[type=date],input[type=month],input[type=time],input[type=datetime-local],i
 .fb { padding: 0 0 10px; } .fb .view-card { padding: 2px 14px 8px; font-size: 16px; } .fb .view-card dl { margin: 0; } .fa { display: flex; gap: 8px; padding: 0 12px; } .fa button { flex: 1; min-height: 46px; font-size: 16px; }
 .fdel { color: #c62828 !important; border-color: #c62828 !important; background: #fff !important; } .gc { padding: 10px 14px 4px; margin: 0; background: var(--bg); font-weight: 700; }
 .uns { display: block; width: calc(100% - 16px); margin: 8px 8px 0; min-height: 46px; border: 0; border-radius: 8px; background: #c62828; color: #fff; font-size: 15px; font-weight: 700; }
+
+/* 新しい版の知らせ */
+.updbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fff3cd; color: #6b4e00; font-size: 15px; font-weight: 700; } .updbar span { flex: 1; } .updbar button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: #ec7722; color: #fff; font-size: 16px; font-weight: 700; }

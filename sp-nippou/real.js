@@ -137,7 +137,7 @@ function toShoshiki(r, base) {
     if (w.名前) d.外注.push(one(w.名前)); else for (let j = 0; j < (+w.人数 || 1); j++) d.外注.push(one(NONAME));   // 名前未定は人数分の行（集計で人数に数える）
   });
   d.車 = r.車.filter(carFilled).map(c => { const row = Array(12).fill(""); row[2] = c.区間 || ""; row[3] = c.燃料 || ""; row[5] = c.会社 || ""; row[6] = c.名前 || ""; row[7] = c.車両名 || ""; row[8] = c.車番 || ""; row[9] = c.メモ || ""; row[10] = c.所有者 || ""; row[11] = c.金額 || ""; return row; });
-  d.天気 = r.天気 || ""; d.気温 = r.気温 || ""; d.担当者 = r.記入者; d.形態 = r.区分 === "常用" ? "常用" : "請負"; d.更新 = nowS(); d.保存先 = "記入者";
+  d.天気 = r.天気 || ""; d.気温 = r.気温 || ""; d.担当者 = r.記入者; d.形態 = r.区分 === "常用" ? "常用" : "請負"; if (r.形態手 || (r.区分 === "常用" && 設定形態(r.現場) !== "常用" && (JOU || 設定形態(r.現場)))) d.形態手 = true; d.更新 = nowS(); d.保存先 = "記入者";
   d.頁 = Math.max(1, Math.ceil(d.上.length / 5), Math.ceil(d.下.length / 16), Math.ceil(d.外注.length / 4), Math.ceil(d.車.length / 3));
   d.スマホ = { 勤務: r.勤務, 始業: r.始業, 終業: r.終業,
     内容: Object.fromEntries(r.作業員.concat(r.外注).filter(w => w.名前 && w.内容).map(w => [w.名前, w.内容])),
@@ -148,7 +148,7 @@ function toShoshiki(r, base) {
 function fromShoshiki(b, s, k, file) {
   const x = b.スマホ || {}, r = blank(), dn = (b.下 || []).filter(Boolean);
   r.日付 = k; r.現場 = s.略称 || s.名前; r.元請 = s.元請名 && s.元請名 !== "（元請なし）" ? s.元請名 : "";
-  r.記入者 = b.担当者 || ""; r.区分 = b.形態 === "常用" ? "常用" : "請負"; r.天気 = b.天気 || ""; r.気温 = b.気温 || "";
+  r.記入者 = b.担当者 || ""; r.区分 = 常用か(b, r.現場) ? "常用" : "請負"; if (b.形態手) r.形態手 = true; r.天気 = b.天気 || ""; r.気温 = b.気温 || "";
   const sh = x.勤務 || (dn.find(z => z[0] && z[14]) || [])[14] || (s.勤務 === "夜" ? "夜" : "昼");
   const self = dn.find(z => z[0] && pcNk(z[0]) === pcNk(r.記入者)) || dn.find(z => z[0]);
   r.勤務 = sh; r.始業 = x.始業 || (self && self[1]) || TEIJI[sh][0]; r.終業 = x.終業 || (self && self[2]) || TEIJI[sh][1];
@@ -238,7 +238,7 @@ async function realSave(r) {
     if (!src || !src.元) { MATOME.足す(b, 私); b.担当者 ||= r.記入者; b.更新 = nowS(); return 付(スマ(b, 私)); }
     const 前 = toShoshiki(fromShoshiki(src.元, s, k, src.file), src.元), m = MATOME.三つ(src.元, 前, 私, b), 問 = m.ぶ.filter(x => !答.has(x.所 + "|" + x.今));
     if (問.length) { const ok = confirm(`開いたあとに、ほかの人も同じ所を直しています。\n${問.slice(0, 8).map(x => `・${x.所}：ほかの人「${String(x.今).slice(0, 20)}」／あなた「${String(x.私).slice(0, 20)}」`).join("\n")}${問.length > 8 ? `\nほか${問.length - 8}か所` : ""}\n\nOK＝あなたの内容にする\nキャンセル＝ほかの人の内容を残す\n（ほかの直した所は、どちらも残ります）`); 問.forEach(x => 答.set(x.所 + "|" + x.今, ok)); }
-    m.ぶ.forEach(x => { if (答.get(x.所 + "|" + x.今)) x.入(); }); m.d.更新 = nowS(); return 付(スマ(m.d, 私));
+    m.ぶ.forEach(x => { if (答.get(x.所 + "|" + x.今)) x.入(); }); if (私.形態手 && m.d.形態 === 私.形態) m.d.形態手 = true; m.d.更新 = nowS(); return 付(スマ(m.d, 私));
   };
   let 今の = null;
   await editFile(file, doc => {

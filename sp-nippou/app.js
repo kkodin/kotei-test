@@ -76,10 +76,14 @@ const S = {
   me: ""
 };
 function blank() {
-  return { id: uid(), 日付: today(), 勤務: "昼", 始業: TEIJI.昼[0], 終業: TEIJI.昼[1], 元請: "", 現場: "", 記入者: S.me, 区分: "請負", 天気: "", 気温: "",
+  return { id: uid(), 日付: today(), 勤務: "昼", 始業: TEIJI.昼[0], 終業: TEIJI.昼[1], 元請: "", 現場: "", 記入者: S.me, 区分: JOU ? "常用" : "請負", 天気: "", 気温: "",
     作業: [{ 予定: "", 報告: "" }], 作業員: [], 機械: [], 材料: [], 外注: [], 車: [], 更新: "" };
 }
 const isHonRec = r => nk(r.現場) === nk("本社");
+// 常用日報の入り口（?jou。2027-01-02 利用者：スマホ版の常用日報。カレンダーには常用日報が書かれている現場だけ。操作は作業日報と同じ）
+const JOU = new URLSearchParams(location.search).has("jou");
+const 設定形態 = 名 => { const o = Object.entries(S.設定 || {}).find(([, v]) => v && v.名前 && sameSite(v.名前, 名)); return (o && o[1].形態) || ""; };
+const 常用か = (b, 名) => b.形態手 ? b.形態 === "常用" : (設定形態(名) || b.形態) === "常用";   // 詳細日報の formOf と同じ決まり
 const sameRec = (x, r) => x.日付 === r.日付 && sameSite(x.現場, r.現場) && (!isHonRec(r) || nk(x.記入者) === nk(r.記入者));   // 同じ日報か（日報は現場・日で1つ。本社は記入者ごと 2026-12-25）
 const recs = () => { try { return (JSON.parse(localStorage.getItem(LKEY)) || {}).recs || []; } catch (e) { return []; } };
 const putRecs = a => { try { localStorage.setItem(LKEY, JSON.stringify({ recs: a })); return true; } catch (e) { toast("このブラウザに保存できません：" + e.message); return false; } };
@@ -131,6 +135,7 @@ function siteGroups(r) {
   const pool = moto ? all.filter(s => nk(s.元請) === nk(moto)) : all;
   const used = []; recs().slice().sort((a, b) => String(b.更新).localeCompare(String(a.更新))).forEach(x => { const s = pool.find(y => sameSite(y.名前, x.現場)); if (s && !used.includes(s) && used.length < 6) used.push(s); });
   const g = [
+    JOU && take("常用の現場", pool.filter(s => 設定形態(s.名前) === "常用")),
     take(jpd(k) + " に全体工程表で工程がある現場", pool.filter(s => workingOn(s.名前, k))),
     take("前に書いた現場", used),
     take("工期中の現場", pool.filter(s => s.工期自 && s.工期自 <= k && (!s.工期至 || k <= s.工期至))),
@@ -921,7 +926,7 @@ $("pane").addEventListener("click", e => {
     case "addPlanned": { const p = plannedMachines(r)[i]; if (!p) return; if (hasPlanned(r, p)) { toast("もう入っています"); return; }
       r.機械.push({ 区分: p.区分, 会社: p.会社, 種別: p.cat, 使用機材: p.名前, 種類: p.種類 || "", 規格: p.能力, 分類: p.分類 || "", 数量: "", 所有者: p.区分 === "自社" ? SELF : p.会社 || "リース" }); touch(); render(); return; }
     case "candEdit": return candEdit();
-    case "joyo": r.区分 = r.区分 === "常用" ? "請負" : "常用"; S.autoJoyo = null; touch(); render(); return;
+    case "joyo": r.区分 = r.区分 === "常用" ? "請負" : "常用"; r.形態手 = true; S.autoJoyo = null; touch(); render(); return;
     case "pickMoto": return pick({ title: "元請業者", groups: [{ items: motoList().map(v => ({ v })) }], value: r.元請, clear: true, free: true, empty: "元請の一覧がありません", done: v => { r.元請 = v; S.autoMoto = null; touch(); render(); } });
     case "openDay": openDaySite(b.dataset.v); return;
     case "pickSite": {
@@ -930,7 +935,8 @@ $("pane").addEventListener("click", e => {
         r.現場 = v; const s = all.find(x => x.名前 === v); if (s && s.元請 && (!r.元請 || S.autoMoto === r.id)) { r.元請 = 元名(s.元請); S.autoMoto = r.id; }
         // 常用かどうかは、この現場で前に書いた日報と同じにする（PC の詳細日報の「前回の設定を保持」と同じ考え）
         const last = recs().filter(x => x.id !== r.id && sameSite(x.現場, v)).sort((a, b) => String(b.更新).localeCompare(String(a.更新)))[0];
-        if (last) { r.区分 = last.区分 === "常用" ? "常用" : "請負"; S.autoJoyo = r.id; }
+        if (JOU || 設定形態(v)) { r.区分 = JOU ? "常用" : 設定形態(v); S.autoJoyo = JOU ? null : r.id; }   // 現場の設定（詳細日報と同じ 現場設定.json）が先
+        else if (last) { r.区分 = last.区分 === "常用" ? "常用" : "請負"; S.autoJoyo = r.id; }
         else if (S.autoJoyo === r.id) { r.区分 = "請負"; S.autoJoyo = null; }   // 前の現場から自動で入れた印は持ち越さない
         touch(); render(); afterSitePick();
       } });
@@ -1074,17 +1080,17 @@ function toForm(r) {
    現場を選んでいないときに、自分の現場が1つだけなら、そのまま開く */
 const DAYW = { k: "", L: null, 番: 0 };
 // who：1人の名前か、名前の並び（全員・社員・作業員で見るとき。本社は書いた人ごとに分ける）
-function dayRows(k, who = S.me) {
+function dayRows(k, who = S.me, 全) {   // 常用日報（JOU）では、常用日報が書かれている現場だけ。全＝絞らない
   const 組 = Array.isArray(who), 私s = new Set((組 ? who : [who]).map(nk).filter(Boolean)), m = new Map(), at = (名前, コード, 主) => { const 分 = 組 && 主 && nk(名前) === nk("本社"), key = 分 ? "本社｜" + nk(主) : [...m.keys()].find(n => !n.startsWith("本社｜") && sameSite(n, 名前)) || 名前; if (!m.has(key)) m.set(key, { 現場: 分 ? "本社" : key, 主: 分 ? 主 : "", コード: コード || "", 私: false, 書: false, 日報: [], 作業: [], 人: [] }); return m.get(key); }, 足 = (A, v) => { v = String(v || "").trim(); if (v && !A.some(x => nk(x) === nk(v))) A.push(v); };
   for (const [n, f] of Object.entries(realOn() ? R.files : {})) {
     if (!n.endsWith("_" + k.slice(0, 7) + ".json") || !n.startsWith("個人_")) continue; const doc = f.data || {}, 持 = nk(doc.名前);
     (((doc.日 || {})[k] || {}).行 || []).forEach(row => {
       if (!row || !row.行先) return; const b = row.書式, 書 = (b && b.担当者) || doc.名前 || "", x = at(row.行先, row.コード, 書), 人 = b ? [...(b.下 || []), ...(b.外注 || [])].map(z => z && z[0]).filter(Boolean) : row.人 || [];
-      足(x.日報, 書); if (b || !row.取込 || row.詳しく) x.書 = true; if (私s.has(持) || 私s.has(nk(書)) || 人.some(n => 私s.has(nk(n)))) x.私 = true;
+      足(x.日報, 書); if (b || !row.取込 || row.詳しく) x.書 = true; if (b && 常用か(b, row.行先)) x.常 = true; if (私s.has(持) || 私s.has(nk(書)) || 人.some(n => 私s.has(nk(n)))) x.私 = true;
       (b ? (b.上 || []).map(z => z && (z[4] || z[1])) : String(row.作業 || "").split("\n")).forEach(v => 足(x.作業, v)); });
   }
   S.sites.forEach(s => { const p = planOf({ 現場: s.名前, 日付: k }); if (!p || p.site !== s) return; p.list.forEach(b => { const x = at(s.名前, s.コード); if (!x.日報.length) 足(x.作業, (b.夜 ? "（夜）" : "") + (b.作業 || "")); b.社員.forEach(n => 足(x.人, n)); if (b.外注 && b.外注.業者) 足(x.人, b.外注.業者 + (b.外注.人数 ? " " + b.外注.人数 + "名" : "")); if (b.社員.some(n => 私s.has(nk(n)))) x.私 = true; }); });
-  return [...m.values()].sort((a, b) => b.私 - a.私 || !!b.日報.length - !!a.日報.length || a.現場.localeCompare(b.現場, "ja"));
+  return [...m.values()].filter(x => !JOU || 全 || x.常).sort((a, b) => b.私 - a.私 || !!b.日報.length - !!a.日報.length || a.現場.localeCompare(b.現場, "ja"));
 }
 async function loadDay(開く) {
   const k = S.rec.日付, 番 = ++DAYW.番; if (DAYW.k !== k) { DAYW.k = k; DAYW.L = null; }
@@ -1097,7 +1103,7 @@ function openDaySite(名前, 人) {   // 人：本社のとき、だれの日報
   const s = siteNames().find(x => sameSite(x.名前, 名前)), k = S.rec.日付, r = { ...blank(), 日付: k, 現場: s ? s.名前 : 名前, 元請: s && s.元請 ? 元名(s.元請) : "", ...(人 && nk(名前) === nk("本社") ? { 記入者: 人 } : {}) }, c = recs().find(x => sameRec(x, r));
   S.rec = c ? structuredClone(c) : r; S.editing = false; S.dirty = false; S.beforeEdit = null; S.autoMoto = S.rec.id; render(); scrollTo(0, 0); return S.rec.未送信 ? null : afterSitePick(人 || "");
 }
-const dayCard = x => `<button type="button" class="dw" data-act="openDay" data-v="${esc(x.現場)}"><b>${esc(x.現場)}</b>${x.書 ? `<span class="tag h">日報あり</span>` : x.日報.length ? `<span class="tag t">配置表から</span>` : `<span class="tag y">予定</span>`}<small>${esc(x.作業.slice(0, 4).join("・") + (x.作業.length > 4 ? " ほか" : "")) || "作業内容なし"}</small>${x.日報.length ? `<small>${x.書 ? "書いた人" : "配置表の人"}：${esc(x.日報.join("・"))}</small>` : x.人.length ? `<small>${esc(x.人.join("・"))}</small>` : ""}</button>`;
+const dayCard = x => `<button type="button" class="dw" data-act="openDay" data-v="${esc(x.現場)}"><b>${esc(x.現場)}</b>${x.書 ? `<span class="tag h">${JOU ? "常用日報" : "日報あり"}</span>` : x.日報.length ? `<span class="tag t">配置表から</span>` : `<span class="tag y">予定</span>`}<small>${esc(x.作業.slice(0, 4).join("・") + (x.作業.length > 4 ? " ほか" : "")) || "作業内容なし"}</small>${x.日報.length ? `<small>${x.書 ? "書いた人" : "配置表の人"}：${esc(x.日報.join("・"))}</small>` : x.人.length ? `<small>${esc(x.人.join("・"))}</small>` : ""}</button>`;
 function dayHtml(r) {
   if (!S.読済) return "";
   if (DAYW.k !== r.日付) { clearTimeout(DAYW.t); DAYW.t = setTimeout(() => loadDay(!S.rec.現場), 0); return ""; }
@@ -1217,6 +1223,7 @@ async function load(kst, mst, kk) {
   const opt = p => p.then(x => x ? x.data : null).catch(e => { console.warn(e); return null; });
   const [m, base, fix, ret, cars, genba, kado, files, 印, 外印, 機印, 元印] = await Promise.all([opt(kst.get("マスタ.json")), opt(mst.get("人.json")), opt(mst.get("人_手直し.json")), opt(kst.get("退職者.json")), opt(kst.get("自社車両.json")),
     kk ? opt(kk.get("現場一覧.json")) : null, kk ? opt(kk.get("稼働データ.json")) : null, kst.list().catch(() => []), ...["現場", "外注", "機械", "元請"].map(n => opt(mst.get(n + "_手直し.json")))]);
+  if (R.日報) try { const f = await R.日報.get("現場設定.json"); S.設定 = (f && f.data && f.data.現場) || {}; } catch (e) { console.warn(e); }   // 現場ごとの 常用・請負（読むだけ）
   S.印 = 印; S.消 = { 外: HX.offNames(外印), 機: HX.offKikai(機印), 元: HX.offNames(元印) };   // マスターで 完了・削除 にしたもの（候補に出さない）。人は HX.people
   S.M = { 社員: (m && m.社員) || [], 従業員: (m && m.従業員) || [], 外注業者: (m && m.外注業者) || [], 現場: (m && m.現場) || [],
     機械: ((kado && kado.機械) || []).filter(x => x && x.名前 && !x.使わない).map(x => ({ id: x.id, 名前: x.名前, 規格: x.規格 || "", 分類: x.分類 || "" })),
@@ -1272,4 +1279,16 @@ if (HX.setView && !new URLSearchParams(location.search).has("pc")) HX.setView(""
 // カレンダーから来たときは「◀ 戻る」（カレンダーへ。スマホでもカレンダーのまま開く ?stay）
 if (new URLSearchParams(location.search).has("d")) $("bBack").hidden = false;
 $("bBack").onclick = () => { if (IRI.来た) { iriBack(); return; } if (S.dirty && !confirm("保存していない内容があります。カレンダーに戻りますか？")) return; S.dirty = false; location.href = HX.appUrl("nippou", "?stay=1"); };
+// 名前：作業日報／常用日報（スマホの入り口。2027-01-02）
+if (HX_CONFIG.test) { const t = JOU ? "常用日報" : "作業日報"; document.title = document.title.replace("日報スマホ", t); document.querySelector("#top .appTitle").textContent = t; }
+/* 新しい版の知らせ（2027-01-02 利用者：ホーム画面に置くと読み直すボタンが無い）。開いたとき・画面に戻ったとき・5分ごとに、公開中の index.html の版と比べる */
+const 今の版 = $("ver").textContent.trim();
+async function 版を見る() {
+  if (!/\d\d\/\d\d \d\d:\d\d/.test(今の版) || $("updBar")) return;
+  try { const m = (await (await fetch(location.pathname + "?check=" + Date.now(), { cache: "no-store" })).text()).match(/id="ver"[^>]*>([^<]+)</), v = m && m[1].trim(); if (!v || v === 今の版) return;
+    const b = document.createElement("div"); b.id = "updBar"; b.className = "updbar"; b.innerHTML = `<span>新しい版（${esc(v)}）が出ています</span><button type="button">更新する</button>`; $("top").after(b);
+    b.querySelector("button").onclick = () => { if ((S.dirty || S.editing) && !confirm("書いている途中の日報は消えます。先に「保存する」を押してください。\n\nこのまま更新しますか？")) return; S.dirty = false; const q = new URLSearchParams(location.search); q.set("r", Date.now()); location.replace(location.pathname + "?" + q); };
+  } catch (e) { console.warn(e); }
+}
+setTimeout(版を見る, 3000); setInterval(版を見る, 5 * 60 * 1000); document.addEventListener("visibilitychange", () => { if (!document.hidden) 版を見る(); });
 start();

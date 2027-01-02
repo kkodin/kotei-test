@@ -3,7 +3,8 @@
    ・左右スワイプで前の月・次の月。日を押す → 窓（その日の日報）→ 日報を選ぶ → 見る・編集・ほかの日へコピー・削除。「＋ 新しく書く」も窓から。
      開いた日報の「◀ カレンダー」かスマホの「戻る」で、ここへ戻る。 */
 "use strict";
-const IRI = { on: false, 窓: false, 選: null, 消: null, 月: "", 日: "", 範: "", who: "", 読: {}, 番: 0, 来た: false };
+const JOU0 = new URLSearchParams(location.search).has("jou");   // 常用日報の入り口（app.js の JOU と同じ。先に読むのでここでも見る）
+const IRI = { on: false, 窓: false, 選: null, 消: null, 月: "", 日: "", 範: JOU0 ? "全員" : "", who: "", 読: {}, 番: 0, 来た: false };
 const IKEY = "spn_iri_who", 祝H = {};
 function 祝日(k) {
   const y = +k.slice(0, 4); if (祝H[y]) return 祝H[y][k] || "";
@@ -38,14 +39,14 @@ function iriRender() {
   const m = IRI.月, 今日 = keyOf(new Date()), 初 = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 1), 末 = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate(), 読 = IRI.読[m], D = [];
   for (let i = 1 - 初.getDay(); i <= 末 || D.length % 7; i++) D.push(i >= 1 && i <= 末 ? m + "-" + pad(i) : "");
   const 類 = x => x.書 ? "h" : x.日報.length ? "t" : "y", 行 = {}; if (読) D.filter(Boolean).forEach(k => { 行[k] = dayRows(k, 見る人()).filter(出す); });
-  const 升 = k => { if (!k) return "<i></i>"; const L = 行[k] || [], w = dateOf(k).getDay(), h = 祝日(k), 件 = new Set(L.map(x => x.現場)).size, 印 = IRI.範 ? (件 ? `<em class="n">${件}件</em>` : "") : L.slice(0, L.length > 3 ? 2 : 3).map(x => `<em class="${/^休み/.test(x.現場) ? "k" : 類(x)}">${esc(短名(x.現場))}</em>`).join("") + (L.length > 3 ? `<em class="m">ほか${L.length - 2}</em>` : "");
+  const 升 = k => { if (!k) return "<i></i>"; const L = 行[k] || [], w = dateOf(k).getDay(), h = 祝日(k), 件 = new Set(L.map(x => x.現場)).size, 印 = IRI.範 && !JOU ? (件 ? `<em class="n">${件}件</em>` : "") : L.slice(0, L.length > 3 ? 2 : 3).map(x => `<em class="${/^休み/.test(x.現場) ? "k" : 類(x)}">${esc(短名(x.現場))}</em>`).join("") + (L.length > 3 ? `<em class="m">ほか${L.length - 2}</em>` : "");
     return `<button type="button" data-k="${k}" class="${[k === IRI.日 ? "on" : "", k === 今日 ? "td" : "", w === 0 || h ? "su" : w === 6 ? "sa" : ""].filter(Boolean).join(" ")}" aria-label="${jpd(k)}${h ? " " + h : ""} ${件}件"><b>${+k.slice(8)}</b>${印}</button>`; };
   const P = own().map(p => p.名前); if (IRI.who && !P.includes(IRI.who)) P.unshift(IRI.who);
   const 未 = recs().filter(x => x.未送信).length;
   $("iri").innerHTML = `${未 ? `<button type="button" class="uns" data-uns="1">⚠ まだ送れていない日報が ${未}件 あります（押すと開きます）</button>` : ""}<div class="iw"><select id="iWho" aria-label="見る人">${IRI.who || IRI.範 ? "" : '<option value="">名前を選ぶ</option>'}${範囲.map(n => `<option value="*${n}" ${n === IRI.範 ? "selected" : ""}>${n}</option>`).join("")}<optgroup label="名前">${P.map(n => `<option ${!IRI.範 && n === IRI.who ? "selected" : ""}>${esc(n)}</option>`).join("")}</optgroup></select></div>
     <div class="im"><button type="button" data-m="-1" aria-label="前の月">‹</button><b>${+m.slice(0, 4)}年${+m.slice(5)}月</b><button type="button" data-m="1" aria-label="次の月">›</button><button type="button" data-m="0" class="t">今日</button></div>
     <div class="ig" aria-busy="${!読}">${[...WD].map((w, i) => `<span class="${i === 0 ? "su" : i === 6 ? "sa" : ""}">${w}</span>`).join("")}${D.map(升).join("")}</div>
-    <div class="il"><em class="h">日報あり</em><em class="t">配置表から</em><em class="y">予定</em><em class="k">休み</em></div>
+    <div class="il">${JOU ? '<em class="h">常用日報が書かれている現場</em>' : '<em class="h">日報あり</em><em class="t">配置表から</em><em class="y">予定</em><em class="k">休み</em>'}</div>
     ${m + "-31" < MOVE_FROM ? `<div class="hint ic">${jpd(MOVE_FROM)} より前の日報は、パソコンで見てください。</div>` : 読 ? "" : '<div class="hint ic">日報を読んでいます…</div>'}`;
   if (IRI.窓) dayWin();
 }
@@ -86,7 +87,7 @@ function dayWin() {
   if (IRI.選 == null && 私.length === 1 && !休みか(私[0])) IRI.選 = 鍵(私[0]);
   const 票 = x => { const on = 鍵(x) === IRI.選; return `<div class="dc ${on ? "on" : ""}">${dayCard(x).replace('data-act="openDay"', `data-sel="${並.indexOf(x)}" aria-expanded="${on}"`)}${on ? `<div class="da">${休みか(x) ? "" : `<button type="button" data-do="見る">👁 見る</button><button type="button" data-do="編集">✎ 編集</button><button type="button" data-do="コピー">⧉ 他の日へコピー</button>`}${x.書 ? `<button type="button" class="del" data-do="削除">🗑 削除</button>` : ""}</div>${x.書 ? "" : `<small class="dn">${x.日報.length ? "配置表から出しています。" : "全体工程の予定です。"}まだ日報ではありません。${休みか(x) ? "" : "「編集」で直して保存すると日報になります。"}</small>`}` : ""}</div>`; };
   const 消 = IRI.消 && IRI.消.k === k ? `<button type="button" class="sub udo" data-undo="1">↩ 削除した「${esc(IRI.消.名)}」を元に戻す</button>` : "";
-  openSheet(`${jpd(k)}${祝日(k) ? " " + 祝日(k) : ""}`, `${消}${!L ? '<div class="hint ic">日報を読んでいます…</div>' : 並.length ? "" : '<div class="hint ic">この日の作業はありません。</div>'}${私.length ? `<div class="dh">${esc(IRI.範 || IRI.who)}</div>${私.map(票).join("")}` : ""}${他.length ? `<details ${!私.length || 他.some(x => 鍵(x) === IRI.選) ? "open" : ""}><summary>${IRI.範 ? "ほか" : "ほかの人"}の現場（${他.length}件）</summary>${他.map(票).join("")}</details>` : ""}`, () => { const k = IRI.日; 窓を閉じる(); iriGo(() => { S.rec = { ...blank(), 日付: k }; S.editing = true; S.beforeEdit = structuredClone(S.rec); S.dirty = false; S.tab = "kihon"; render(); lockTake(""); }); return false; }, "＋ 新しく書く");
+  openSheet(`${jpd(k)}${祝日(k) ? " " + 祝日(k) : ""}`, `${消}${!L ? '<div class="hint ic">日報を読んでいます…</div>' : 並.length ? "" : `<div class="hint ic">${JOU ? "この日の常用日報はまだありません。" : "この日の作業はありません。"}</div>`}${私.length ? `<div class="dh">${esc(IRI.範 || IRI.who)}</div>${私.map(票).join("")}` : ""}${他.length ? `<details ${!私.length || 他.some(x => 鍵(x) === IRI.選) ? "open" : ""}><summary>${IRI.範 ? "ほか" : "ほかの人"}の現場（${他.length}件）</summary>${他.map(票).join("")}</details>` : ""}`, () => { const k = IRI.日; 窓を閉じる(); iriGo(() => { S.rec = { ...blank(), 日付: k }; S.editing = true; S.beforeEdit = structuredClone(S.rec); S.dirty = false; S.tab = "kihon"; render(); lockTake(""); }); return false; }, "＋ 新しく書く");
   $("sheet").classList.add("day"); $("sClose").onclick = 窓を閉じる;
   if (!history.state || history.state.iri !== 2) try { history.pushState({ iri: 2 }, ""); } catch (e) { }   // スマホの「戻る」で窓だけ閉じる
   $("sBody").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.undo) { 戻す(); return; } if (b.dataset.sel) { const v = 鍵(並[+b.dataset.sel]); IRI.選 = IRI.選 === v ? "" : v; const t = $("sBody").scrollTop; dayWin(); $("sBody").scrollTop = t; return; }
@@ -103,7 +104,7 @@ function コピー窓(x) {
   const k = IRI.日; IRI.窓 = false;
   openSheet("ほかの日へコピー", `<p class="cp"><b>${esc(x.現場)}</b><br>${jpd(k)} の内容をコピーします。</p><label class="lb">コピー先の日</label><input type="date" id="cDay" min="${MOVE_FROM}" value="${addDays(k, 1)}"><div id="cNow" class="hint ic"></div><label class="ck"><input type="checkbox" id="cWork" checked> 作業内容もコピーする</label><div class="hint">人・機械・材料・外注はコピーします。天気・気温、燃料・高速代はコピーしません。記入者は ${esc(S.me || "（未定）")} になります。</div>`, () => { コピー(x, $("cDay").value, $("cWork").checked); return false; }, "コピーする");
   $("sClose").onclick = () => { IRI.窓 = true; dayWin(); };
-  const 見 = async () => { const d = $("cDay") && $("cDay").value; if (!d) return; try { if (realOn() && d >= MOVE_FROM) await monthFiles(d); } catch (e) { } if (!$("cNow") || $("cDay").value !== d) return; const y = dayRows(d, [S.me]).find(v => sameSite(v.現場, x.現場) && (!v.主 || nk(v.主) === nk(S.me))); $("cNow").textContent = `${jpd(d)}：` + (y && y.書 ? "この現場の日報がもうあります。コピーすると、合わせて1つの日報にします。" : "この現場の日報はまだありません。"); };
+  const 見 = async () => { const d = $("cDay") && $("cDay").value; if (!d) return; try { if (realOn() && d >= MOVE_FROM) await monthFiles(d); } catch (e) { } if (!$("cNow") || $("cDay").value !== d) return; const y = dayRows(d, [S.me], true).find(v => sameSite(v.現場, x.現場) && (!v.主 || nk(v.主) === nk(S.me))); $("cNow").textContent = `${jpd(d)}：` + (y && y.書 ? "この現場の日報がもうあります。コピーすると、合わせて1つの日報にします。" : "この現場の日報はまだありません。"); };
   $("cDay").onchange = 見; 見();
 }
 async function コピー(x, d, 文も) {

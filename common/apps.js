@@ -48,9 +48,13 @@ window.HX = window.HX || {};
     const q = new URLSearchParams(location.search), cur = HX.here();
     if (q.has("pc")) { HX.setView("pc"); return; }
     // 2026-12-02：スマホの日報閲覧は入口を問わずスマホ画面へ。明示した ?pc だけPC表示。
+    // 2027-01-02 利用者：スマホかPCかを見分けて、出すものを自動で選ぶ（まずテストの置き場だけ）。PC（マウス）で日報スマホを開いたら PC の画面へ。?sp＝PCでもスマホの画面を見る
+    if (cur && cur.id === "spnippou" && window.HX_CONFIG && window.HX_CONFIG.test && !q.has("sp") && matchMedia("(pointer: fine)").matches && !HX.isPhone()) {
+      const to = q.has("jou") ? "shousai" : "sagyou"; q.delete("jou"); q.delete("r"); location.replace(HX.appUrl(to, q.size ? "?" + q.toString() : "")); return;
+    }
     if (!cur || (cur.id !== "shousai" && cur.id !== "sagyou") || !HX.isPhone()) return;
     HX.setView("");
-    q.delete("stay");
+    q.delete("stay"); if (cur.id === "shousai" && window.HX_CONFIG && window.HX_CONFIG.test) q.set("jou", "1");   // 常用日報はスマホの常用日報へ（2027-01-02）
     location.replace(HX.appUrl("spnippou", q.size ? "?" + q.toString() : ""));
   })();
   HX.renderApps = function (el, opt) {

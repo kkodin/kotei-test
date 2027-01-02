@@ -32,11 +32,19 @@
     { name: "常用日報", path: "nippou/shousai/", note: "常用の現場の日報・金額の集計" }
   ];
   let changed = false;
-  function mittsu() { if (changed || !isTest()) return; changed = true; APPS.splice(0, 2, ...MITTSU); }
+  /* 2027-01-02 利用者：スマホかPCかを見分けて、出すものを自動で選ぶ（まずテストの置き場だけ）。スマホでは、スマホ用の画面がある4つを上に並べる。
+     ?sp＝PCでスマホの画面を見ているとき。ほかのアプリへ移ってもそのまま */
+  const Q = new URLSearchParams(location.search), SP = Q.has("sp"), isSp = () => SP || (() => { try { return !Q.has("pc") && matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600; } catch (e) { return false; } })();
+  function mittsu() {
+    if (changed || !isTest()) return; changed = true; APPS.splice(0, 2, ...MITTSU); const of = p => APPS.find(a => a.path === p), 日 = of("sp-nippou/");
+    if (!isSp()) { Object.assign(日, { name: "スマホの画面を見る", note: "スマホで開いたときの画面をPCで確かめる", q: "sp=1" }); return; }
+    const L = [{ name: "作業日報", path: "sp-nippou/", note: "毎日の日報を見る・書く" }, { name: "常用日報", path: "sp-nippou/", q: "jou=1", note: "常用の現場の日報を見る・書く" }, of(""), of("kikai/"), of("nippou/"), ...APPS.filter(a => !["sp-nippou/", "sagyou/", "nippou/shousai/", "nippou/", "", "kikai/"].includes(a.path))];
+    APPS.splice(0, APPS.length, ...L);
+  }
   const demo = new URLSearchParams(location.search).has("demo");
-  const urlOf = a => new URL(a.path + (demo ? "?demo" : ""), ROOT).href;
+  const urlOf = a => { const q = [demo && "demo", a.q, SP && a.q !== "sp=1" && "sp=1"].filter(Boolean).join("&"); return new URL(a.path + (q ? "?" + q : ""), ROOT).href; };
   // いまのアプリ：アドレスがいちばん長く当てはまるもの（nippou/shousai/ は nippou/ より先）
-  const here = () => { mittsu(); const p = location.href.split(/[?#]/)[0]; return APPS.filter(a => p.startsWith(new URL(a.path, ROOT).href)).sort((a, b) => b.path.length - a.path.length)[0] || null; };
+  const here = () => { mittsu(); const p = location.href.split(/[?#]/)[0]; return APPS.filter(a => p.startsWith(new URL(a.path, ROOT).href)).sort((a, b) => b.path.length - a.path.length || (Q.has("jou") ? !!b.q - !!a.q : 0))[0] || null; };
   const css = `
 .appTitle { font: inherit; font-weight: bold; color: inherit; background: transparent; border: 1px solid rgba(255,255,255,.45); border-radius: 6px; padding: 2px 10px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
 .appTitle::after { content: "▾"; font-size: .8em; opacity: .85; }
