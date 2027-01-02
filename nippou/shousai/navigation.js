@@ -8,7 +8,7 @@ function detailMasterPeople() {
   const found = new Map();
   for (const [key, group] of [["社員", "社員"], ["従業員", "作業員"]]) for (const value of (MS[key] || [])) {
     const name = String(typeof value === "string" ? value : value && (value.名前 || value.氏名) || "").trim();
-    if (name && !found.has(nk(name)) && !detailGone(name)) found.set(nk(name), { name, group });
+    if (name && !found.has(nk(name)) && !detailGone(name) && !(window.PPL && PPL.消 && PPL.消.人.includes(HX.nameKey(name)))) found.set(nk(name), { name, group });
   }
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, "ja"));
 }

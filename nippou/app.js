@@ -236,18 +236,20 @@ function withRoster(M, w) {
     外注作業員: (w.外注 || []).filter(x => x && x.名前).map(x => ({ 会社: x.会社 || "", 名前: x.名前 })) };
 }
 async function loadMasters() {
-  const [m, s, w, ret, , 印] = await Promise.all([koteiStore.get("マスタ.json").catch(() => null), kikaiStore.get("現場一覧.json").catch(() => null), koteiStore.get("作業員名簿.json").catch(() => null), koteiStore.get("退職者.json").catch(() => null), loadKotei(), koteiStore.get("マスタ/現場_手直し.json").catch(() => undefined)]);
+  const [m, s, w, ret, , 印, 人印, 外印, 機印] = await Promise.all([koteiStore.get("マスタ.json").catch(() => null), kikaiStore.get("現場一覧.json").catch(() => null), koteiStore.get("作業員名簿.json").catch(() => null), koteiStore.get("退職者.json").catch(() => null), loadKotei(), ...["現場", "人", "外注", "機械"].map(n => koteiStore.get(`マスタ/${n}_手直し.json`).catch(() => undefined))]);
   if (印 !== undefined) S.印 = 印 && 印.data;   // マスターで 完了・削除 にした現場（候補に出さない。2027-01-02）
+  const 消 = S.消 || {}; S.消 = { 人: 人印 === undefined ? 消.人 || [] : [...HX.offPeople(人印 && 人印.data)], 外: 外印 === undefined ? 消.外 || [] : [...HX.offNames(外印 && 外印.data)], 機: 消.機 || [] };   // 人・外注・機械も同じ
   if (m) S.M = { ...withRoster({ 社員: m.data.社員 || [], 従業員: m.data.従業員 || [], 外注業者: m.data.外注業者 || [] }, w && w.data), 退職: Object.fromEntries(((ret && ret.data.人) || []).map(x => [nk(x.名前), x.最後の月])) };
   if (s) S.sites = (s.data.現場 || []).filter(x => x && (x.名前 || x.正式名));
-  if (S.kikai) { const ms = (S.kikai.機械 || []).filter(m => !m.使わない); S.M.機械 = [...new Set(ms.map(machName))]; S.M.機械分類 = Object.fromEntries(ms.map(m => [machName(m), m.分類 || "その他"])); }
+  if (S.kikai) { const ms = (S.kikai.機械 || []).filter(m => !m.使わない); S.M.機械 = [...new Set(ms.map(machName))]; S.M.機械分類 = Object.fromEntries(ms.map(m => [machName(m), m.分類 || "その他"])); if (機印 !== undefined) { const k = HX.offKikai(機印 && 機印.data).id, 有 = new Set(ms.filter(m => !k.has(String(m.id))).map(machName)); S.消.機 = S.M.機械.filter(n => !有.has(n)); } }
+  S.揺 = { 業者: HX.yure(HX.gaichu({ 外注業者: S.M.外注業者 }, null, 外印 && 外印.data)), 現場: HX.yure(HX.genbaRows(S.印, S.sites)) };
   if (SEP) {
     const cur = await nippouStore.get(ROSTER).catch(() => null);
     if (m) await saveRoster(cur, !!s);
     else if (cur) { const c = cur.data; S.M = { 社員: c.社員 || [], 従業員: c.従業員 || [], 外注業者: c.外注業者 || [], 外注作業員: c.外注作業員 || [], 退職: c.退職 || {}, 機械: S.kikai ? S.M.機械 : (c.機械 || []), 機械分類: S.kikai ? S.M.機械分類 : (c.機械分類 || {}) }; S.sites = (c.現場 || []).filter(x => x && (x.名前 || x.正式名)); }
     else if (!m) throw new Error("名簿がまだありません（工程データを読める人が一度開くと作られます）");
   }
-  try { localStorage.setItem("nippou_master_v3", JSON.stringify({ M: S.M, sites: S.sites, 印: S.印 })); } catch (e) { }
+  try { localStorage.setItem("nippou_master_v3", JSON.stringify({ M: S.M, sites: S.sites, 印: S.印, 消: S.消 })); } catch (e) { }
 }
 // 工程データを読めた人が開いたとき：名簿.json を今のマスタに合わせる（変わっていなければ書かない）。現場一覧を読めなかったら現場は前の写しのまま
 async function saveRoster(cur, gotSites) {
@@ -268,7 +270,7 @@ async function loadKotei() {
   } catch (e) { }
   try { const r = await kikaiStore.get("稼働データ.json"); S.kikai = r ? r.data : null; } catch (e) { S.kikai = null; }
 }
-function cachedMasters() { try { const c = JSON.parse(localStorage.getItem("nippou_master_v3")); if (c) { S.M = c.M; S.sites = c.sites; S.印 = c.印; } } catch (e) { } }
+function cachedMasters() { try { const c = JSON.parse(localStorage.getItem("nippou_master_v3")); if (c) { S.M = c.M; S.sites = c.sites; S.印 = c.印; S.消 = c.消; } } catch (e) { } }
 const people = () => [...S.M.社員, ...S.M.従業員];
 // 退職した人（工程データ\退職者.json：{ 人: [{ 名前, 最後の月 }] }）。最後の月の次の月から、候補・人別・カレンダーの人に出さない（過去の月はそのまま）
 const isGone = (n, m) => { const g = (S.M.退職 || {})[nk(n)]; return !!g && (m || monthOf(S.day)) > g; };
@@ -415,19 +417,23 @@ function personItems(place, have) {
   const L = new Set((f === "職員" ? S.M.社員 : S.M.従業員).map(nk));
   return all.filter(x => L.has(nk(x.v)));
 }
+/* 表記ゆれの警告（2027-01-02 利用者の指示）。カードで書いている日の 行先・外注 を見る。詳細日報で書いた行は、詳細日報のほうで直す */
+const 揺行 = r => [[r, "行先", "現場"], ...[...(r.外注 || []), ...((r.予定 || {}).外注 || [])].map(g => [g, "業者", "業者"])];
+HX.yureWatch(() => S.揺 && S.me && !["cal", "list", "mysum", "all"].includes(S.view) ? rowsOf().filter(r => !r.書式).flatMap(揺行).map(([o, c, 種]) => ({ 種, 元: o[c], 先: o[c] ? S.揺[種](o[c]) : "" })).filter(x => x.先) : [],
+  L => { mutate(S.day, d => (d.行 || []).filter(r => !r.書式).flatMap(揺行).forEach(([o, c, 種]) => { const x = L.find(x => x.種 === 種 && x.元 === o[c]); if (x) o[c] = x.先; })); toast("正しい名前に直しました"); });
 function personItems0(place, have) {
-  const hv = new Set(have.map(nk)), out = [], seen = new Set();
-  const add = (grp, n) => { const k = nk(n); if (!hv.has(k) && !seen.has(k) && !isGone(n)) { seen.add(k); out.push({ grp, v: n }); } };
+  const hv = new Set(have.map(nk)), out = [], seen = new Set(), 消 = new Set((S.消 || {}).人);
+  const add = (grp, n) => { const k = nk(n); if (!hv.has(k) && !seen.has(k) && !isGone(n) && !消.has(HX.nameKey(n))) { seen.add(k); out.push({ grp, v: n }); } };
   for (let i = 1; i <= 30; i++) rowsOf(dayAdd(S.day, -i)).forEach(r => { if (nk(r.行先) === nk(place)) (r.人 || []).forEach(n => add("前にこの現場に来ていた人", n)); });
   S.M.社員.forEach(n => add("社員", n));
   S.M.従業員.forEach(n => add("従業員", n));
   return out;
 }
-const gaiItems = () => S.M.外注業者.map(v => ({ v }));
+const gaiItems = () => S.M.外注業者.filter(v => !((S.消 || {}).外 || []).includes(HX.normName(v))).map(v => ({ v }));
 // 機械の候補：前に使った機械 → 自社の機械（自社機械稼働表）。候補にない機械（リースなど）も書ける
 function machItems(have) {
-  const hv = new Set(have.map(nk)), out = [], seen = new Set();
-  const add = (grp, v) => { const k = nk(v); if (v && !hv.has(k) && !seen.has(k)) { seen.add(k); out.push({ grp, v }); } };
+  const hv = new Set(have.map(nk)), out = [], seen = new Set(), 消 = new Set(((S.消 || {}).機 || []).map(nk));
+  const add = (grp, v) => { const k = nk(v); if (v && !消.has(k) && !hv.has(k) && !seen.has(k)) { seen.add(k); out.push({ grp, v }); } };
   for (let i = 1; i <= 30; i++) rowsOf(dayAdd(S.day, -i)).forEach(r => (r.機械 || []).forEach(v => add("前に使った機械", v)));
   (S.M.機械 || []).forEach(v => add("自社の機械　" + ((S.M.機械分類 || {})[v] || "その他"), v));
   return PICK.機械 ? out.filter(x => ((S.M.機械分類 || {})[x.v] || "その他") === PICK.機械) : out;

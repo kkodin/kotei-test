@@ -123,7 +123,7 @@ function saveUI() { if (site()) UI.lastSite = UI.site; try { localStorage.setIte
 const site = () => DB.現場.find(s => s.id === UI.site) || null;
 const gen = () => DB.元請.find(g => g.id === UI.gen) || null;
 // 元請の見せ方：役所から直に受けた現場（現場一覧の 元請＝自社請け）は「横浜市発注」と見せる（2026-11-17 ユーザー。データの名前は変えない）
-const genName = g => !g ? "" : (((DB.絞り込み || {}).元請 || {}).名前 || {})[g.名前] || (g.名前 === "自社請け" ? "横浜市発注" : g.名前);   // 右クリックの「名前を直す」が先
+const genName = g => !g ? "" : (((DB.絞り込み || {}).元請 || {}).名前 || {})[g.名前] || (g.名前 === "自社請け" ? "横浜市発注" : window.元請名 ? 元請名(g.名前) : g.名前);   // 右クリックの「名前を直す」が先
 const day = () => { const s = site(); return s ? s.日[UI.day] || null : null; };
 function ensureDay() {
   const s = site(); if (!s) return null;
@@ -1005,7 +1005,22 @@ function rowOp(key, op, r, n) {
 }
 
 // その列の候補（Alt+↓・打ち始めの続き）
+/* マスターで 完了・削除 にした 人・外注・機械 は候補に出さない（2027-01-02 利用者の指示）。書いてある日報・集計・名前の表示は変えない */
 function colWords(key, c, row) {
+  const L = colWords0(key, c, row), K = key === "gai" ? "dn" : key; if (!window.PPL || !PPL.消) return L;
+  const 人 = (K === "dn" && c === 0) || (K === "car" && c === 6), 社 = (K === "dn" && (c === 12 || c === 13)) || (K === "car" && (c === 5 || c === 10)), 機 = (K === "dn" && c === 5) || (K === "car" && c === 7);
+  const S = new Set(人 ? PPL.消.人 : 社 ? PPL.消.外 : 機 ? PPL.消.機 : []); return S.size ? L.filter(v => !S.has(人 ? HX.nameKey(v) : HX.normName(v))) : L;
+}
+/* 表記ゆれの警告（2027-01-02 利用者の指示）。開いている日の 会社・所有者 を見る。直すのは、押したときに、その日だけ（元に戻す で戻せる） */
+const 揺欄 = [["下", [12, 13]], ["外注", [12, 13]], ["車", [5, 10]]];
+HX.yureWatch(() => {
+  const f = window.業者揺, d = f && day(), L = []; if (!d) return L;
+  揺欄.forEach(([a, C]) => (d[a] || []).forEach(r => r && C.forEach(c => { const 先 = r[c] && f(r[c]); if (先) L.push({ 種: "業者", 元: r[c], 先 }); }))); return L;
+}, L => {
+  if (!canEdit()) return; const d = day(); if (!d) return; pushUndo();
+  L.forEach(x => 揺欄.forEach(([a, C]) => (d[a] || []).forEach(r => r && C.forEach(c => { if (r[c] === x.元) r[c] = x.先; })))); d.更新 = now(); save(); renderAll(); toast("正しい名前に直しました（元に戻す で戻せます）");
+});
+function colWords0(key, c, row) {
   if (key === "gai") return colWords("dn", c, row);
   const s = site(); if (!s) return [];
   // 会社を先に入れた行は、その会社の人だけを出す（2026-11-17 ユーザー：会社から絞る流れ）。合う人がいなければ空（他社・自社を出さない）
@@ -2329,7 +2344,7 @@ async function loadMasters(quiet) {
     // 退職者.json（工程データ。工事日報と同じ一覧）：最後の月の次の月から、記入者の候補に出さない（2026-11-17 ユーザー：岡田さんが残っている）
     const [g, k, w, ret, cars] = await Promise.all([getJSON("kikai", "現場一覧.json"), getJSON("kotei", "マスタ.json"), getJSON("kikai", "稼働データ.json").catch(() => null), getJSON("kotei", "退職者.json").catch(() => null), getJSON("kotei", "自社車両.json").catch(() => null)]);
     const mk = new Map();
-    ((w && w.機械) || []).forEach(x => { if (x && x.名前 && !x.使わない) mk.set(x.名前 + "|" + (x.規格 || ""), { 名前: x.名前, 規格: x.規格 || "" }); });
+    ((w && w.機械) || []).forEach(x => { if (!x || !x.名前 || x.使わない) return; const k = x.名前 + "|" + (x.規格 || ""), o = mk.get(k) || { 名前: x.名前, 規格: x.規格 || "", ids: [] }; o.ids.push(String(x.id)); mk.set(k, o); });
     applyMasters({ 現場: (g && g.現場) || MS.現場, 社員: (k && k.社員) || MS.社員, 従業員: (k && k.従業員) || MS.従業員, 外注業者: (k && k.外注業者) || MS.外注業者,
       機械: mk.size ? [...mk.values()] : MS.機械, 退職: ret ? Object.fromEntries((ret.人 || []).filter(x => x && x.名前).map(x => [nk(x.名前), x.最後の月 || "0000-00"])) : MS.退職 || {},
       自社車両: cars ? (cars.車両 || []).filter(x => x && x.車両名) : MS.自社車両 || [],   // 自社車両.json（01_マスタ抽出\自社車両を作る.py。NAS の車検証のファイル名から）
@@ -2365,12 +2380,12 @@ async function loadGenbaMark(st) {
 function genbaMarkOf(s) { if (!HX.genbaMark || !GMK || isHonshaSite(s)) return ""; if (!GMF || GMF.src !== MS.現場) { GMF = { src: MS.現場, f: HX.genbaMark(GMK, MS.現場) }; } return GMF.f(s); }
 async function loadPeople(kotei) {
   const st = mstStore(); if (!st) return;
-  const [b, f, g] = await Promise.all(["人.json", "人_手直し.json", "外注_手直し.json"].map(n => st.get(n).catch(() => null)));
+  const [b, f, g] = await Promise.all(["人.json", "人_手直し.json", "外注_手直し.json"].map(n => st.get(n).catch(() => null))), [機印, 元印] = await Promise.all(["機械_手直し.json", "元請_手直し.json"].map(n => st.get(n).catch(() => null))); window.元請名 = HX.coNamer(元印 && 元印.data);
   const list = HX.people(b && b.data, f && f.data, null);
-  const gai = HX.liveRows(HX.gaichu(kotei || { 外注業者: MS.外注業者 }, b && b.data, g && g.data)).map(r => r.名前);
-  PPL = { list, map: new Map(list.map(p => [HX.nameKey(p.名前), p])), 外注: gai, 読んだ: now() };
+  const 社行 = HX.gaichu(kotei || { 外注業者: MS.外注業者 }, b && b.data, g && g.data), gai = HX.liveRows(社行).map(r => r.名前); window.業者揺 = HX.yure(社行);
+  PPL = { list, map: new Map(list.map(p => [HX.nameKey(p.名前), p])), 外注: gai, 読んだ: now(), 消: { 人: [...HX.offPeople(f && f.data)], 外: [...HX.offNames(g && g.data)], 機: (o => { const 有 = new Set(MS.機械.filter(m => !m.ids || m.ids.some(i => !o.has(i))).map(m => HX.normName(m.名前))); return [...new Set(MS.機械.map(m => HX.normName(m.名前)))].filter(n => !有.has(n)); })(HX.offKikai(機印 && 機印.data).id) } };
   await loadGenbaMark(st);
-  try { localStorage.setItem(PKEY, JSON.stringify({ list, 外注: gai, 読んだ: PPL.読んだ })); } catch (e) {}
+  try { localStorage.setItem(PKEY, JSON.stringify({ list, 外注: gai, 読んだ: PPL.読んだ, 消: PPL.消 })); } catch (e) {}
 }
 // 名簿の画面で足した人を、この画面に戻ったときに読み直す（前は30分ごと。1分以内に読んでいれば読まない）
 let PPL_T = Date.now();

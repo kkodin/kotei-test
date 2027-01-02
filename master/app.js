@@ -16,7 +16,7 @@ const DEMO = HX.demo, nk = HX.normName;
 const nowStr = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 const newKey = () => "a:" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const SRC = { 工程: null, 人: null, 現場一覧: null, 稼働: null, err: [] };
-const S = { kind: "genba", f: "live", 印: {}, q: "", me: "", fix: {}, tag: {} };
+const S = { kind: "genba", f: "live", 印: {}, 絞: {}, q: "", me: "", fix: {}, tag: {} };
 let app = null, mst = null, kroot = null, kik = null;
 
 function toast(t, ms) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms || 3500); }
@@ -27,12 +27,12 @@ const T = (f, label, o) => ({ f, label, ...(o || {}) });
 const KINDS = [
   { id: "hito", name: "人", link: "meibo", note: "名簿へ" },
   {
-    id: "genba", name: "現場", file: "現場_手直し.json", unit: "件", marks: [["完了", "終わった現場。日報などの現場の候補に出しません"], ["外す", "必要のない現場。一覧と候補から消します（「削除した」から戻せます）"]],
+    id: "genba", name: "現場", file: "現場_手直し.json", unit: "件", 完了は: "終わった現場",
     key: r => r.コード ? "c:" + r.コード : nameKey(r),
     fields: [T("コード", "工事コード", { half: 1, num: 1, ph: "例：520001" }), T("名前", "略称（候補に出る名前）", { half: 1, req: 1 }), T("正式名", "正式名"),
       T("元請", "元請", { half: 1 }), T("発注者", "発注者", { half: 1 }), T("担当", "担当", { half: 1 }), T("場所", "場所", { half: 1 }),
       T("工期自", "工期（から）", { half: 1, type: "date" }), T("工期至", "工期（まで）", { half: 1, type: "date" }), T("別名", "別名（表記ゆれ。「、」で区切る）", { ph: "例：阿久和、阿久和南道路" })],
-    cols: [["工事コード", r => r.コード], ["略称", r => r.名前, 1], ["正式名", r => r.正式名], ["元請", r => r.元請], ["担当", r => r.担当], ["工期", r => [r.工期自, r.工期至].filter(Boolean).join("〜")], ["元", r => r.元.join("・")]],
+    cols: [["工事コード", r => r.コード], ["略称", r => r.名前, 1], ["正式名", r => r.正式名], ["元請", r => HX.coNamer(S.fix.motouke)(r.元請)], ["担当", r => r.担当], ["工期", r => r.工期, 0, "", r => r.工期自 ? esc([r.工期自, r.工期至].filter(Boolean).join("～")) : r.工期至 ? `<div class="migi">～${esc(r.工期至)}</div>` : ""], ["元", r => r.元.join("・")]],
     base() {
       const out = [], byCode = new Map();
       for (const g of (SRC.現場一覧 && SRC.現場一覧.現場) || []) { const r = { コード: g.コード || "", 名前: g.名前 || "", 正式名: g.正式名 || "", 元請: g.元請 || "", 発注者: g.発注者 || "", 担当: g.担当 || "", 場所: g.場所 || "", 工期自: g.工期自 || "", 工期至: g.工期至 || "", 元: ["現場一覧"] }; out.push(r); if (r.コード) byCode.set(r.コード, r); }
@@ -46,12 +46,12 @@ const KINDS = [
     info: "元は 現場一覧（毎朝 NAS の受注台帳などから作る）と全体工程表の現場。ここで直した分は翌朝も残ります。完了・削除に印を付けて「保存する」を押すと、日報などの現場の候補に出なくなります（書いてある日報・予定はそのまま）。"
   },
   {
-    id: "gaichu", name: "外注", file: "外注_手直し.json", unit: "社",
+    id: "gaichu", name: "外注", file: "外注_手直し.json", unit: "社", 完了は: "取引の終わった業者",
     key: nameKey,
-    fields: [T("名前", "会社名", { req: 1, ph: "例：○○工業" }), T("略称", "略称", { half: 1 }), T("ふりがな", "ふりがな", { half: 1 }), T("職種", "職種（主な仕事）"), T("別名", "別名（表記ゆれ。「、」で区切る）", { ph: "例：(株)○○工業、○○" })],
-    cols: [["会社名", r => r.名前, 1], ["略称", r => r.略称], ["ふりがな", r => r.ふりがな], ["職種", r => r.職種], ["名簿の人数", r => r.人数 || "", 0, "num"], ["作業員名簿", r => "", 0, "", r => `<a class="tolink" href="../meibo/${DEMO ? "?demo&" : "?"}co=${encodeURIComponent(r.名前 || "")}" title="この業者の作業員（名前・ふりがな・資格・健康診断など）を名簿の画面で見る・直す・足す">作業員を見る</a>`], ["元", r => r.元.join("・")]],
+    fields: [T("名前", "会社名", { req: 1, ph: "例：○○工業" }), T("法人", "(株)・(有) の付け方（空なら付けない）", { half: 1, type: "select", opts: ["前(株)", "後(株)", "前(有)", "後(有)"] }), T("略称", "略称", { half: 1 }), T("ふりがな", "ふりがな", { half: 1 }), T("職種", "職種（主な仕事）"), T("別名", "別名（表記ゆれ。「、」で区切る）", { ph: "例：(株)○○工業、○○" })],
+    cols: [["会社名", r => HX.coFull(r.名前, r.法人), 1], ["略称", r => r.略称], ["ふりがな", r => r.ふりがな], ["職種", r => r.職種], ["名簿の人数", r => r.人数 || "", 0, "num"], ["作業員名簿", r => "", 0, "", r => `<a class="tolink" href="../meibo/${DEMO ? "?demo&" : "?"}co=${encodeURIComponent(r.名前 || "")}" title="この業者の作業員（名前・ふりがな・資格・健康診断など）を名簿の画面で見る・直す・足す">作業員を見る</a>`], ["元", r => r.元.join("・")]],
     base() {
-      const m = new Map(), add = (name, src) => { const k = nk(name); if (!k) return null; let r = m.get(k); if (!r) { r = { 名前: name, 元: [], 人数: 0 }; m.set(k, r); } if (!r.元.includes(src)) r.元.push(src); return r; };
+      const m = new Map(), add = (name, src) => { const k = nk(name); if (!k) return null; let r = m.get(k); if (!r) { r = { 名前: name, 法人: HX.hojinOf(name), 元: [], 人数: 0 }; m.set(k, r); } if (!r.元.includes(src)) r.元.push(src); return r; };
       for (const n of (SRC.工程 && SRC.工程.外注業者) || []) add(n, "配置表");
       for (const p of (SRC.人 && SRC.人.人) || []) if (p.区分 === "外注" && p.会社) { const r = add(p.会社, "作業員名簿"); if (r) r.人数++; }
       return [...m.values()];
@@ -59,27 +59,29 @@ const KINDS = [
     info: "元は 配置表の外注業者と作業員名簿の会社。名簿の人数は作業員名簿の人（人は「人」のタブ＝名簿で直します）。"
   },
   {
-    id: "kikai", name: "機械", file: "機械_手直し.json", unit: "台",
-    key: r => r.id ? "i:" + r.id : null,
-    fields: [T("名前", "名前", { req: 1, half: 1, ph: "例：バックホウ" }), T("規格", "規格", { half: 1, ph: "例：0.25㎥" }), T("分類", "分類", { half: 1, ph: "例：重機" }), T("台数", "台数", { half: 1, num: 1 }), T("別名", "別名（表記ゆれ。「、」で区切る）", { ph: "例：BH、バックホー" })],
-    cols: [["名前", r => r.名前, 1], ["規格", r => r.規格], ["分類", r => r.分類], ["台数", r => r.台数 || "", 0, "num"], ["元", r => r.元.join("・")]],
-    base: () => ((SRC.稼働 && SRC.稼働.機械) || []).filter(x => x && x.名前).map(x => ({ id: x.id, 名前: x.名前, 規格: x.規格 || "", 分類: x.分類 || "", 台数: x.台数 != null ? String(x.台数) : "", 使わない: !!x.使わない, 元: ["自社機械稼働表"] })),
-    info: "元は 自社機械稼働表の機械。予定・単価は自社機械稼働表で直します。ここは日報などの候補に出す名前・規格・分類と、候補から外す機械を決めます。"
+    id: "kikai", name: "機械", file: "機械_手直し.json", unit: "台", 完了は: "もう使わない機械",
+    key: r => r.リース ? HX.leaseKey(r.会社, r.名前, r.規格) : r.id ? "i:" + r.id : null,
+    絞: [["会社", "会社", r => r.会社 || "自社"], ["分類", "大分類", r => r.分類 || "未設定"], ["小分類", "小分類", r => r.小分類 || "未設定"]],
+    fields: [T("名前", "名前", { req: 1, half: 1, ph: "例：バックホウ" }), T("規格", "規格", { half: 1, ph: "例：0.25㎥" }), T("会社", "会社（空なら自社）", { half: 1, ph: "例：○○リース" }), T("台数", "台数", { half: 1, num: 1 }), T("分類", "大分類", { half: 1, ph: "例：重機" }), T("小分類", "小分類", { half: 1, ph: "例：超小旋回" }), T("別名", "別名（表記ゆれ。「、」で区切る）", { ph: "例：BH、バックホー" })],
+    cols: [["会社", r => r.会社 || "自社"], ["名前", r => r.名前, 1], ["規格", r => r.規格], ["大分類", r => r.分類], ["小分類", r => r.小分類], ["台数", r => r.台数 || "", 0, "num"], ["元", r => r.元.join("・")]],
+    base: () => [...((SRC.稼働 && SRC.稼働.機械) || []).filter(x => x && x.名前).map(x => ({ id: x.id, 名前: x.名前, 規格: x.規格 || "", 分類: x.分類 || "", 台数: x.台数 != null ? String(x.台数) : "", 使わない: !!x.使わない, 元: ["自社機械稼働表"] })),
+      ...Object.entries((SRC.リース && SRC.リース.会社) || {}).flatMap(([会社, L]) => L.map(([分類, 小分類, 名前, 規格]) => ({ リース: true, 会社, 名前, 規格: 規格 || "", 分類: 分類 || "", 小分類: 小分類 || "", 台数: "", 元: ["リース業者の単価表"] })))],
+    info: "元は 自社機械稼働表の機械と、リース業者の単価表の機械（単価は持ちません）。自社機械の予定・単価は自社機械稼働表で直します。ここは日報などの候補に出す名前・規格・分類と、候補から外す機械を決めます。"
   },
   {
-    id: "motouke", name: "元請", file: "元請_手直し.json", unit: "社",
+    id: "motouke", name: "元請", file: "元請_手直し.json", unit: "社", 完了は: "取引の終わった元請",
     key: nameKey,
-    fields: [T("名前", "名前", { req: 1, ph: "例：○○建設" }), T("略称", "略称", { half: 1 }), T("ふりがな", "ふりがな", { half: 1 }), T("別名", "別名（表記ゆれ。「、」で区切る）", { ph: "例：(株)○○建設、○○建設横浜支店" })],
-    cols: [["名前", r => r.名前, 1], ["略称", r => r.略称], ["ふりがな", r => r.ふりがな], ["現場数", r => r.現場数 || "", 0, "num"], ["元", r => r.元.join("・")]],
+    fields: [T("名前", "名前", { req: 1, ph: "例：○○建設" }), T("法人", "(株)・(有) の付け方（空なら付けない）", { half: 1, type: "select", opts: ["前(株)", "後(株)", "前(有)", "後(有)"] }), T("略称", "略称", { half: 1 }), T("ふりがな", "ふりがな", { half: 1 }), T("別名", "別名（表記ゆれ。「、」で区切る）", { ph: "例：(株)○○建設、○○建設横浜支店" })],
+    cols: [["名前", r => HX.coFull(r.名前, r.法人), 1], ["略称", r => r.略称], ["ふりがな", r => r.ふりがな], ["現場数", r => r.現場数 || "", 0, "num"], ["元", r => r.元.join("・")]],
     base() {
-      const m = new Map(), add = (name, src) => { const k = nk(name); if (!k) return; let r = m.get(k); if (!r) { r = { 名前: name, 元: [], 現場数: 0 }; m.set(k, r); } if (!r.元.includes(src)) r.元.push(src); r.現場数++; };
+      const m = new Map(), add = (name, src) => { const k = nk(name); if (!k) return; let r = m.get(k); if (!r) { r = { 名前: name, 法人: HX.hojinOf(name), 元: [], 現場数: 0 }; m.set(k, r); } if (!r.元.includes(src)) r.元.push(src); r.現場数++; };
       for (const g of rowsOf("genba").filter(r => !r.外す)) { if (g.元請) add(g.元請, "現場の元請"); if (g.発注者 && nk(g.発注者) !== nk(g.元請)) add(g.発注者, "現場の発注者"); }
       return [...m.values()];
     },
     info: "元は 現場の元請・発注者（現場のタブで直した値を使います）。"
   },
   {
-    id: "koushu", name: "工種・作業内容", file: "工種.json", unit: "件",
+    id: "koushu", name: "工種・作業内容", file: "工種.json", unit: "件", 完了は: "もう使わない工種・作業内容",
     key: () => null,
     fields: [T("名前", "名前", { req: 1, ph: "例：布設工" }), T("分類", "分類", { half: 1, type: "select", opts: ["工種", "作業内容"] }), T("ふりがな", "ふりがな", { half: 1 }), T("別名", "別名（表記ゆれ。「、」で区切る）")],
     cols: [["名前", r => r.名前, 1], ["分類", r => r.分類], ["ふりがな", r => r.ふりがな], ["別名", r => r.別名]],
@@ -87,7 +89,7 @@ const KINDS = [
     info: "日報・工程で選ぶ工種・作業内容の一覧。ここで足したものだけが入ります。"
   },
   {
-    id: "zairyo", name: "材料", file: "材料.json", unit: "件",
+    id: "zairyo", name: "材料", file: "材料.json", unit: "件", 完了は: "もう使わない材料",
     key: () => null,
     fields: [T("名前", "名前", { req: 1, ph: "例：再生砕石" }), T("規格", "規格", { half: 1, ph: "例：RC-40" }), T("単位", "単位", { half: 1, ph: "例：㎥" }), T("分類", "分類", { half: 1, ph: "例：骨材" }), T("ふりがな", "ふりがな", { half: 1 }), T("別名", "別名（表記ゆれ。「、」で区切る）")],
     cols: [["名前", r => r.名前, 1], ["規格", r => r.規格], ["単位", r => r.単位], ["分類", r => r.分類], ["別名", r => r.別名]],
@@ -96,6 +98,8 @@ const KINDS = [
   }
 ];
 const kindOf = id => KINDS.find(k => k.id === id);
+// 完了・削除のチェックは、名簿の画面へ移る「人」のほかの全部に付ける（2027-01-02 利用者：現場と同じく）
+KINDS.forEach(k => { if (k.file) k.marks = [["完了", k.完了は + "。候補に出しません"], ["外す", "必要のないもの。一覧と候補から消します（「削除した」から戻せます）"]]; });
 function rowsOf(id) {
   const K = kindOf(id);
   const rows = HX.mergeRows(K.base(), S.fix[id], K.key, K.fields.map(x => x.f));
@@ -104,7 +108,7 @@ function rowsOf(id) {
 
 /* ---------- 試し（?demo）：ブラウザの中だけ。名前は作りもの ---------- */
 function seedDemo() {
-  const KEY = "master_demo_store";
+  const KEY = "master_demo_store2";
   try { if (localStorage.getItem(KEY)) return; } catch (e) { return; }
   const P = (名前, 区分, 会社) => ({ 名前, 区分, 会社 });
   const d = {
@@ -113,6 +117,7 @@ function seedDemo() {
     "機械/現場一覧.json": { 現場: [{ コード: "510001", 名前: "A現場 配水管", 正式名: "A町配水管布設工事", 元請: "見本市水道局", 発注者: "見本市水道局", 担当: "試し", 工期自: "2026-04-01", 工期至: "2027-03-31" },
       { コード: "510002", 名前: "B現場 道路改良", 正式名: "B線道路改良工事", 元請: "甲建設(株)", 発注者: "見本県", 担当: "見本", 工期自: "2026-06-01", 工期至: "2026-12-25" },
       { コード: "510003", 名前: "C現場 下水", 正式名: "C地区下水道工事", 元請: "株式会社甲建設", 発注者: "見本市", 工期自: "2026-09-01", 工期至: "2027-02-28" }] },
+    "日報/作業日報_機械材料.json": { 会社: { "見本リース": [["重機", "小旋回", "小旋回バックホウ", "0.1"], ["照明", "バルーン", "バルーンライト", "LED"]] } },
     "機械/稼働データ.json": { 機械: [{ id: "m1", 名前: "バックホウ", 規格: "0.25㎥", 分類: "重機" }, { id: "m2", 名前: "バックホウ", 規格: "0.45㎥", 分類: "重機", 台数: 2 }, { id: "m3", 名前: "ダンプ", 規格: "4t", 分類: "車両" }, { id: "m4", 名前: "発電機", 規格: "25kVA", 分類: "小物", 使わない: true }] }
   };
   const a = {}; for (const [n, v] of Object.entries(d)) a[n] = { data: v, eTag: "d0" };
@@ -123,8 +128,8 @@ function seedDemo() {
 async function loadSources() {
   SRC.err = [];
   const safe = (p, what) => p.catch(e => { SRC.err.push(what + "（" + e.message + "）"); return null; });
-  const [m, h, g, k] = await Promise.all([safe(kroot.get("マスタ.json"), "マスタ.json"), safe(mst.get("人.json"), "人.json"), safe(kik.get("現場一覧.json"), "現場一覧.json"), safe(kik.get("稼働データ.json"), "稼働データ.json")]);
-  SRC.工程 = m && m.data; SRC.人 = h && h.data; SRC.現場一覧 = g && g.data; SRC.稼働 = k && k.data;
+  const [m, h, g, k, l] = await Promise.all([safe(kroot.get("マスタ.json"), "マスタ.json"), safe(mst.get("人.json"), "人.json"), safe(kik.get("現場一覧.json"), "現場一覧.json"), safe(kik.get("稼働データ.json"), "稼働データ.json"), safe(kroot.get("日報/作業日報_機械材料.json"), "作業日報_機械材料.json")]);
+  SRC.工程 = m && m.data; SRC.人 = h && h.data; SRC.現場一覧 = g && g.data; SRC.稼働 = k && k.data; SRC.リース = l && l.data;
 }
 async function loadFix(id) {
   const K = kindOf(id); if (!K.file) return;
@@ -144,6 +149,17 @@ function renderKinds() {
     return `<button type="button" data-kind="${k.id}" class="${S.kind === k.id ? "on" : ""}" title="${k.link ? "人の名簿（名簿の画面へ移ります）" : esc(k.info)}">${esc(k.name)}<small>${k.link ? k.note : n}</small></button>`;
   }).join("");
 }
+/* 絞り込み（機械だけ）：会社 → 大分類 → 小分類。選べるのは、左までで絞った中にあるものだけ */
+function 絞る(rows, K) {
+  const box = $("shibo"); box.hidden = !K.絞; if (!K.絞) { box.innerHTML = ""; return rows; }
+  let L = rows, h = "";
+  for (const [k, t, f] of K.絞) {
+    const n = new Map(); L.forEach(r => n.set(f(r), (n.get(f(r)) || 0) + 1)); if (S.絞[k] && !n.has(S.絞[k])) S.絞[k] = "";
+    h += `<label>${t} <select data-shibo="${k}"><option value="">すべて（${L.length}）</option>${[...n].sort((a, b) => (b[0] === "自社") - (a[0] === "自社") || a[0].localeCompare(b[0], "ja")).map(([v, c]) => `<option value="${esc(v)}"${S.絞[k] === v ? " selected" : ""}>${esc(v)}（${c}）</option>`).join("")}</select></label>`;
+    if (S.絞[k]) L = L.filter(r => f(r) === S.絞[k]);
+  }
+  box.innerHTML = h; return L;
+}
 function shown(rows) {
   const q = nk(S.q);
   return rows.filter(r => {
@@ -151,7 +167,7 @@ function shown(rows) {
     if (S.f === "live" && (r.外す || r.完了)) return false;
     if (S.f === "done" && (!r.完了 || r.外す)) return false;
     if (S.f === "fix" && !(r.直した.length || r.追加)) return false;
-    if (q && ![r.名前, r.コード, r.正式名, r.略称, r.ふりがな, r.別名, r.規格].some(v => nk(v).includes(q))) return false;
+    if (q && ![r.名前, r.コード, r.正式名, r.略称, r.ふりがな, r.別名, r.規格, r.会社, r.分類, r.小分類].some(v => nk(v).includes(q))) return false;
     return true;
   });
 }
@@ -170,9 +186,9 @@ function 印帯() {
   $("marks").hidden = !n; $("marksMsg").textContent = `まだ保存していません：${t}`;
 }
 async function 印書く() {
-  const ch = S.印, K = kindOf("genba"); if (!Object.keys(ch).length || 印書く.中) return; 印書く.中 = true; $("marksOk").disabled = true;
+  const ch = S.印, id = S.kind; if (!Object.keys(ch).length || 印書く.中) return; 印書く.中 = true; $("marksOk").disabled = true;
   try {
-    await saveRows("genba", data => { for (const [k, m] of Object.entries(ch)) { const ent = { ...(data.行[k] || {}) }; for (const [f, on] of Object.entries(m)) if (on) ent[f] = true; else delete ent[f]; if (Object.keys(ent).some(c => !["更新", "更新者"].includes(c))) data.行[k] = { ...ent, 更新: nowStr(), 更新者: S.me }; else delete data.行[k]; } });
+    await saveRows(id, data => { for (const [k, m] of Object.entries(ch)) { const ent = { ...(data.行[k] || {}) }; for (const [f, on] of Object.entries(m)) if (on) ent[f] = true; else delete ent[f]; if (Object.keys(ent).some(c => !["更新", "更新者"].includes(c))) data.行[k] = { ...ent, 更新: nowStr(), 更新者: S.me }; else delete data.行[k]; } });
     if (S.印 === ch) S.印 = {}; toast(`${Object.keys(ch).length}件を保存しました。ほかのアプリは、次に開いたときから候補に出しません`, 5000);
   } catch (e) { } finally { 印書く.中 = false; $("marksOk").disabled = false; 印帯(); render(); }
 }
@@ -180,10 +196,10 @@ const 印捨て = () => !印数() || confirm(`完了・削除のチェック ${�
 function render() {
   renderKinds();
   $("tabs").innerHTML = TABS(kindOf(S.kind)).map(([f, t]) => `<button type="button" data-f="${f}" class="${S.f === f ? "on" : ""}">${t}</button>`).join(""); 印帯();
-  const K = kindOf(S.kind), all = rowsOf(S.kind), rows = shown(all);
+  const K = kindOf(S.kind), all = rowsOf(S.kind), rows = 絞る(shown(all), K);
   $("bAdd").textContent = "＋ " + K.name + "を足す";
-  $("info").textContent = `${rows.length}${K.unit}を表示（${K.marks ? "使っている現場" : "外したものを除いて"} ${all.filter(r => !r.外す && !r.完了).length}${K.unit}）。行を押すと直せます。${K.info}` + (SRC.err.length ? `　読めなかったもの：${SRC.err.join("・")}` : "");
-  $("tbl").tHead.innerHTML = `<tr>${(K.marks || []).map(([f, t]) => `<th class="ck" title="${t}">${f === "外す" ? "削除" : f}</th>`).join("")}${K.cols.map(c => `<th>${esc(c[0])}</th>`).join("")}</tr>`;
+  $("info").textContent = `${rows.length}${K.unit}を表示（${K.marks ? "使っているもの" : "外したものを除いて"} ${all.filter(r => !r.外す && !r.完了).length}${K.unit}）。行を押すと直せます。${K.info}` + (SRC.err.length ? `　読めなかったもの：${SRC.err.join("・")}` : "");
+  $("tbl").tHead.innerHTML = `<tr>${(K.marks || []).map(([f, t]) => `<th class="ck" title="${esc(t)}">${f === "外す" ? "削除" : f}</th>`).join("")}${K.cols.map(c => `<th>${esc(c[0])}</th>`).join("")}</tr>`;
   $("tbl").tBodies[0].innerHTML = rows.map(r => {
     const tags = (r.追加 ? `<span class="tag add">足した</span>` : "") + (r.直した.length ? `<span class="tag fix" title="${esc(r.直した.join("・"))}">直した</span>` : "") + (r.外す ? `<span class="tag">${K.marks ? "削除した" : "外した"}</span>` : r.完了 ? `<span class="tag">完了</span>` : "") + (r.使わない ? `<span class="tag" title="自社機械稼働表で「使わない」にしてある">稼働表で使わない</span>` : "");
     return `<tr data-k="${esc(r._k)}" class="${r.外す ? "out" : r.完了 ? "done" : ""}">${(K.marks || []).map(([f]) => `<td class="ck"><label><input type="checkbox" data-mk="${f}" aria-label="${esc(r.名前 || r.コード || "")} を${f === "外す" ? "削除" : f}"${印の(r, f) ? " checked" : ""}></label></td>`).join("")}${K.cols.map(c => `<td class="${c[3] || ""}">${c[4] ? c[4](r) : esc(c[1](r))}${c[2] ? tags : ""}</td>`).join("")}</tr>`;
@@ -248,8 +264,8 @@ function edit(k) {
     ${p && p.追加 ? `<div class="src">この画面で足したものです。</div>` : ""}
     ${formHtml(K, v)}
     <label>メモ<input name="メモ" value="${esc(p && p.メモ || "")}"></label>
-    ${isNew || !K.marks ? "" : `<label class="chk"><input type="checkbox" name="完了" ${印の(p, "完了") ? "checked" : ""}> 完了（終わった現場。候補に出さない）</label>`}
-    ${isNew ? "" : `<label class="chk"><input type="checkbox" name="外す" ${印の(p, "外す") ? "checked" : ""}> ${K.marks ? "削除（必要のない現場。一覧と候補から消す。元の一覧はそのまま）" : "候補から外す（使わなくなった・間違って入ったもの。元の一覧はそのまま）"}</label>`}
+    ${isNew || !K.marks ? "" : `<label class="chk"><input type="checkbox" name="完了" ${印の(p, "完了") ? "checked" : ""}> 完了（${esc(K.完了は)}。候補に出さない）</label>`}
+    ${isNew ? "" : `<label class="chk"><input type="checkbox" name="外す" ${印の(p, "外す") ? "checked" : ""}> ${K.marks ? "削除（必要のないもの。一覧と候補から消す。元の一覧はそのまま）" : "候補から外す（使わなくなった・間違って入ったもの。元の一覧はそのまま）"}</label>`}
     ${p && p.更新 ? `<div class="src">最後に直した：${esc(p.更新)}　${esc(p.更新者 || "")}</div>` : ""}
     ${has ? `<button type="button" class="undo" id="bUndo">${p.追加 ? "足したのを取り消す（一覧から消す）" : "直したのをやめる（元のとおりに戻す）"}</button>` : ""}`;
   openDlg(isNew ? K.name + "を足す" : (p.名前 || p.コード || K.name), html, isNew ? "足す" : "直す", async () => {
@@ -301,7 +317,7 @@ function setKind(id) {
   const K = kindOf(id); if (!K) return;
   if (!印捨て()) return; S.印 = {};
   if (K.link) { HX.go(K.link); return; }
-  S.kind = id; S.f = TABS(K)[0][0]; S.q = ""; $("q").value = "";
+  S.kind = id; S.絞 = {}; S.f = TABS(K)[0][0]; S.q = ""; $("q").value = "";
   try { history.replaceState(null, "", "#" + id); } catch (e) { }
   render();
 }
@@ -309,7 +325,7 @@ async function start() {
   if (DEMO) {
     seedDemo(); S.me = "試し";
     $("who").textContent = "試し（このブラウザの中だけ。OneDrive には書きません）";
-    mst = HX.demoStore("master_demo_store", "マスタ/"); kroot = HX.demoStore("master_demo_store", ""); kik = HX.demoStore("master_demo_store", "機械/");
+    mst = HX.demoStore("master_demo_store2", "マスタ/"); kroot = HX.demoStore("master_demo_store2", ""); kik = HX.demoStore("master_demo_store2", "機械/");
   } else {
     if (location.protocol === "file:") { $("signin").hidden = false; $("bSignIn").hidden = true; $("signinMsg").textContent = "パソコンのファイルを直接開いているため、サインインできません。公開先から開いてください。"; return; }
     const s = await HX.signIn(); app = s.app;
@@ -323,6 +339,7 @@ async function start() {
   $("app").hidden = false;
   $("kinds").onclick = e => { const b = e.target.closest("[data-kind]"); if (b) setKind(b.dataset.kind); };
   $("tabs").onclick = e => { const b = e.target.closest("[data-f]"); if (!b) return; S.f = b.dataset.f; render(); };
+  $("shibo").onchange = e => { const s = e.target.closest("[data-shibo]"); if (!s) return; S.絞[s.dataset.shibo] = s.value; render(); $("shibo").querySelector(`[data-shibo="${s.dataset.shibo}"]`).focus(); };
   $("marksOk").onclick = 印書く; $("marksNo").onclick = () => { S.印 = {}; render(); };
   $("tbl").tBodies[0].addEventListener("change", e => { const c = e.target.closest("[data-mk]"); if (c) 印変え(c.closest("tr").dataset.k, c.dataset.mk, c.checked); });
   window.addEventListener("beforeunload", e => { if (印数()) { e.preventDefault(); e.returnValue = ""; } });

@@ -11,6 +11,21 @@ function 元請正を作る(名々) {
   名々.forEach(v => { const q = /^(.+)\(旧([^()]+)\)$/.exec(形(v)); if (q) { 入(裸(q[1]), v); 入(裸(q[2]), v); } });
   return v => (v && M.get(裸(形(v).replace(/\((?!株\)|有\)|同\))[^()]*\)$/, "")))) || v;
 }
+/* 表記ゆれの警告（2027-01-02 利用者の指示）。自分が書いている日の、業者名・リース会社・現場名・施工箇所を見る。直すのは、押したときに、その日の自分の日報だけ */
+const YURE = (() => {
+  const 先現 = n => [...DB.現場, ...DB.他現場].find(s => HX.normName(s.名前) === HX.normName(n));
+  function さがす() {
+    const 揺 = OD.揺; if (!揺 || !DB.ready || DB.view !== "f" || !KAKU.can() || !V || V.本) return []; const L = [], 見 = (種, 元) => { const 先 = 元 && 揺[種](元); if (先) L.push({ 種, 元, 先 }); };
+    V.班.forEach(g => { if (g.参) return; g.人.forEach(p => 見("業者", p.会社)); g.機.forEach(m => 見("業者", m.所有)); if (g.現場) { const n = siteOf(g.現場).名前, 先 = 揺.現場(n); if (先 && 先現(先)) L.push({ 種: "現場", 元: n, 先 }); } 見("現場", String(g.場所 || "").trim()); }); return L;
+  }
+  function 直す(L) {
+    mark(); L.forEach(({ 種, 元, 先 }) => V.班.forEach(g => { if (g.参) return;
+      if (種 === "業者") { g.人.forEach(p => { if (p.会社 === 元) p.会社 = 先; }); g.機.forEach(m => { if (m.所有 === 元) m.所有 = 先; }); if (g.区 && g.区[元]) { g.区[先] ||= g.区[元]; delete g.区[元]; } g.人 = norm(g.人, g); }
+      else { const s = 先現(先); if (s && g.現場 && siteOf(g.現場).名前 === 元) g.現場 = s.id; if (String(g.場所 || "").trim() === 元) g.場所 = 先; } }));
+    save(); render(); toast("正しい名前に直しました（Ctrl+Z で戻せます）");
+  }
+  HX.yureWatch(さがす, 直す); return { さがす, 直す };
+})();
 const GENBA = (() => {
   const nk = v => YOTEI.nk(v), 仮 = s => nk(s).toLowerCase().replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 96)), 未 = "未設定";
   const KEY = [["担", "担当者"], ["期", "期"], ["域", "地域"], ["元", "元請"]];
