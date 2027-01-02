@@ -9,5 +9,9 @@ window.KIKAI_CONFIG = {
     driveId: "b!fW3m73KhV0i7xf8c58hB1ha1ymrf1RZIq3ibCMmfIEMZJwRVBBcZSqMjvDbFdiXW",
     itemId: "01NJOWDEUDRFP5TI3LLZFYT6PND6BLN6VQ",   // 99_テスト の 稼働データ フォルダ（2026-11-15 setup-test.html で調べた）
     path: "社内共有フォルダ/99_テスト/03_自社機械稼働表/稼働データ"
+  },
+  koteiFolder: {   // 99_テスト の 工程データ（マスターの現場の 完了・削除 を読むだけ）
+    driveId: "b!fW3m73KhV0i7xf8c58hB1ha1ymrf1RZIq3ibCMmfIEMZJwRVBBcZSqMjvDbFdiXW",
+    itemId: "01NJOWDEQCV6JKGWOI4RG2U3DMX43SQ56D"
   }
 };

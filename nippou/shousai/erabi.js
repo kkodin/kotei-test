@@ -16,7 +16,7 @@ const ERABI = (() => {
       (本 ? DB.現場.filter(isHonshaSite) : [s]).forEach(x => Object.entries(x.日 || {}).forEach(([day, r]) => { if (day < a && day <= 後 || !hasData(r)) return; if (day >= a && day <= b) 近 = true; if (day <= UI.day && day > 後) 後 = day; if (私 && day >= a && day <= UI.day && day > 行 && (nk(r.担当者) === 私 || rowsOf(r).some(y => y && y[0] && nk(y[0]) === 私))) 行 = day; }));
       const 至 = k.工期至 || m.工期至 || s.工期終了 || "", 元 = genLabelOf(s);
       return { s, 本, 常: 常(s), 後, 行, tan: 人(k.担当 || m.担当 || s.現場担当者, N), period: d.period || 未, area: areaLabel(d.area || 未), gen: 元 || 未,
-        終: !本 && !近 && !!(s.完了 || k.完了 || (至 ? 至 < UI.day : MS.現場.length && !m.名前 && !k.名前)), 字: 仮([s.名前, s.略称, s.コード, m.正式名, m.元請, 元, m.地域, m.場所, k.工事名, k.住所, k.担当, m.担当, s.現場担当者].filter(Boolean).join("|")) };
+        終: genbaMarkOf(s) === "完了" || !本 && !近 && !!(s.完了 || k.完了 || (至 ? 至 < UI.day : MS.現場.length && !m.名前 && !k.名前)), 字: 仮([s.名前, s.略称, s.コード, m.正式名, m.元請, 元, m.地域, m.場所, k.工事名, k.住所, k.担当, m.担当, s.現場担当者].filter(Boolean).join("|")) };
     }).sort((x, y) => y.本 - x.本 || x.終 - y.終 || y.後.localeCompare(x.後) || siteLabel(x.s).localeCompare(siteLabel(y.s), "ja", { numeric: true }));
   }
   const 常 = s => isJouSite(s) || (s.完了 && (s.形態 === "常用" || Object.values(s.日 || {}).some(d => d && d.形態手 && d.形態 === "常用")));

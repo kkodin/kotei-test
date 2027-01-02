@@ -165,6 +165,8 @@ const OD = (() => {
     const そろえ = get(`${root()}:/${NAOSU.F.split("/").map(encodeURIComponent).join("/")}:/content`).then(NAOSU.置く, e => { if (e.status !== 404) console.warn("そろえ", e); });
     /* 「予定を足す」で機械・材料を分類から選ぶ一覧（tools\機械材料一覧を作る.py で作る）と、自社の機械の小分類（稼働表の単価表の種別）。読めなくても、名前を打てば書ける */
     const 選 = Promise.all([get(`${root()}:/${["日報", "作業日報_機械材料.json"].map(encodeURIComponent).join("/")}:/content`).catch(e => { if (e.status !== 404) console.warn("機械材料", e); return null; }), item(予.kikai, "単価表.json")]);
+    /* マスターで 完了・削除 にした現場（候補に出さない）。テスト版は、本番のマスターの分に、テスト版のマスターの分を重ねる */
+    const 印読 = Promise.all([...new Set([予.kotei, HX_CONFIG.kotei.itemId])].map(b => item(b, "マスタ/現場_手直し.json")));
     const KI = 予.kikai, HON = 予.kotei, [m, w, t, g, k, r, 人, 直, 外] = await Promise.all([item(HON, "マスタ.json"), item(HON, "作業員名簿.json"), item(HON, "退職者.json"), item(KI, "現場一覧.json"), item(KI, "稼働データ.json"), item(HON, "休日.json"), item(HON, "マスタ/人.json"), item(HON, "マスタ/人_手直し.json"), item(HON, "マスタ/外注_手直し.json")]);
     /* 名簿の画面・マスターの画面で足した・直した・外した人と会社も入れる（2027-01-01 利用者の指示）。合わせ方は common/master.js の HX.people・HX.gaichu。
        人.json は手で作り直すまで新しくならないので、そこに無い人は前からの マスタ.json・作業員名簿.json から足す */
@@ -176,7 +178,7 @@ const OD = (() => {
     出.forEach(p => { if (p.区分 !== "外注" || !p.会社) return; const r = 社.get(HX.normName(p.会社)); if (r && !r.外す) MST.外.get(r.略称 || r.名前).push(形(p)); });
     MST.現場 = (g || {}).現場 || []; MST.元請正 = 元請正を作る(MST.現場.map(x => x.元請)); YOTEI.S.kikai = k; YOTEI.S.K.rest = (r || {}).休み || [];
     const L = []; let url = `/drives/${HX_CONFIG.driveId}/items/${HON}/children?$top=200`; while (url) { const j = await get(url); j.value.forEach(x => { if (x.file && /^現場_[^-]+\.json$/.test(x.name.normalize("NFC"))) L.push(x.name); }); url = j["@odata.nextLink"] || null; }
-    YOTEI.S.K.sites = (await Promise.all(L.map(n => item(HON, n)))).filter(x => x && !x.消した); await そろえ; const [品, 単] = await 選; YOTEI.S.リース = (品 || {}).会社 || {}; YOTEI.S.材料 = (品 || {}).材料 || {}; YOTEI.S.種別 = (単 || {}).対応 || {};
+    YOTEI.S.K.sites = (await Promise.all(L.map(n => item(HON, n)))).filter(x => x && !x.消した); await そろえ; const [品, 単] = await 選, 印 = await 印読; MST.印 = { 行: Object.assign({}, ...印.map(x => (x || {}).行 || {})) }; MST.印見 = null; YOTEI.S.リース = (品 || {}).会社 || {}; YOTEI.S.材料 = (品 || {}).材料 || {}; YOTEI.S.種別 = (単 || {}).対応 || {};
     MST.正 = P.map(名); MST.区 = new Map(P.map(p => [nk(名(p)), p.区分]));
     MST.退 = new Map(((t || {}).人 || []).filter(x => x.最後の月).map(x => [nk(x.名前), x.最後の月])); P.forEach(p => { if (p.最後の月) MST.退.set(nk(名(p)), p.最後の月); else if (p.外す && !MST.退.has(nk(名(p)))) MST.退.set(nk(名(p)), ""); });
   }
@@ -266,7 +268,7 @@ const OD = (() => {
   const 自作 = r => !!r.作成 && !["作成", "更新"].every(f => String(r[f] || "").startsWith("2027-01-01 12:39"));
   /* クロジカから取り込んだ行の報告と人が、同じ人・同じ日・同じ現場の用紙にもう入っているか（用紙の 連携 に印がある）。入っていれば、用紙のほうだけを使う */
   const 取込済 = (r, L) => /^kuro:/.test(String(r.取込 || "")) && !r.書式 && !(r.外注 || []).length && (() => { const t = nk((r.作業行 || []).map(x => x.報告 || "").join("\n") || r.作業); return !!t && (L || []).some(q => q !== r && q.書式?.連携?.["報|" + t] && nk(q.行先) === nk(r.行先) && (r.人 || []).every(n => Object.keys(q.書式.連携).some(x => x.startsWith("人|" + nk(n) + "|")))); })();
-  const api = { old: false, 区分: n => MST.区?.get(nk(n)) || "", get 現場一覧() { return MST.現場; }, 元請正: v => MST.元請正 ? MST.元請正(v) : v, 整: (...a) => 整(...a), 取込済, 自作, 去, 受持, myFile, write, 保存, 元へ, 消した, siteFor, formId, 読済: k => 全 || k.slice(0, 7) === 頭月 || (!!有月 && !有月.has(k.slice(0, 7))), 直す: () => { if (api.old) { const at = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = at; } }, read: () => read(), start, 作り直す: () => { const d = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = d; }, get 読中() { return busy || (待表 && !document.querySelector("dialog[open]")); }, get 名簿() { return MST.正; }, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode, zen: DB.zen, zk: DB.zk })); } catch { } }, build, cache };
+  const api = { old: false, 区分: n => MST.区?.get(nk(n)) || "", get 現場一覧() { return MST.現場; }, 現場印: s => MST.印 && HX.genbaMark && !/^(本社|機材センター|休み)$/.test(s.名前) ? (MST.印見 ||= HX.genbaMark(MST.印, MST.現場))(s) : "", 元請正: v => MST.元請正 ? MST.元請正(v) : v, 整: (...a) => 整(...a), 取込済, 自作, 去, 受持, myFile, write, 保存, 元へ, 消した, siteFor, formId, 読済: k => 全 || k.slice(0, 7) === 頭月 || (!!有月 && !有月.has(k.slice(0, 7))), 直す: () => { if (api.old) { const at = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = at; } }, read: () => read(), start, 作り直す: () => { const d = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = d; }, get 読中() { return busy || (待表 && !document.querySelector("dialog[open]")); }, get 名簿() { return MST.正; }, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode, zen: DB.zen, zk: DB.zk })); } catch { } }, build, cache };
   return api;
 })();
 画面を待つ(); OD.start();
