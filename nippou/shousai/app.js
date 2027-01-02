@@ -824,7 +824,7 @@ function applyCells(key, ch, noCheck) {
     while (arr.length <= r) arr.push(Array(NC).fill(""));
     const row = arr[r]; while (row.length < NC) row.push("");
     if (key === "car" && c === 0 && !v && !oilOf(row)) continue;   // 前の「高速」の印は、見えない所で消さない
-    if (key === "car" && !row.oil) Object.defineProperty(row, "oil", { value: oilCalc(row, UI.day), configurable: true });   // 直す前の計算（手で直した額と見分ける）
+    if (key === "car" && !row.oil) Object.defineProperty(row, "oil", { value: { ...oilCalc(row, UI.day), 社: row[5] || "" }, configurable: true });   // 直す前の計算（手で直した額と見分ける）
     if (isP && c === 0 && !row[0] && v || isP && c === 12 && !row[12] && row[0] && v) fresh.add(row);
     row[c] = isP && c === 14 ? normalize("shift", v) : key === "car" && c <= 1 ? carNorm(c, v) : key === "car" && c === 8 ? plateNorm(v) : v; touched.add(r);
     if (key === "up" && c === 2) d.人員手 = true;
@@ -918,7 +918,9 @@ function curRow(key) {
 function carFill(s, row, c0) {
   carFill0(s, row, c0);
   // 油種：同じ車の前の給油から。軽油税・税抜金額：空か、前の計算のままなら計算し直す（手で入れた額は変えない）
-  const 前 = row.oil || { 税: "", 金: "" }; delete row.oil;
+  const 前 = row.oil || { 税: "", 金: "", 社: "" }; delete row.oil;
+  // 2027-01-02 ユーザー：会社名を入れたら所有者にも同じ会社。別の会社に直した所有者は変えない（前の会社と同じままなら、会社名に付いていく）
+  if ((row[5] || "") !== 前.社 && !c0.includes(10) && (!row[10] || row[10] === 前.社)) row[10] = row[5] || "";
   if (c0.includes(3) && carNum(row[3]) && !row[0] && !c0.includes(0) && (row[7] || row[8])) {
     const 同 = r => oilOf(r) && (row[8] ? nk(r[8]) === nk(row[8]) : nk(r[7]) === nk(row[7]));
     for (const x of Object.keys(s.日).sort().reverse()) { const p = (s.日[x].車 || []).find(r => r && r !== row && 同(r)); if (p) { row[0] = p[0]; break; } }
