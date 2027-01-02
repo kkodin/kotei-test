@@ -214,9 +214,9 @@ let toastT; function toast(m) { const t = $("toast"); t.textContent = m; t.class
 
 /* 人数と人工 */
 const pkey = (p, sh) => [p.会社, z名(p.名前), sh].join("|");
-function heads(gs) {   // 同じ人は昼夜ごとに1人。人数だけの行は足す
+function heads(gs) {   // 同じ人は昼夜ごとに1人。人数だけの行は足す。時刻の予定（用事）は集計と同じで数えない
   const seen = new Set(), n = { 昼: 0, 夜: 0 };
-  gs.forEach(g => 休組(g) || g.人.forEach(p => { if (!p.名前) return; if (!isNin(p.名前)) { const k = pkey(p, g.昼夜); if (seen.has(k)) return; seen.add(k); } n[g.昼夜] += ninOf(p.名前); }));
+  gs.forEach(g => 休組(g) || g.用事 || g.人.forEach(p => { if (!p.名前) return; if (!isNin(p.名前)) { const k = pkey(p, g.昼夜); if (seen.has(k)) return; seen.add(k); } n[g.昼夜] += ninOf(p.名前); }));
   return n;
 }
 const headTxt = n => `${n.昼 + n.夜}名（昼${n.昼}・夜${n.夜}）`;
@@ -441,7 +441,7 @@ function 平ら(el) { for (let i = 0; i < 30 && el.rows[0].getBoundingClientRect
 function filler() {   // 残りの行
   const f = $("fill"); if (!f) return; const used = [...document.querySelectorAll("tbody.han:not([hidden])")].reduce((a, e) => a + e.rows.length, 0) + [...document.querySelectorAll("tbody.mini")].reduce((a, e) => a + +e.dataset.n, 0), n = Math.max(2, LINES - used);
   if (f.rows.length === n) return;
-  f.innerHTML = Array.from({ length: n }, (_, i) => `<tr><td class="tool">${i === 1 ? `<button data-hi1="時" class="noOd" title="終日の作業とは別に、15:00〜16:00 のような予定を足します">＋時刻の予定</button>` : i ? "" : `<button data-add="昼">＋昼</button><button data-add="夜">＋夜</button>`}</td><td class="l1"></td><td></td><td></td><td class="r1"></td><td class="gap"></td><td class="l1"></td><td></td><td></td><td></td><td class="r1"></td></tr>`).join("");
+  f.innerHTML = Array.from({ length: n }, (_, i) => `<tr><td class="tool">${i === 1 ? `<button data-hi1="時" class="noOd" title="時間・現場・内容・参加者・使用機械・使用材料を、1つの窓で入れます">＋予定</button>` : i ? "" : `<button data-add="昼">＋昼</button><button data-add="夜">＋夜</button>`}</td><td class="l1"></td><td></td><td></td><td class="r1"></td><td class="gap"></td><td class="l1"></td><td></td><td></td><td></td><td class="r1"></td></tr>`).join("");
 }
 function derive() {   // 打っている欄を作り直さずに、人数・印・注意だけを直す
   たた札(); 面帯(); if (DB.view !== "f") return;
@@ -827,7 +827,7 @@ document.addEventListener("click", e => {
   if (b?.dataset.mena !== undefined) { if (V.班.every(見班)) 面.開.clear(); else V.班.forEach(g => 面.開.add(g.id)); render(); return; }
   if (!b && 見()) return;
   if (!b) { const td = e.target.closest(".nis td"), bo = td && td.closest("tbody"); if (!td || td.matches(".tool,.gap")) return;
-    if (XL.鼠) return;   // マウスでは、押しても選ぶだけ（hyou.js）。空いた所を押しても作業は増やさない。増やすのは「＋昼」「＋夜」「＋時刻の予定」（2027-01-02 利用者の指示）
+    if (XL.鼠) return;   // マウスでは、押しても選ぶだけ（hyou.js）。空いた所を押しても作業は増やさない。増やすのは「＋昼」「＋夜」「＋予定」（2027-01-02 利用者の指示）
     if (bo.matches(".han") && !td.querySelector("input,textarea")) { const x = td.dataset.x; const L = bo.querySelectorAll(x === "b" || x === "t" ? "[data-ld=会]" : "[data-kf=名]"); if (L.length) L[L.length - 1].focus(); }   // 空いた行を押したら、次に書く欄へ
     return; }
   const d = b.dataset, el = b.closest("tbody.han"), gi = el ? +el.dataset.g : -1, g = V.班[gi];

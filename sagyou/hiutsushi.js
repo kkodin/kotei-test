@@ -1,9 +1,9 @@
 "use strict";
-/* 日報を日ごとにコピーする・消す、時刻の予定を足す（2027-01-02 利用者の指示）。
+/* 日報を日ごとにコピーする・消す（2027-01-02 利用者の指示）。
    コピー：カレンダーを2つ並べ、左で元の日（1日）、右で貼り付け先（何日でも）を選ぶ。元の日に現場がいくつもあれば、写す現場を選べる。
    消す：カレンダーで日を選び（何日でも）、現場がいくつもある日は、消す現場と残す現場を選べる。取り込み済みの日報は、元の記録は消えない（onedrive.js の 直し）。常用日報の用紙で書いた分は、常用日報の画面で消す。
    どちらも自分の日報だけ。終わったあと、上の帯の「取り消す」で戻せる。
-   時刻の予定：終日の作業とは別に、15:00〜16:00 のような用事を1つの作業として足す（行.用事）。人数・人工には数えない。 */
+   予定を足す窓は tasu.js。 */
 const HI = (() => {
   let C = null, X = null;
   const 今日 = () => new Date().toLocaleDateString("sv"), 写 = o => JSON.parse(JSON.stringify(o)), 有日 = () => 自日();
@@ -64,18 +64,6 @@ const HI = (() => {
     $(id).addEventListener("change", e => { const t = e.target, d = t.dataset; if (d.hy) return 月(d.hy, ym => t.value + ym.slice(4)); if (d.hg) return 月(d.hg, ym => ym.slice(0, 5) + t.value); if (d.ug) { t.checked ? C.選.add(d.ug) : C.選.delete(d.ug); return 描(); } if (t.name === "utZ") { C.在 = t.value; return; } if (t.id === "utH") { C.報 = t.checked; return; }
       if (d.kg) { const i = d.kg.indexOf("|"), x = X.日.get(d.kg.slice(0, i)).find(x => x.q === d.kg.slice(i + 1)); x.消 = t.checked; 描(); } }); });
 
-  /* ---- 時刻の予定 ---- */
-  function 時刻() {
-    if (!前に()) return; const 前 = V.班.filter(g => !g.参 && g.現場).pop()?.現場 || DB.現場.find(s => s.名前 === "本社")?.id || "", 選 = L => L.map(s => `<option value="${esc(s.id)}"${s.id === 前 ? " selected" : ""}>${esc(s.名前)}</option>`).join("");
-    $("piG").innerHTML = `<option value="">現場を選ぶ</option>${選(DB.現場)}${DB.他現場.length ? `<optgroup label="ほかの現場（現場一覧）">${選(DB.他現場)}</optgroup>` : ""}`; $("piA").value = $("piB").value = $("piN").value = ""; $("piD").textContent = jp(DB.day); openDlg($("dPin")); $("piA").focus();
-  }
-  const 後 = (t, n) => { const m = (toMin(t) + n) % 1440; return Math.floor(m / 60) + ":" + pad(m % 60); };
-  $("piA").addEventListener("change", e => { e.target.value = normTime(e.target.value); if (toMin(e.target.value) != null && !$("piB").value) $("piB").value = 後(e.target.value, 60); }); $("piB").addEventListener("change", e => { e.target.value = normTime(e.target.value); });
-  function 足した() {
-    const a = normTime($("piA").value), b = normTime($("piB").value) || (toMin(a) != null ? 後(a, 60) : ""), t = $("piN").value.trim(), id = $("piG").value, 正 = x => toMin(x) != null && toMin(x) < 1440 && +x.split(":")[1] < 60; if (!正(a) || !正(b)) return toast("時刻を入れてください（例：15:00 か 15）"); if (!id) return toast("現場を選んでください"); if (!t) return toast("内容を書いてください");
-    $("dPin").close(); mark(); if (V.班.length === 1 && !gEdit(V.班[0]) && !V.班[0].現場) V.班 = []; const g = { ...newG("昼"), 現場: id, 始: a, 終: b, 予定: t, 用事: true }; g.人 = [P(SELF, "", "", a, b), P(SELF, DB.me, "", a, b)]; V.班.push(g); 見せ班(g); save(); render(); [...document.querySelectorAll("tbody.han")].pop()?.scrollIntoView({ block: "nearest" }); toast(`${a}〜${b} の予定を足しました`);
-  }
-  $("piOk").addEventListener("click", 足した); $("dPin").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && e.target.id === "piN") { e.preventDefault(); 足した(); } });
-  document.addEventListener("click", e => { const b = e.target.closest("[data-hi1]"); if (b) ({ 写: コピー, 消: 削除, 時: 時刻 })[b.dataset.hi1](); });
-  return { コピー, 削除, 時刻 };
+  document.addEventListener("click", e => { const b = e.target.closest("[data-hi1]"); if (b) ({ 写: コピー, 消: 削除, 時: () => TASU.開く() })[b.dataset.hi1](); });
+  return { コピー, 削除, 前に };
 })();

@@ -175,7 +175,7 @@ const OD = (() => {
     MST.現場 = (g || {}).現場 || []; MST.元請正 = 元請正を作る(MST.現場.map(x => x.元請)); YOTEI.S.kikai = k; YOTEI.S.K.rest = (r || {}).休み || [];
     const L = []; let url = `/drives/${HX_CONFIG.driveId}/items/${HON}/children?$top=200`; while (url) { const j = await get(url); j.value.forEach(x => { if (x.file && /^現場_[^-]+\.json$/.test(x.name.normalize("NFC"))) L.push(x.name); }); url = j["@odata.nextLink"] || null; }
     YOTEI.S.K.sites = (await Promise.all(L.map(n => item(HON, n)))).filter(x => x && !x.消した); await そろえ;
-    MST.正 = P.map(名);
+    MST.正 = P.map(名); MST.区 = new Map(P.map(p => [nk(名(p)), p.区分]));
     MST.退 = new Map(((t || {}).人 || []).filter(x => x.最後の月).map(x => [nk(x.名前), x.最後の月])); P.forEach(p => { if (p.最後の月) MST.退.set(nk(名(p)), p.最後の月); else if (p.外す && !MST.退.has(nk(名(p)))) MST.退.set(nk(名(p)), ""); });
   }
   /* 退社した人は、最後の月の次の月から、記入者にも候補にも出さない。過去の月の記録はそのまま（全アプリ共通の決まり。退職者.json と名簿の画面）。最後の月が無く「外す」だけの人は、いつでも出さない */
@@ -264,7 +264,7 @@ const OD = (() => {
   const 自作 = r => !!r.作成 && !["作成", "更新"].every(f => String(r[f] || "").startsWith("2027-01-01 12:39"));
   /* クロジカから取り込んだ行の報告と人が、同じ人・同じ日・同じ現場の用紙にもう入っているか（用紙の 連携 に印がある）。入っていれば、用紙のほうだけを使う */
   const 取込済 = (r, L) => /^kuro:/.test(String(r.取込 || "")) && !r.書式 && !(r.外注 || []).length && (() => { const t = nk((r.作業行 || []).map(x => x.報告 || "").join("\n") || r.作業); return !!t && (L || []).some(q => q !== r && q.書式?.連携?.["報|" + t] && nk(q.行先) === nk(r.行先) && (r.人 || []).every(n => Object.keys(q.書式.連携).some(x => x.startsWith("人|" + nk(n) + "|")))); })();
-  const api = { old: false, get 現場一覧() { return MST.現場; }, 元請正: v => MST.元請正 ? MST.元請正(v) : v, 整: (...a) => 整(...a), 取込済, 自作, 去, 受持, myFile, write, 保存, 元へ, 消した, siteFor, formId, 読済: k => 全 || k.slice(0, 7) === 頭月 || (!!有月 && !有月.has(k.slice(0, 7))), 直す: () => { if (api.old) { const at = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = at; } }, read: () => read(), start, 作り直す: () => { const d = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = d; }, get 読中() { return busy || (待表 && !document.querySelector("dialog[open]")); }, get 名簿() { return MST.正; }, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode, zen: DB.zen, zk: DB.zk })); } catch { } }, build, cache };
+  const api = { old: false, 区分: n => MST.区?.get(nk(n)) || "", get 現場一覧() { return MST.現場; }, 元請正: v => MST.元請正 ? MST.元請正(v) : v, 整: (...a) => 整(...a), 取込済, 自作, 去, 受持, myFile, write, 保存, 元へ, 消した, siteFor, formId, 読済: k => 全 || k.slice(0, 7) === 頭月 || (!!有月 && !有月.has(k.slice(0, 7))), 直す: () => { if (api.old) { const at = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = at; } }, read: () => read(), start, 作り直す: () => { const d = [DB.me, DB.day, DB.view]; show(false); [DB.me, DB.day, DB.view] = d; }, get 読中() { return busy || (待表 && !document.querySelector("dialog[open]")); }, get 名簿() { return MST.正; }, saveView: () => { try { localStorage.setItem(VIEW, JSON.stringify({ me: DB.me, sid: DB.sid, view: DB.view, jsum: DB.jsum, mode: DB.mode, zen: DB.zen, zk: DB.zk })); } catch { } }, build, cache };
   return api;
 })();
 画面を待つ(); OD.start();
