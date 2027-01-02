@@ -51,7 +51,7 @@ header [hidden] { display:none !important; } #odMsg { font-size:12px; }
 main { flex:1; min-height:0; overflow:auto; padding:12px; }
 
 /* 工事日誌の用紙。左のページと右のページを横に並べる */
-.nis { border-collapse:separate; border-spacing:0; table-layout:fixed; width:100%; min-width:1240px; max-width:1560px; margin:0 auto 24px; font-size:13px; }
+.nis { border-collapse:separate; border-spacing:0; table-layout:fixed; width:100%; min-width:1240px; max-width:1560px; width:calc(100% * var(--gz)); margin:0 auto 24px; font-size:13px; }
 .nis td,.nis th { height:var(--row); padding:0; border:0 solid var(--hair); border-width:0 1px 1px 0; background:#fff; font-weight:normal; }
 #hWx { display:flex; align-items:center; flex:1; min-width:0; min-height:24px; margin-left:4px; padding:0 3px; background:transparent; color:#111; border:0; font:inherit; cursor:pointer; } #hWx span { flex:1; min-width:0; text-align:center; white-space:nowrap; } #hWx i { flex:none; font-style:normal; font-size:10px; color:#555; } #hWx:hover { background:#eef6f0; } .wxT { margin-left:6px; }
 #dWx { width:min(440px,94vw); } .wxPick { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; } .wxPick button { position:relative; min-height:48px; font-size:17px; padding:0; } .wxPick button[aria-pressed=true] { background:#1f5f99; color:#fff; border-color:#1f5f99; } .wxPick small { position:absolute; top:2px; right:5px; font-size:11px; }
@@ -64,23 +64,23 @@ main { flex:1; min-height:0; overflow:auto; padding:12px; }
 .nis thead tr.ttl > * { background:#f4f6f8; border:0; border-top:1px solid var(--ink); border-bottom:1px solid var(--ink); text-align:left; padding:0 6px; white-space:nowrap; }
 .nis thead tr.ttl .l1 { border-left:1px solid var(--ink); } .nis thead tr.ttl .r1 { border-right:1px solid var(--ink); }
 .nis thead tr.ttl .tool,.nis thead tr.ttl .gap { background:transparent; border:0; }
-.nis thead tr.col th { font-size:12px; color:#333; border-bottom-color:var(--ink); background:#f4f6f8; position:sticky; top:-12px; z-index:2; }
+.nis thead tr.col th { font-size:12px; color:#333; border-bottom-color:var(--ink); background:#f4f6f8; position:sticky; top:calc(-12px / var(--mj) / var(--gz)); z-index:2; }
 .nis thead tr.col th.tool,.nis thead tr.col th.gap { background:transparent; }
 .nis tbody.han tr:last-child td { border-bottom-color:var(--ink); }
 .nis tbody.han tr:first-child td[rowspan] { border-bottom-color:var(--ink); }
 .nis tbody.han .tool,.nis tbody.han .gap { border:0 !important; }
 .nis tbody:last-child tr:last-child td:not(.tool):not(.gap) { border-bottom:1px solid var(--ink); }
-.nis input,.nis textarea { border:0; border-radius:0; background:transparent; width:100%; height:calc(var(--row) - 1px); padding:0 5px; font-size:13px; }
+.nis input,.nis textarea { border:0; border-radius:0; background:transparent; width:100%; height:calc(var(--row) - 2px); padding:0 5px; font-size:13px; }
 .nis td:focus-within { box-shadow:inset 0 0 0 2px #1a7f45; }
 .nis input:focus-visible,.nis textarea:focus-visible { outline:none; }
-.nis .big { position:relative; vertical-align:top; background:#fff repeating-linear-gradient(to bottom,transparent 0 calc(var(--row) - 1px),var(--hair) calc(var(--row) - 1px) var(--row)); }
+.nis .big { position:relative; vertical-align:top; background:#fff; } .kei { position:absolute; inset:0; overflow:hidden; pointer-events:none; } .kei i { display:block; box-sizing:border-box; height:var(--row); border-bottom:1px solid var(--hair); }
 .nis .big textarea { position:absolute; left:0; right:0; top:0; bottom:0; height:auto; line-height:var(--row); resize:none; overflow:hidden; }
 .nis .kou { font-weight:bold; }
 .nis .yotei { position:absolute; left:0; right:0; top:0; color:#5b6470; font-size:12px; }
 .nis .big textarea.nai { top:var(--row); } .nis .big textarea[data-gf=場所] { top:calc(var(--row) * 2); } .swb { position:absolute; left:4px; right:4px; top:var(--row); height:var(--row); display:flex; align-items:center; } .swb .sw { margin:0; } .swb .sw button { background:#fff; color:#222; border:1px solid #b8bec7; border-radius:0; margin:0; padding:1px 13px; font-size:12px; } .swb .sw button[aria-pressed=true] { background:#d98c00; border-color:#d98c00; color:#fff; font-weight:bold; } .swb .sw button[data-v=夜][aria-pressed=true] { background:#0f2747; border-color:#0f2747; } .od .swb button { pointer-events:none; } .od .swb button[aria-pressed=false] { display:none; }
-#kouho { position:fixed; z-index:30; min-width:230px; max-width:94vw; overflow:auto; overscroll-behavior:contain; background:#fff; border:1px solid #7c8794; border-radius:6px; box-shadow:0 6px 20px #0003; font-size:14px; } #kouho[hidden],#hitoKo[hidden] { display:none; } #kouho p { margin:0; padding:4px 10px; font-size:12px; color:#3c4653; background:#eaf1f8; position:sticky; top:0; } #kouho [role=option] { display:flex; justify-content:space-between; gap:16px; padding:6px 10px; cursor:pointer; } #kouho b { font-weight:normal; } #kouho small { color:#5b6470; } #kouho [role=option]:hover { background:#f0f5fa; } #kouho [aria-selected=true] { background:#1d4e79; color:#fff; } #kouho [aria-selected=true] small { color:#fff; }
-#hitoQ { width:100%; box-sizing:border-box; font:inherit; font-size:16px; padding:6px 10px; border:1px solid #b8bec7; border-radius:4px; margin:4px 0 0; } .nis .big textarea.nai[style*=--yl] { top:calc(var(--row) * var(--yl,1)); } .nis .big textarea.yotei { bottom:auto; height:calc(var(--row) * var(--yl,1)); line-height:var(--row); background:#f3f7fb; }
-.nis .hen { position:absolute; right:3px; top:3px; z-index:1; font-size:11px; padding:0 7px; background:#fff3d6; color:#7a4a00; border-color:#d9a441; } .tool .jou2 { color:#c2410c; margin-top:3px; }
+#kouho { position:fixed; z-index:30; min-width:230px; max-width:94vw; overflow:auto; overscroll-behavior:contain; background:#fff; border:1px solid #7c8794; border-radius:6px; box-shadow:0 6px 20px #0003; font-size:calc(14px * var(--mj)); } #kouho[hidden],#hitoKo[hidden] { display:none; } #kouho p { margin:0; padding:4px 10px; font-size:12px; color:#3c4653; background:#eaf1f8; position:sticky; top:0; } #kouho [role=option] { display:flex; justify-content:space-between; gap:16px; padding:6px 10px; cursor:pointer; } #kouho b { font-weight:normal; } #kouho small { color:#5b6470; } #kouho [role=option]:hover { background:#f0f5fa; } #kouho [aria-selected=true] { background:#1d4e79; color:#fff; } #kouho [aria-selected=true] small { color:#fff; }
+#hitoQ { width:100%; box-sizing:border-box; font:inherit; font-size:16px; padding:6px 10px; border:1px solid #b8bec7; border-radius:4px; margin:4px 0 0; } .nis .big textarea.nai[style*=--yl] { top:calc(var(--row) * var(--yl,1)); } .nis .big textarea.yotei { bottom:auto; height:calc(var(--row) * var(--yl,1)); line-height:var(--row); background:#f3f7fb; padding-right:42px; } .nis .yk { position:absolute; right:3px; top:3px; z-index:1; margin:0; font-size:11px; line-height:17px; padding:0 5px; border:1px solid #9bb3cc; border-radius:3px; background:#fff; color:#1d4e79; cursor:pointer; } .nis .yk.ok { background:#1a7f45; border-color:#1a7f45; color:#fff; } .nis span.yk { cursor:default; } .kara .yk { display:none; }
+.nis .hen { position:absolute; right:44px; top:3px; z-index:1; font-size:11px; padding:0 7px; background:#fff3d6; color:#7a4a00; border-color:#d9a441; } .tool .jou2 { color:#c2410c; margin-top:3px; }
 .jib { background:#1a7f45; border-radius:10px; padding:1px 9px; font-size:12px; } .miru { background:#6d747e; border-radius:10px; padding:1px 9px; font-size:12px; } #hozon { font-size:12px; margin-left:6px; } #hozon.ng { background:#c62828; border-radius:4px; padding:1px 6px; } #watashi { display:inline-flex; gap:6px; align-items:center; margin-left:auto; }
 .hent { border-collapse:collapse; } .hent td,.hent th { border:1px solid var(--hair); padding:4px 8px; text-align:left; vertical-align:top; } .hent s { color:#8a2b2b; }
 .yo { border:1px solid var(--line); border-radius:6px; margin:0 0 8px; } .yo legend { font-weight:bold; } .yo label { display:block; padding:3px 0; } .yo .iri { color:#8a919b; } .yo .moto { display:inline-block; min-width:52px; font-size:11px; background:#eaf1f8; border-radius:3px; padding:0 5px; margin-right:6px; text-align:center; } .san { --sanb:#fffaf0; } .tool button.sanb { float:none; margin:2px 20px 2px 0; } .nis .san td:not(.tool):not(.gap) { background:var(--sanb); } .nis .san input,.nis .san textarea { color:#6b5a35; } .han:not(.san) .sanb { display:none; } .san [data-gdel],.san [data-up],.san [data-dn] { display:none; } .od .han.san .sanb { display:block !important; } button.sanb { background:#1d4e79; color:#fff; }
@@ -227,7 +227,11 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 .pg th { font-size:8pt; text-align:center; }
 .pg .t { display:flex; gap:6mm; height:6.1mm; align-items:center; font-size:9pt; white-space:nowrap; } .pg .t span:last-child { margin-left:auto; }
 .pg .c { text-align:center; }
+/* 文字の大きさ（--mj）と画面の拡大（--gz）。ookisa.js */
+:root { --mj:1; --gz:1; } header,#months,#info,#tabs { zoom:calc((1 + var(--mj)) / 2); } dialog > .dh,dialog > .db,dialog > .yw { zoom:var(--mj); } #body > :not(#xlc):not(#xlr):not(#xlk):not(#xlp) { zoom:calc(var(--mj) * var(--gz)); } #xlmenu button { font-size:calc(13px * var(--mj)) !important; }
+#ooki { display:inline-flex; flex-wrap:wrap; align-items:center; gap:2px; font-size:12px; } #ooki button { background:rgba(255,255,255,.14); border-color:transparent; font-size:12px; padding:3px 7px; } #ooki button[aria-pressed=true] { background:#fff; color:var(--head); font-weight:bold; } #ooki .k { margin-left:10px; } #ookiP { min-width:48px; }
 @media print {
+  #body > * { zoom:1 !important; }
   body { display:block; overflow:visible; background:#fff; height:auto; }
   html { height:auto; }
   header,#months,#tabs,#info,dialog,#toast,.noprint { display:none !important; }
@@ -240,11 +244,12 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 </head>
 <body>
 <header>
-  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/02 12:12</span>
+  <button type="button" class="appTitle" data-appmenu title="押すとほかのアプリへ切り替え（同じ窓）">作業日報</button><span class="tag" id="tag">テスト版 01/02 12:21</span>
   <span class="mi" role="radiogroup" aria-label="日報の見かた"><label><input type="radio" name="mi" value="f"> 記入者別</label><label><input type="radio" name="mi" value="j"> 現場別</label></span>
   <label id="lMe">記入者 <select id="me"></select></label><label id="lSid">現場 <span class="gbS"><select id="sid"></select><span class="gbO"></span></span></label>
   <span class="tabs"><button data-view="s">月の集計・さがす</button></span>
   <button class="sub" id="odGo" hidden>サインイン</button><span id="odMsg" aria-live="polite"></span>
+  <span id="ooki"><span>文字</span><button data-moji="特大">特大</button><button data-moji="大">大</button><button data-moji="中">中</button><button data-moji="普通">普通</button><button data-moji="小">小</button><span class="k" title="CTRL を押しながらホイールでも変わります">拡大</span><button data-kaku="-1" aria-label="縮小">−</button><button data-kaku="0" id="ookiP" title="押すと 100% に戻ります。CTRL を押しながらホイールでも変わります">100%</button><button data-kaku="1" aria-label="拡大">＋</button></span>
   <span id="watashi"></span>
 </header>
 <nav id="months" aria-label="年と月"></nav>
@@ -292,25 +297,26 @@ dialog::backdrop { background:rgba(0,0,0,.18); }
 <dialog id="dYas" aria-labelledby="yasT"><div class="dh"><span aria-hidden="true">⠿</span><b id="yasT">休みにする</b><button class="sub" data-close>やめる</button></div><div class="db"><div class="chips"><button data-yasu="有給">有給</button><button data-yasu="明け休み">明け休み</button></div><label class="f"><span>その他</span><input id="yasuT" lang="ja" autocomplete="off" placeholder="代休・忌引 など"></label><button class="sub" data-yasu="">その他で決める</button></div></dialog>
 <div id="toast" role="status"></div>
 <script src="../common/lib/msal-browser.min.js"></script>
-<script src="../common/config.js?v=202701021212"></script>
-<script src="../common/auth.js?v=202701021212"></script>
-<script src="../common/apps.js?v=202701021212"></script>
-<script src="../common/master.js?v=202701021212"></script>
-<script src="../common/appmenu.js?v=202701021212"></script>
-<script src="grid.js?v=202701021212"></script>
-<script src="mihyou.js?v=202701021212"></script>
-<script src="yotei.js?v=202701021212"></script>
-<script src="naosu.js?v=202701021212"></script>
-<script src="app.js?v=202701021212"></script>
-<script src="kouho.js?v=202701021212"></script>
-<script src="torikomi.js?v=202701021212"></script>
-<script src="kaku.js?v=202701021212"></script>
-<script src="genba.js?v=202701021212"></script>
-<script src="hyou.js?v=202701021212"></script>
-<script src="kaisha.js?v=202701021212"></script>
-<script src="hiutsushi.js?v=202701021212"></script>
-<script src="keibi.js?v=202701021212"></script>
-<script src="yuudou.js?v=202701021212"></script>
-<script src="onedrive.js?v=202701021212"></script>
+<script src="../common/config.js?v=202701021221"></script>
+<script src="../common/auth.js?v=202701021221"></script>
+<script src="../common/apps.js?v=202701021221"></script>
+<script src="../common/master.js?v=202701021221"></script>
+<script src="../common/appmenu.js?v=202701021221"></script>
+<script src="grid.js?v=202701021221"></script>
+<script src="mihyou.js?v=202701021221"></script>
+<script src="yotei.js?v=202701021221"></script>
+<script src="naosu.js?v=202701021221"></script>
+<script src="app.js?v=202701021221"></script>
+<script src="ookisa.js?v=202701021221"></script>
+<script src="kouho.js?v=202701021221"></script>
+<script src="torikomi.js?v=202701021221"></script>
+<script src="kaku.js?v=202701021221"></script>
+<script src="genba.js?v=202701021221"></script>
+<script src="hyou.js?v=202701021221"></script>
+<script src="kaisha.js?v=202701021221"></script>
+<script src="hiutsushi.js?v=202701021221"></script>
+<script src="keibi.js?v=202701021221"></script>
+<script src="yuudou.js?v=202701021221"></script>
+<script src="onedrive.js?v=202701021221"></script>
 </body>
 </html>

@@ -100,7 +100,7 @@ const TORI = (() => {
   function open() {
     document.activeElement?.blur(); clearTimeout(待); if (OD.読中) { toast("日報と配置表を読んでいます。読み終わったら開きます"); 待 = setTimeout(open, 700); return; } if (document.querySelector("dialog[open]")) return;
     除外 = NAOSU.除外; S.年 = DB.day.slice(0, 4); S.面 = "まとめ"; S.探 = ""; S.日 = new Set([DB.day]); S.焦 = DB.day; L = []; openDlg($("dYot")); 読む年(); const n = L.length; if (!L.some(見組) && DB.配) { S.年 = String(S.年 - 1); 読む年(); if (!L.length && n) { S.年 = DB.day.slice(0, 4); 読む年(); } }   // 年の初めは、まだ予定が無いので前の年を出す
-    描く(); const d = $("dYot"); d.style.left = Math.max(4, (innerWidth - d.offsetWidth) / 2) + "px"; d.style.top = Math.max(4, (innerHeight - d.offsetHeight) / 2) + "px";
+    描く(); const d = $("dYot"); OOKI.窓(d); d.style.left = Math.max(4, (innerWidth - d.offsetWidth) / 2) + "px"; d.style.top = Math.max(4, (innerHeight - d.offsetHeight) / 2) + "px";
   }
   const 調べ直す = X => new Set(X.map(x => x.k)).forEach(k => { const G = 日L.get(k); G.forEach(y => 調べる(y, G, 日班.get(k))); });
   async function 名前を変えた(p) { if (!(await p)) return; OD.作り直す(); 読む年(); 描く(); }

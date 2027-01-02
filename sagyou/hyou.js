@@ -21,7 +21,7 @@ const XL = (() => {
   const ta = (g, f) => el(g).querySelector(`textarea[data-gf=${f}]`);
   function 高(t, L) { const s = getComputedStyle(t); 鏡.style.cssText = `width:${t.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)}px;font:${s.font};line-height:${ROW}px`; 鏡.replaceChildren(...L.map(x => { const d = document.createElement("div"); d.textContent = x || "\u200b"; return d; })); return [...鏡.children].map(d => Math.max(1, Math.round(d.offsetHeight / ROW))); }
   function 文(g, r, c) {   // マス → どの欄の何行目か
-    const G0 = 組(g), y = 予行(G0), f = c === 0 ? "場所" : r < y ? "予定" : "報告", t = ta(g, f), v = f === "予定" ? r : r - (c === 0 ? 2 : y), L = (G0[f] || "").split("\n"); if (f === "予定") return { f, t, i: v, 頭: r, n: 1, L };
+    const G0 = 組(g), y = 予行(G0), f = c === 0 ? "場所" : r < y ? "予定" : "報告", t = ta(g, f), v = f === "予定" ? r : r - (c === 0 ? 2 : y), L = 文面(G0, f).split("\n");
     const h = 高(t, L); let a = 0; for (let i = 0; i < L.length; i++) { if (v < a + h[i]) return { f, t, i, 頭: r - (v - a), n: h[i], L }; a += h[i]; } return { f, t, i: L.length + (v - a), 頭: r, n: 1, L };
   }
   const 文か = (r, c) => c === 6 || (c === 0 && r >= 2);
@@ -42,7 +42,7 @@ const XL = (() => {
     if (c === 0 || c === 6) return b(e.rows[0].querySelector(c ? "td.r1.big" : "td.l1.big").getBoundingClientRect(), R.top, n * R.height);
     if (c >= 7) return b(tr.querySelector(`[data-x="${c - 7}"]`).getBoundingClientRect());
     if (c < 3) { const t = b(tr.querySelector('[data-x="b"]').getBoundingClientRect()), N = 人数欄(g, r) && tr.querySelector(".nn")?.getBoundingClientRect(); if (N) { if (c === 1) t.x1 = N.left; else { t.x0 = N.left; t.x1 = N.right; } } return t; }
-    const t = b(tr.querySelector('[data-x="t"]').getBoundingClientRect()), a = t.x0; t.x0 = [a, a + 50, a + 102][c - 3]; if (c < 5) t.x1 = [a + 50, a + 102][c - 3]; return t;
+    const t = b(tr.querySelector('[data-x="t"]').getBoundingClientRect()), a = t.x0, q = OOKI.倍(); t.x0 = [a, a + 50 * q, a + 102 * q][c - 3]; if (c < 5) t.x1 = [a + 50 * q, a + 102 * q][c - 3]; return t;
   }
   const 端 = () => { const a = abs(S.g, S.r), b = abs(S.ag, S.ar), [t, u] = [Math.min(a, b), Math.max(a, b)], e = rel(u); let u2 = u; for (const c of [S.c, S.ac]) if (文か(e.r, c)) u2 = Math.max(u2, u + Math.min(文(e.g, e.r, c).n, rn(e.g) - e.r) - 1); return { t, u: u2, l: Math.min(S.c, S.ac), m: Math.max(S.c, S.ac) }; };
   function 敷(d, p, o = 0) { const B = $("body"), b = B.getBoundingClientRect(); if (d.parentElement !== B) B.append(d); d.hidden = false; Object.assign(d.style, { left: p.x0 - b.left + B.scrollLeft - o + "px", top: p.y0 - b.top + B.scrollTop - o + "px", width: p.x1 - p.x0 + "px", height: p.y1 - p.y0 + "px" }); }
@@ -113,10 +113,10 @@ const XL = (() => {
   /* ---- 中身を変える ---- */
   function 変える(f) { if (見()) { 見札(); return false; } mark(); let ok; try { ok = f(); } catch (e) { V = JSON.parse(undo.pop()); render(); 置く(); console.error(e); toast("できませんでした。元のままです"); return false; } if (ok === false) { V = JSON.parse(undo.pop()); render(); 置く(); return false; } V.班.forEach(g => { g.人 = norm(g.人, g); }); save(); render(); if (S) 置く(); return true; }
   const 文字 = v => String(v ?? "").replace(/\s*\n\s*/g, " ").trimEnd();
-  function 文入れ(G0, f, i, L, 挿) { const A = (G0[f] || "").split("\n"); while (A.length < i) A.push(""); if (挿 && !(A.length === 1 && !A[0])) A.splice(i, 0, ...L); else L.forEach((v, j) => { A[i + j] = v; }); G0[f] = A.map(x => x ?? "").join("\n").replace(/\s+$/, ""); }
+  function 文入れ(G0, f, i, L, 挿) { const A = 文面(G0, f).split("\n"); while (A.length < i) A.push(""); if (挿 && !(A.length === 1 && !A[0])) A.splice(i, 0, ...L); else L.forEach((v, j) => { A[i + j] = v; }); 文書き(G0, f, A.map(x => x ?? "").join("\n").replace(/\s+$/, "")); }
   function 消す源(k, 詰) {   // 詰＝行ごと（下を上に詰める）。そうでなければ、文は空の行にする
     k.人.forEach((P0, G0) => { G0.人 = G0.人.filter(p => !P0.has(p)); }); k.機.forEach((M, G0) => { G0.機 = G0.機.filter(m => !M.has(m)); }); k.時.forEach(([o, f]) => { o[f] = ""; });
-    const m = new Map(); k.文々.forEach(([G0, f, i]) => { if (f === "工種") { G0.工種 = ""; return; } const q = m.get(G0) || {}; (q[f] ||= new Set()).add(i); m.set(G0, q); }); m.forEach((q, G0) => Object.entries(q).forEach(([f, I]) => { const A = (G0[f] || "").split("\n"); G0[f] = (詰 ? A.filter((_, i) => !I.has(i)) : A.map((x, i) => I.has(i) ? "" : x)).join("\n").replace(/\s+$/, ""); }));
+    const m = new Map(); k.文々.forEach(([G0, f, i]) => { if (f === "工種") { G0.工種 = ""; return; } const q = m.get(G0) || {}; (q[f] ||= new Set()).add(i); m.set(G0, q); }); m.forEach((q, G0) => Object.entries(q).forEach(([f, I]) => { const A = 文面(G0, f).split("\n"); 文書き(G0, f, (詰 ? A.filter((_, i) => !I.has(i)) : A.map((x, i) => I.has(i) ? "" : x)).join("\n").replace(/\s+$/, "")); }));
   }
   /* 貼る。会社と名前は「会社の下に、その人」の形を崩さない：会社を貼ればその下の名前はその会社に、名前だけを貼れば貼った所の会社に入る */
   function 貼る(T, 印付, 挿) {
@@ -134,7 +134,7 @@ const XL = (() => {
         /* 文 */
         [0, 6].forEach(c => { if (!有列(c)) return; const A = { 場所: [], 予定: [], 報告: [] }, 始 = {}; p.L.forEach((x, i) => { const r = p.r0 + i; if (c === 0 && (r < 2 || x.t?.r < 2)) return; if (c === 0 ? x.t?.続0 : x.t?.続6) return; const v = 文字(at(i, c)), q = p.文?.[i]?.[c ? 1 : 0], y = p.y, 先 = p.文?.[0]?.[c ? 1 : 0]; let f = c === 0 ? "場所" : q?.f || (r < y ? "予定" : "報告"); if (c === 6) { if (挿 && 先) f = x.t && 先.f === "予定" ? x.t.f : 先.f; else if (x.t && 先?.f === "予定") f = x.t.f; }
             if (始[f] == null) 始[f] = 先?.f === f ? 先.i : q?.f === f ? q.i : 0; A[f].push(v); });
-          Object.entries(A).forEach(([f, L]) => { while (L.length && !L[L.length - 1] && !挿) { const j = 始[f] + L.length - 1, B = (G0[f] || "").split("\n"); if (B[j]) break; L.pop(); } if (L.length) 文入れ(G0, f, 始[f], L, 挿); }); });
+          Object.entries(A).forEach(([f, L]) => { while (L.length && !L[L.length - 1] && !挿) { const j = 始[f] + L.length - 1, B = 文面(G0, f).split("\n"); if (B[j]) break; L.pop(); } if (L.length) 文入れ(G0, f, 始[f], L, 挿); }); });
         /* 会社と名前 */
         const 実 = [], 後 = []; let 頭数 = 0; if (有列(1)) { let ctx = null; const 在 = x => x && G0.人.includes(x), 社 = d => 在(d?.h) ? d.h : d?.t === "会" && 在(d.p) ? d.p : d?.t === "名" ? coms(G0).find(x => x.h.会社 === d.p.会社)?.h : null, 基 = p.D[p.r0];
           p.L.forEach((x, i) => { const v = 文字(at(i, 1)).trim(), ab = 有列(2) ? 読AB(at(i, 2) || "") : null, m = ab ? readC(ab.残).数 ?? ab.A + ab.B : 有列(2) ? readC(String(at(i, 2) || "")).数 : null, d = 挿 ? 基 : p.D[p.r0 + i], t = x.t; if (t && ["空", "新"].includes(t.t)) return;
