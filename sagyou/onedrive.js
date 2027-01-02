@@ -163,6 +163,8 @@ const OD = (() => {
   const item = async (base, name) => { try { return await get(`/drives/${HX_CONFIG.driveId}/items/${base}:/${name.split("/").map(encodeURIComponent).join("/")}:/content`); } catch (e) { if (e.status !== 404) console.warn(name, e); return null; } };
   async function 候補を読む() {
     const そろえ = get(`${root()}:/${NAOSU.F.split("/").map(encodeURIComponent).join("/")}:/content`).then(NAOSU.置く, e => { if (e.status !== 404) console.warn("そろえ", e); });
+    /* 「予定を足す」で機械・材料を分類から選ぶ一覧（tools\機械材料一覧を作る.py で作る）と、自社の機械の小分類（稼働表の単価表の種別）。読めなくても、名前を打てば書ける */
+    const 選 = Promise.all([get(`${root()}:/${["日報", "作業日報_機械材料.json"].map(encodeURIComponent).join("/")}:/content`).catch(e => { if (e.status !== 404) console.warn("機械材料", e); return null; }), item(予.kikai, "単価表.json")]);
     const KI = 予.kikai, HON = 予.kotei, [m, w, t, g, k, r, 人, 直, 外] = await Promise.all([item(HON, "マスタ.json"), item(HON, "作業員名簿.json"), item(HON, "退職者.json"), item(KI, "現場一覧.json"), item(KI, "稼働データ.json"), item(HON, "休日.json"), item(HON, "マスタ/人.json"), item(HON, "マスタ/人_手直し.json"), item(HON, "マスタ/外注_手直し.json")]);
     /* 名簿の画面・マスターの画面で足した・直した・外した人と会社も入れる（2027-01-01 利用者の指示）。合わせ方は common/master.js の HX.people・HX.gaichu。
        人.json は手で作り直すまで新しくならないので、そこに無い人は前からの マスタ.json・作業員名簿.json から足す */
@@ -174,7 +176,7 @@ const OD = (() => {
     出.forEach(p => { if (p.区分 !== "外注" || !p.会社) return; const r = 社.get(HX.normName(p.会社)); if (r && !r.外す) MST.外.get(r.略称 || r.名前).push(形(p)); });
     MST.現場 = (g || {}).現場 || []; MST.元請正 = 元請正を作る(MST.現場.map(x => x.元請)); YOTEI.S.kikai = k; YOTEI.S.K.rest = (r || {}).休み || [];
     const L = []; let url = `/drives/${HX_CONFIG.driveId}/items/${HON}/children?$top=200`; while (url) { const j = await get(url); j.value.forEach(x => { if (x.file && /^現場_[^-]+\.json$/.test(x.name.normalize("NFC"))) L.push(x.name); }); url = j["@odata.nextLink"] || null; }
-    YOTEI.S.K.sites = (await Promise.all(L.map(n => item(HON, n)))).filter(x => x && !x.消した); await そろえ;
+    YOTEI.S.K.sites = (await Promise.all(L.map(n => item(HON, n)))).filter(x => x && !x.消した); await そろえ; const [品, 単] = await 選; YOTEI.S.リース = (品 || {}).会社 || {}; YOTEI.S.材料 = (品 || {}).材料 || {}; YOTEI.S.種別 = (単 || {}).対応 || {};
     MST.正 = P.map(名); MST.区 = new Map(P.map(p => [nk(名(p)), p.区分]));
     MST.退 = new Map(((t || {}).人 || []).filter(x => x.最後の月).map(x => [nk(x.名前), x.最後の月])); P.forEach(p => { if (p.最後の月) MST.退.set(nk(名(p)), p.最後の月); else if (p.外す && !MST.退.has(nk(名(p)))) MST.退.set(nk(名(p)), ""); });
   }

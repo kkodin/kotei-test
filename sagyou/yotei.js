@@ -99,5 +99,7 @@ function all(k) {
   ((S.kikai || {}).予約 || []).forEach(y => { if (!y.現場 || y.状態 === "仮" || !kikaiWorks(y, k) || koteiSite(y.現場, "") || out.some(o => nk(o.名前) === nk(y.現場))) return; out.push({ 名前: y.現場, 別: [y.現場], コード: "", 作業: [], 外注: [], 機械: planKikai(y.現場, "", k).map(machOf) }); });
   return out.filter(o => o.作業.length || o.外注.length || o.機械.length);
 }
-return { S, all, nk, 機械名: () => ((S.kikai || {}).機械 || []).filter(m => !m.使わない) };
+/* その日に予約してある自社の機械（仮は除く）。此＝その現場の予約。「予定を足す」の窓が使う */
+const 予約 = (名前, コード, k) => { const N = kikaiNames(名前, コード), M = new Map(((S.kikai || {}).機械 || []).map(m => [m.id, m])); return ((S.kikai || {}).予約 || []).filter(y => y.状態 !== "仮" && M.has(y.機械) && kikaiWorks(y, k)).map(y => ({ 機: M.get(y.機械), 現場: y.現場, 区分: y.区分 || "昼", 台数: Number(y.台数) || 1, 此: N.includes(nk(y.現場)) || N.includes(nk(NAOSU.替("現場", y.現場))) })); };
+return { S, all, nk, 予約, 機械名: () => ((S.kikai || {}).機械 || []).filter(m => !m.使わない) };
 })();

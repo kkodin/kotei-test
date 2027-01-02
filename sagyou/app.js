@@ -497,7 +497,7 @@ addEventListener("beforeprint", buildPrint);
 addEventListener("afterprint", () => { MONTH = false; });
 
 /* 月の集計・さがす */
-const MODE = { 人: ["作業員ごと", "会社", "名前"], 業者: ["業者ごと", "会社", "現場"], 現場: ["現場ごと", "現場", "会社"] };
+const MODE = { 人: ["作業員ごと", "会社", "名前"], 業者: ["業者ごと", "会社", "現場"], 現場: ["現場ごと", "現場", "会社"], 材: ["使用材料", "種類", "材料"] };   // 材＝zairyo.js が描く
 /* 誘導員（2027-01-01 利用者の決まり）：A（有資格者）と B、昼・夜・休日で単価が違うので分けて数える。誘導員の業者は、職種が書いてなくても全員を誘導員とする。公開する場所に会社名を書かないよう番号で持つ（番号の作り方は README） */
 const 番号 = v => { let x = 2166136261; for (const c of String(v || "").normalize("NFKC").replace(/\s/g, "")) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0; return x.toString(16); };
 const 誘業 = new Set(["9cd374fa", "1b35c971"]), is誘業 = c => !!c && (NAOSU.警備(c) ?? (/警備/.test(c) || 誘業.has(番号(String(c).replace(/株式会社|有限会社|[(（][株有][)）]|[㈱㈲]/g, "")))));   // 印を付けた業者はその印のとおり（keibi.js）
@@ -659,6 +659,7 @@ const 誘帯 = () => DB.fs || !誘場々.length ? "" : `<div class="gyoT noprint
 const 集帯 = ym => `<span class="big">${+ym.slice(5)}月の集計</span><span class="seg" role="group" aria-label="まとめ方">${[...Object.entries(MODE).map(([k, v]) => [k, v[0]])].map(([k, t]) => `<button data-mode="${k}" aria-pressed="${k === sMode()}">${t}</button>`).join("")}</span><label>現場 <select id="fs"><option value="">全部の現場</option>${DB.現場.map(s => `<option value="${s.id}"${s.id === DB.fs ? " selected" : ""}>${esc(s.名前)}</option>`).join("")}</select></label><label>さがす <input id="q" type="search" lang="ja" autocomplete="off" placeholder="名前・機材・作業内容など" value="${esc(DB.q || "")}" style="width:220px"></label><button class="sub" id="bPrint">印刷</button><button class="sub" id="bKaki" title="誘導員の人数を、1か月1シートと総括表の Excel ファイルにします">誘導員をEXCELに書き出す</button><button class="sub" id="bKei" title="警備業者の印と、見積の単価">警備業者と単価</button>${業帯()}`;
 let QT = [];
 function renderS() {
+  if (sMode() === "材") return ZAI.描く();
   const ym = DB.day.slice(0, 7), X = entries(), mo = sMode(), 全E = X.E; 業々 = [...new Set(全E.map(e => e.会社))].sort((a, b) => (b === SELF) - (a === SELF) || a.localeCompare(b, "ja")); const 社 = 業今(); if (社) X.E = 全E.filter(e => e.会社 === 社);
   const E = X.E, D = sumTable(X), left = $("sumP")?.scrollLeft || 0, on = Object.values(SG).find(o => o.host.contains(document.activeElement));
   const E2 = [...E, ...漏れ(全E, D).filter(e => !社 || e.会社 === 社)], 人別 = mo === "人", W = 人別 ? 残文(D) : []; 誘場々 = [...new Set(E2.filter(is誘).map(e => e.現場))].sort((a, b) => a.localeCompare(b, "ja")); YT = 誘表(誘場今() && !DB.fs ? E2.filter(e => e.現場 === 誘場今()) : E2); QT = 人別 ? 四表(E2, D) : []; const yk = YT.length > 2, 有 = 人別 ? QT.length > 1 : ST.length > 2;
