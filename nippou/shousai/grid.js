@@ -137,10 +137,10 @@ function createGrid(opt) {
   function scrollIntoView() {
     const A = cellEl(st.r, st.c), sc = opt.scroller;
     if (!A || !sc) return;
-    const s = sc.getBoundingClientRect(), a = A.getBoundingClientRect();
-    const top = s.top + (opt.stickyTop ? opt.stickyTop() : 0) + (opt.noLetters ? 0 : table.tHead.offsetHeight + headH());
+    const s = sc.getBoundingClientRect(), a = A.getBoundingClientRect(), q = a.height / (A.offsetHeight || 1) || 1;   // q＝画面の拡大（見出しの高さは拡大前の長さなので掛ける）
+    const top = s.top + (opt.stickyTop ? opt.stickyTop() : 0) + (opt.noLetters ? 0 : (table.tHead.offsetHeight + headH()) * q);
     const left = s.left + (opt.rowHeadW ?? 34);
-    if (a.top < top) sc.scrollTop -= top - a.top + (st.r === 0 ? headH() + 24 : 0);
+    if (a.top < top) sc.scrollTop -= top - a.top + (st.r === 0 ? (headH() + 24) * q : 0);
     else if (a.bottom > s.top + sc.clientHeight) sc.scrollTop += a.bottom - (s.top + sc.clientHeight) + 2;
     if (a.left < left) sc.scrollLeft -= left - a.left;
     else if (a.right > s.left + sc.clientWidth) sc.scrollLeft += a.right - (s.left + sc.clientWidth) + 2;

@@ -256,7 +256,7 @@ async function detailNewDay(sid, k) {
 }
 function detailOpenSites() {
   detailCommit(); detailRenderPickers(); chipBind(); openDlg($("dSite"));
-  setTimeout(() => $("siteQuery").focus(), 0);
+  if (matchMedia("(pointer:fine)").matches) setTimeout(() => $("siteQuery").focus(), 0);   // iPad では文字盤が出て一覧が隠れるので、自動では入れない
 }
 function detailInit() {
   dayToolsInit();

@@ -702,3 +702,21 @@ a.btnlink { display: inline-block; padding: 3px 10px; border: 1px solid var(--he
 .jousel { color: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .jousel select { font: inherit; font-weight: bold; max-width: 220px; padding: 3px 6px; }
 .jouall { display: block; margin: 4px 0 8px; font-size: 13px; }
+
+/* 2027-01-02 現場を選ぶ窓（erabi.js） */
+#dSite[open] .dbody { display: flex; flex-direction: column; } #dSite .site-pinned:empty { display: none; }
+.site-q { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 6px; } .site-q input[type=search] { flex: 1 1 240px; width: auto; min-width: 0; font-size: 16px; padding: 6px 8px; } .site-q label { white-space: nowrap; font-size: 13px; }
+.site-r { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; } .site-r > span { flex: 0 0 48px; font-weight: bold; font-size: 12px; } .site-r .filter-choices { gap: 4px; max-height: 108px; } .site-r .filter-choices button { min-height: 28px; padding: 3px 8px; } .site-r small { margin-left: 4px; opacity: .7; } #siteHiro { margin: 0 0 4px; padding: 2px 8px; } #siteMore .note { margin: 2px 0 4px; }
+#dSite .site-results { flex: 1 1 auto; min-height: 140px; max-height: none; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 5px; grid-auto-rows: max-content; align-content: start; border-top: 1px solid #d6e0e8; } #dSite .site-results h4 { grid-column: 1 / -1; margin: 8px 0 0; font-size: 13px; }
+#dSite .site-choice { min-height: 44px; padding: 5px 9px; gap: 1px; } #dSite .site-choice b { font-size: 14px; } .site-choice i { font-style: normal; font-weight: normal; font-size: 11px; color: #8a2b2b; margin-left: 6px; } .site-choice.owa { background: #f3f4f6; } .site-choice.on { background: #e8f5e9; border-color: #1a7f45; }
+.erS { position: relative; display: inline-block; } .erO { position: absolute; inset: 0; cursor: pointer; }
+
+/* 2027-01-02 文字の大きさ（--mj）と画面の拡大（--gz）。ookisa.js */
+:root { --mj: 1; --gz: 1; }
+@media screen {
+  header, #pSheet > :not(#sheetWrap), #pSum > .ribbon { zoom: calc((1 + var(--mj)) / 2); } dialog > .dhead, dialog > .dbody { zoom: var(--mj); }
+  #sheetWrap > *, #sumBody > *, #masterBody > * { zoom: calc(var(--mj) * var(--gz)); }
+  .mtabs { top: calc(-10px / var(--mj) / var(--gz)); margin: calc(-10px / var(--mj) / var(--gz)) calc(-14px / var(--mj) / var(--gz)) 8px; }
+  .ctx, .hx-combo-popup { font-size: calc(13px * var(--mj)); }
+}
+#ooki { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 12px; } #ooki .k { margin-left: 8px; } #ooki button { background: rgba(255,255,255,.14); border-color: transparent; font-size: 12px; padding: 3px 7px; } #ooki button[aria-pressed=true] { background: #fff; color: var(--head); font-weight: bold; }
