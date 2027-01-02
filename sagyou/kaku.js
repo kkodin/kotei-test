@@ -124,14 +124,14 @@ const KAKU = (() => {
     new Set([...b.班.map(g => g.rid), ...b.足]).forEach(rid => { if (V.班.some(g => g.rid === rid)) return; const i = d.行.findIndex(r => r.id === rid); if (i < 0) return; const [r] = d.行.splice(i, 1), g = b.班.find(x => x.rid === rid);
       if (g && k >= today() && (g.予定 || g.報告) && !(r.作成 && Date.now() - new Date(r.作成.replace(" ", "T")).getTime() < 30 * 60000)) (d.取りやめ ||= []).push({ rid, いつ: now().slice(0, 16), だれ: me(), 現場: siteOf(g.現場).名前, 予定: g.予定 || g.報告 }); });
     V.班.forEach(g => { const old = b.班.find(x => x.rid === g.rid && (x.部 || 0) === (g.部 || 0)); let r = d.行.find(x => x.id === g.rid);
-      if (!r) { const o = b.行.find(x => x.id === g.rid); if ((!o && !gEdit(g)) || !g.現場) return; if (!o) b.足.add(g.rid); r = o ? J(o) : { id: g.rid, 行先: "", コード: "", 始め: "", 終わり: "", 終日: false, 区分: g.昼夜, 作業: "", 作業行: [], 予定: { 人: [], 外注: [], 機械: [] }, 人: [], 外注: [], 機械: [], 作成: g.作成 || (g.作成 = now()) }; d.行.push(r); if (d.取りやめ) d.取りやめ = d.取りやめ.filter(x => x.rid !== g.rid); }
+      if (!r) { const o = b.行.find(x => x.id === g.rid); if ((!o && !gEdit(g) && !g.選) || !g.現場) return;   /* 選＝現場を自分で選んだ。ほかに何も書いていなくても、その現場に行った日として保存する（2027-01-02） */ if (!o) b.足.add(g.rid); r = o ? J(o) : { id: g.rid, 行先: "", コード: "", 始め: "", 終わり: "", 終日: false, 区分: g.昼夜, 作業: "", 作業行: [], 予定: { 人: [], 外注: [], 機械: [] }, 人: [], 外注: [], 機械: [], 作成: g.作成 || (g.作成 = now()) }; d.行.push(r); if (d.取りやめ) d.取りやめ = d.取りやめ.filter(x => x.rid !== g.rid); }
       if (old && same(中身(old), 中身(g)) && !b.触.has(g.rid + "|" + (g.部 || 0))) return;
       書行(r, g, old?.元 ? { ...old, ...old.元 } : old, k, doc, b.触); if (!g.部) 記録(r, g, old, k, 札); g.変更 = r.予定の変更 || []; r.記入者 ||= me(); r.更新 = now(); });
     const 順 = V.班.map(g => g.rid), 前順 = b.班.map(g => g.rid); if (!same(順.filter(x => 前順.includes(x)), 前順.filter(x => 順.includes(x)))) d.行.sort((x, y) => (順.indexOf(x.id) + 1 || 99) - (順.indexOf(y.id) + 1 || 99));
     if (k <= today() && V.班.some(g => g.報告) && !d.報告) d.報告 = { だれ: me(), いつ: "作業日報" };
     d.更新 = now(); doc.更新 = now(); V.取 = d.取りやめ || [];
   }
-  const 中身 = ({ 元, id, 変更, 書, 札, 詳, 用紙, 作成, ...g }) => ({ ...g, 人: 人列(g), 機: 機列(g) });
+  const 中身 = ({ 元, id, 変更, 書, 札, 詳, 用紙, 作成, 選, ...g }) => ({ ...g, 人: 人列(g), 機: 機列(g) });
 
   /* ---- 保存 ---- */
   function save() {

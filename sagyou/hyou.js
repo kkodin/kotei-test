@@ -27,7 +27,7 @@ const XL = (() => {
   const 文か = (r, c) => c === 6 || (c === 0 && r >= 2);
   function 正(p) { let g = Math.max(0, Math.min(p.g, H().length - 1)); if (el(g).hidden) { const L = H().map((e, i) => e.hidden ? -1 : i).filter(i => i >= 0); g = L.find(i => i > g) ?? L[L.length - 1]; } const r = Math.max(0, Math.min(p.r, rn(g) - 1)); let c = p.c; if (c === 2 && !人数欄(g, r)) c = 1; return { g, r: 文か(r, c) ? 文(g, r, c).頭 : r, c }; }
   function 欄(g, r, c) {
-    const q = s => el(g).rows[r]?.querySelector(s) || null; if (c === 0) return r === 0 ? q("select.gen") : r === 1 ? null : ta(g, "場所"); if (c === 6) return 文(g, r, 6).t;
+    const q = s => el(g).rows[r]?.querySelector(s) || null; if (c === 0) return r === 0 ? q("select.gen") : r === 1 ? null : ta(g, "場所"); if (空班(組(g))) return null; if (c === 6) return 文(g, r, 6).t;
     return c === 1 ? q('[data-x="b"] input:not([data-ld=数])') : c === 2 ? q("[data-ld=数]") : c < 6 ? q(`[data-ld=${TF[c]}],[data-gf=${TF[c]}]`) : q(`[data-kf=${KF[c - 7]}]`);
   }
   function 値(g, r, c) {
@@ -68,7 +68,7 @@ const XL = (() => {
   function 行く(p, 広げる) { const q = 正(p); Object.assign(S, q); S.c = p.c === 2 && 広げる ? 2 : q.c; if (!広げる) { S.ag = S.g; S.ar = S.r; S.ac = S.c; } 静 = true; 置く(); }
   function 直す(x = 欄(S.g, S.r, S.c)) {
     if (見()) return 見札(); S.ag = S.g; S.ar = S.r; S.ac = S.c; if (S.c === 0 && S.r === 1) return 昼夜替え(S.g, 組(S.g).昼夜 === "昼" ? "夜" : "昼"); if (!x || x.disabled) return;
-    if (x.tagName === "SELECT") { try { x.showPicker(); } catch { } return; } 置く("edit"); if (x.matches("[data-ld=会],[data-ld=名]") && !x.value) KOUHO.出す(x);
+    if (x.tagName === "SELECT") { GENBA.開く(x); return; } 置く("edit"); if (x.matches("[data-ld=会],[data-ld=名]") && !x.value) KOUHO.出す(x);
   }
   const 昼夜替え = (g, v) => { el(g).querySelector(`[data-sh][data-v="${v}"]`)?.click(); 置く(); };
   const 直中 = () => mode === "enter" || mode === "edit";
@@ -246,7 +246,7 @@ const XL = (() => {
     if (sh && k === " " && !ctrl) { 止(); return 全行(); }
     if (ctrl) { const l = k.toLowerCase(); if (l === "a") { 止(); Object.assign(S, { ag: 0, ar: 0, ac: 0, ...rel(1e6), c: NC - 1 }); return 置く範(); } if (l === "z") { 止(); if (見()) return; $("bUndo")?.click(); return 置く(); } if (l === "y") { 止(); return やり直す(); } if (l === "d") { 止(); return 見() ? 見札() : 上から(); }
       if (k === "+" || (k === ";" && sh)) { 止(); return CL?.切 || CL?.枠 ? 挿入() : 空行(); } if (k === "-") { 止(); return 行消し(); } return; }
-    if (k.length === 1 && !e.altKey) { if (t === 受) { if (見()) { 止(); 見札(); } return; } if (t.tagName === "SELECT") { if (!見()) { 止(); 直す(t); } return; } if (!打てる()) { 止(); 見札(); } }
+    if (k.length === 1 && !e.altKey) { if (t === 受) { if (見()) { 止(); 見札(); } else if (空班(組(S.g)) && S.c) { 止(); toast("先に現場を選んでください"); } return; } if (t.tagName === "SELECT") { if (!見()) { 止(); 直す(t); } return; } if (!打てる()) { 止(); 見札(); } }
   }, true);
   addEventListener("resize", () => 描く()); new ResizeObserver(() => { if (S) 描く(); }).observe($("body"));
   return { get 静() { return 静 && mode === "sel" || 自; }, 選択中: () => mode === "sel", get 鼠() { return ptr === "mouse"; }, 描く: () => { if (S && on()) { const L = H(); if (S.g >= L.length || S.ag >= L.length || L[S.g].hidden || L[S.ag].hidden) S = null; else { S.r = Math.min(S.r, rn(S.g) - 1); S.ar = Math.min(S.ar, rn(S.ag) - 1); } } 描く(); }, 置く: () => { if (S && on()) { Object.assign(S, 正(S), {}); S.ag = S.g; S.ar = S.r; S.ac = S.c; 置く(); } }, get S() { return S; }, get mode() { return mode; }, 選ぶ: (g, r, c) => { S = { g, r, c, ag: g, ar: r, ac: c }; 置く(); }, 写す, 貼付, 人々, 戻る: () => { if (S && on()) 焦(); }, やめる: () => { S = null; CL = null; mode = ""; 描く(); } };

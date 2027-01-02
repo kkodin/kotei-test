@@ -450,7 +450,8 @@ function siteMonthOpen(m) {
   $("eBody").innerHTML = `<div class="smnav"><button type="button" class="sub small" data-smm="${mk(prev)}">◀ 前の月</button><span class="sp"></span><button type="button" class="sub small" data-smm="${mk(next)}">次の月 ▶</button></div>
     <div class="smwrap"><table class="smlist"><thead><tr><th>日</th><th>曜日</th><th>記入者</th><th>参加者</th><th>作業内容</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
     <p class="note">行を押すと、その日の日報を開きます（見るだけ）。</p>`;
-  if (!$("dEdit").open) openDlg($("dEdit"));
+  // 2027-01-02 ユーザー：× では分かりにくいので「閉じて戻る」。帯へ移るのは開くとき（hoistButtons）なので、月を移ったときは足さない
+  if (!$("dEdit").open) { $("eBody").insertAdjacentHTML("beforeend", `<div class="btns"><span class="sp"></span><button type="button" class="sub" data-close>閉じて戻る</button></div>`); openDlg($("dEdit")); }
   $("eBody").onkeydown = null;
   $("eBody").onclick = e => {
     const b = e.target.closest("[data-smm]"); if (b) { siteMonthOpen(b.dataset.smm); return; }

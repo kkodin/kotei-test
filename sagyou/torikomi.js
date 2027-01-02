@@ -127,7 +127,7 @@ const TORI = (() => {
     if (d.dn) { const D = [...S.日].sort(); S.焦 = D[D.indexOf(S.焦) + +d.dn] || S.焦; $("yotL").scrollTop = 0; return 右(); }
     if (b.id === "yotOk") return 入れる(); if (d.nozo != null) return 除く(d.nozo, true);
     if (d.nshu) { S.種 = d.nshu; return 右(); } if (d.nj != null) return そろえ($("yotNa").value, $("yotNb").value); if (d.so != null) return そろえ(d.moto, d.so); if (d.betu != null) return NAOSU.別もの(S.種, d.betu, d.moto).then(右); if (d.yame != null) return 名前を変えた(NAOSU.やめる(S.種, d.yame));
-    if (d.kae !== undefined) { const s = document.createElement("select"); s.dataset.ks = ""; s.setAttribute("aria-label", "入れる現場"); s.innerHTML = (siteOf(m.id).id && ![...DB.現場, ...DB.他現場].some(o => o.id === m.id) ? `<option selected value="${esc(m.id)}">${esc(名(m.id))}</option>` : "") + [...DB.現場, ...DB.他現場].map(o => `<option value="${esc(o.id)}"${o.id === m.id ? " selected" : ""}>${esc(o.名前)}</option>`).join(""); b.replaceWith(s); return s.focus(); }
+    if (d.kae !== undefined) { const s = document.createElement("select"); s.dataset.ks = ""; s.setAttribute("aria-label", "入れる現場"); s.innerHTML = (siteOf(m.id).id && ![...DB.現場, ...DB.他現場].some(o => o.id === m.id) ? `<option selected value="${esc(m.id)}">${esc(名(m.id))}</option>` : "") + [...DB.現場, ...DB.他現場].map(o => `<option value="${esc(o.id)}"${o.id === m.id ? " selected" : ""}>${esc(o.名前)}</option>`).join(""); b.replaceWith(s); return GENBA.開く(s); }
     if (d.hiru !== undefined) { m.X.forEach(x => { x.昼夜 = x.昼夜 === "昼" ? "夜" : "昼"; }); 調べ直す(m.X); return 右(); } });
 
   /* 入れる */
